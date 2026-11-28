@@ -37,7 +37,19 @@ local function has(t, x) for _, v in ipairs(t) do if v == x then return true end
 
 -- the game's side of an event (its tracker's own handlers), then ours
 local function Fire(event, a1, a2)
-  if event == "QUEST_ACCEPTED" and W.autoWatch then C_QuestLog.AddQuestWatch(a1) end
+  -- Forever: ObjectiveTrackerFrame auto-watches on accept; SuperTrackEventMixin auto-selects
+  -- only if nothing is already selected (and clears the selection when that quest is turned in)
+  if event == "QUEST_ACCEPTED" and W.autoWatch then
+    if C_QuestLog.AddQuestWatch(a1) then Fire("QUEST_WATCH_LIST_CHANGED", a1, true) end
+    if not W.super or W.super == 0 then
+      C_SuperTrack.SetSuperTrackedQuestID(a1)
+      Fire("SUPER_TRACKING_CHANGED")
+    end
+  end
+  if event == "QUEST_TURNED_IN" and a1 and W.super == a1 then
+    C_SuperTrack.SetSuperTrackedQuestID(0)
+    Fire("SUPER_TRACKING_CHANGED")
+  end
   if event == "ZONE_CHANGED_NEW_AREA" then -- C_QuestLog.SortQuestWatches: some other order
     local r = {} for i = #W.watches, 1, -1 do r[#r + 1] = W.watches[i] end W.watches = r
   end
@@ -2048,6 +2060,70 @@ do
   ns.Combat = nil
   ns.modules.worldmap = nil
 end
+
+
+---------------------------------------------------------------------------
+print("== 65. (1.2.61) a new quest in this zone stays in the panel: auto-watch + auto-select is not a quest-log icon click")
+local function IconWhys(id)
+  local n, last = 0, nil
+  for _, e in ipairs(mod.db.opsLog or {}) do
+    if e.quest == id and type(e.why) == "string" and e.why:find("quest log icon", 1, true) then
+      n = n + 1 last = e.why
+    end
+  end
+  return n, last
+end
+local function PlaceWhys(id)
+  local n, last = 0, nil
+  for _, e in ipairs(mod.db.opsLog or {}) do
+    if e.quest == id and e.op == "add" and e.why == "new: this place's" then n = n + 1 last = e.why end
+  end
+  return n, last
+end
+
+-- A: first accept with nothing selected
+W.Reset()
+W.MAPS[1446] = W.MAPS[1446] or { name = "Tanaris", mapType = 3, parentMapID = 1414 }
+W.AddQuest(1691, "Tanaris", "More Wastewander Justice", 44, false, true)
+Restart()
+Go(1446)
+W.super = 0 Fire("SUPER_TRACKING_CHANGED")
+ok(eq(W.watches, { 1691 }) and (W.super == nil or W.super == 0), "Tanaris: its quest, nothing selected", list(W.watches) .. " super " .. tostring(W.super))
+W.AddQuest(2010, "Tanaris", "First Accept", 40, false, false)
+mod.db.opsLog = {}
+Fire("QUEST_ACCEPTED", 2010)
+ok(has(W.watches, 2010) and W.super == 2010, "the game auto-watched and auto-selected it (nothing was selected)", list(W.watches) .. " super " .. tostring(W.super))
+Run(1.5)
+ok(has(W.watches, 2010) and has(W.watches, 1691), "first accept: stays in the panel", list(W.watches))
+local n2010, w2010 = IconWhys(2010)
+ok(n2010 == 0, "not logged as a quest-log icon removal", tostring(w2010))
+
+-- B: 992 Gadgetzan Water Survey turned in while selected, then 82 Noxious Lair Investigation accepted
+W.Reset()
+W.AddQuest(1691, "Tanaris", "More Wastewander Justice", 44, false, true)
+W.AddQuest(992, "Tanaris", "Gadgetzan Water Survey", 43, false, true)
+Restart()
+Go(1446)
+ok(has(W.watches, 992) and has(W.watches, 1691), "Tanaris: Water Survey and More Wastewander Justice in the panel", list(W.watches))
+W.super = 992 Fire("SUPER_TRACKING_CHANGED") Run(0.4)
+W.quests[992].ready = true
+Fire("QUEST_LOG_UPDATE") Run(1.5)
+ok(not has(W.watches, 992) and has(ReadyIds(), 992) and W.super == 992,
+  "Water Survey ready: in Ready, still selected", list(W.watches) .. " ready " .. list(ReadyIds()) .. " super " .. tostring(W.super))
+Run(2.5)   -- (past KEEP_SUPER: a later turn-in is the player's, not put back)
+mod.db.opsLog = {}
+W.Drop(992)
+Fire("QUEST_TURNED_IN", 992) Fire("QUEST_REMOVED", 992)
+ok(W.super == 0, "turned in: the game cleared the selection", tostring(W.super))
+W.AddQuest(82, "Tanaris", "Noxious Lair Investigation", 47, false, false)
+Fire("QUEST_ACCEPTED", 82) Fire("QUEST_DATA_LOAD_RESULT", 82)
+ok(has(W.watches, 82) and W.super == 82, "the follow-up: the game auto-watched and auto-selected it", list(W.watches) .. " super " .. tostring(W.super))
+Run(1.5)
+ok(has(W.watches, 82) and has(W.watches, 1691) and not has(W.watches, 992),
+  "992 -> 82: Noxious Lair Investigation is in the panel", list(W.watches))
+local n82, w82 = IconWhys(82)
+ok(n82 == 0, "not logged as a quest-log icon removal", tostring(w82))
+ok(W.super == 82, "and still selected", tostring(W.super))
 
 print(("\n%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

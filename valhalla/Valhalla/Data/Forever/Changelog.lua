@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.61", date = "2026-11-28", heads = { [1] = "Fixed", }, items = {
+		"A newly accepted quest in this zone shows in the side panel at once. Turning in a quest and accepting the next one (or accepting a quest with nothing selected) had been taken off as if you'd clicked its icon in the quest log; a reload put it back.",
+	} },
 	{ version = "1.2.60", date = "2026-11-27", heads = { [1] = "Changed", [2] = "New", }, items = {
 		"Flight times: Valhalla now ships with built-in flight times, so a known route counts down at takeoff on every character, even a new one, instead of showing Learning. A route is learned only the first time it's flown and is never overwritten after that. Routes with stops are saved by their whole path, and an unknown route with stops is estimated from its legs (about 15 seconds less for each stop). Times saved by earlier versions are kept and still used.",
 		"/valhalla flighttimes shows how many flight times are built in and how many you've learned. /valhalla flighttimes export saves your learned times, so they can be added to the built-in times in a later version.",

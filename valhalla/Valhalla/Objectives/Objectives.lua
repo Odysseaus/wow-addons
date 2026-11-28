@@ -890,7 +890,9 @@ function O.GameWatches(now, watched, log)
 		local sel = S.superAt and S.superAt[id]
 		if sel and math.abs(sel - g.t) <= O.GAME_WATCH_PAIR then
 			S.gameAdd[id] = nil
-			if watched[id] and log[id] then
+			-- (1.2.61) a quest just accepted is not a quest-log icon click: the game auto-watches and, if
+			-- nothing is selected (e.g. after turning in the previous quest), auto-selects it too
+			if watched[id] and log[id] and not S.fresh[id] then
 				skip[id] = true
 				Queue(id, false, "quest log icon: the game's watch, not the panel's", g.hidden or false)
 			end
@@ -945,8 +947,11 @@ function O.PlanPartial()
 				if O.Listed(e, here) then
 					if e.ready then
 						if watched[id] then Queue(id, false, "new and ready") end
-					elseif not watched[id] and count < O.MAX_WATCHES then
-						Queue(id, true, "new: this place's") count = count + 1 added = true
+					elseif skip[id] or (not watched[id] and count < O.MAX_WATCHES) then
+						-- (1.2.61) already watched, or GameWatches queued a remove: add (a queued remove becomes an add)
+						Queue(id, true, "new: this place's")
+						if not watched[id] then count = count + 1 end
+						added = true
 					else
 						added = true   -- (tracked by the game: put in its place)
 					end
