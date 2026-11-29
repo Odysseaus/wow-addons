@@ -6,10 +6,13 @@
 -- (1.2.64) A carried/provided item (the detector for Gahz'ridian, not the counted ornaments)
 -- matches when the quest's title is a phrase in the item's name, or the names are the same;
 -- those lines have no (n/n) count. "No active quest" is only after every match has failed.
--- The Valhalla line is added in HookScript OnShow (GameTooltip and ItemRefTooltip), at the
--- bottom, after the game's lines, LoreForever, and the AH price. Per-show guard; one Show().
--- Taint-safe: TooltipDataProcessor's post-call for items, else HookScript OnTooltipSetItem
--- (the same pattern as Investments/Tooltip.lua). Only AddLine; every game read is pcall'd.
+-- (1.2.65) The Valhalla line is added in a late TooltipDataProcessor post-call (T.Flush),
+-- after LoreForever and the AH price, in the same fill as the game's Show() — never
+-- After(0) or Show() from here (that flickered: bag tooltips rebuild every 0.2 s).
+-- LateHook() is called from Investments' tooltip hook, with a PLAYER_ENTERING_WORLD fallback.
+-- A small cited Wowhead Forever table covers Advisor Emerson's Instructions (285356 ->
+-- 93963 Exploring the Alliance) and Wastewander Water Pouch (8483 -> 1707, then 1878).
+-- Taint-safe: only AddLine; every game read is pcall'd.
 -- Setting: "Quest on item tooltips" (questItemTooltip, on by default).
 --------------------------------------------------------------------------------
 local _, ns = ...
@@ -21,11 +24,29 @@ mod.ItemTooltip = T
 
 local GREEN_R, GREEN_G, GREEN_B = 0.1, 1, 0.1
 local GREY_R, GREY_G, GREY_B = 0.5, 0.5, 0.5
+local TURN_R, TURN_G, TURN_B = 0.4, 0.8, 1   -- turn-in when the repeatable is not in the log (distinct from quest green / AH gold)
 
 local cache = { byItem = {}, byName = {}, quests = {}, built = false }
 local dirty = true
 local pending = {}
-local adding = false
+
+-- Wowhead Forever, cited (no guessed rows; not Wastewander Justice 1690/1691):
+--   item 285356 Advisor Emerson's Instructions -> quest 93963 Exploring the Alliance
+--     https://www.wowhead.com/forever/item=285356/advisor-emersons-instructions
+--     https://www.wowhead.com/forever/quest=93963/exploring-the-alliance
+--   item 8483 Wastewander Water Pouch -> 1707 Water Pouch Bounty, then repeatable 1878
+--     https://www.wowhead.com/forever/item=8483/wastewander-water-pouch
+--     https://www.wowhead.com/forever/quest=1707/water-pouch-bounty
+--     https://www.wowhead.com/forever/quest=1878/water-pouch-bounty
+local CITED = {
+	[285356] = {
+		{ questID = 93963, name = "Exploring the Alliance" },
+	},
+	[8483] = {
+		{ questID = 1707, name = "Water Pouch Bounty" },
+		{ questID = 1878, name = "Water Pouch Bounty", repeatable = true },
+	},
+}
 
 local function Call(fn, ...)
 	if type(fn) ~= "function" then return end
@@ -154,6 +175,14 @@ local function ActiveLine(e)
 	return (L["Quest: %s"]):format(name) .. Progress(e), GREEN_R, GREEN_G, GREEN_B
 end
 
+local function TurnInLine(name, repeatable)
+	if type(name) ~= "string" or name == "" then return nil end
+	if repeatable then
+		return (L["Turn in: %s (repeatable)"]):format(name), TURN_R, TURN_G, TURN_B
+	end
+	return (L["Turn in: %s"]):format(name), TURN_R, TURN_G, TURN_B
+end
+
 -- prefer an exact special-item id, else an objective whose text contains the item's name;
 -- else the item's name is a log quest's title, or a log quest's title is a phrase in the item name
 -- (carry/provided items: no (n/n) count — that count belongs to the objective item, not this one)
@@ -192,6 +221,33 @@ local function FromLog(id, itemName)
 	end
 	if best then return { kind = "active", questID = best.questID, name = best.name } end
 	return nil
+end
+
+-- cited Wowhead Forever rows only
+local function FromCited(id)
+	local rows = id and CITED[id]
+	if not rows then return end
+	local first, repeatable
+	for _, row in ipairs(rows) do
+		if OnQuest(row.questID) then
+			return ActiveLine({ questID = row.questID, name = row.name or Title(row.questID) })
+		end
+		if row.repeatable then
+			repeatable = row
+		elseif not first then
+			first = row
+		end
+	end
+	if repeatable then
+		if first and not Finished(first.questID) then
+			return TurnInLine(first.name or Title(first.questID), false)
+		end
+		return TurnInLine((repeatable.name or (first and first.name)) or Title(repeatable.questID), true)
+	end
+	if first and Finished(first.questID) then
+		return L["Quest finished"], GREY_R, GREY_G, GREY_B
+	end
+	return
 end
 
 local function QuestInfo(bag, slot)
@@ -249,69 +305,17 @@ function T.Line(id, bag, slot, itemName)
 	if questID then
 		return
 	end
+
+	local ctext, cr, cg, cb = FromCited(id)
+	if ctext then return ctext, cr, cg, cb end
+
 	if isQuestItem then
 		return L["No active quest"], GREY_R, GREY_G, GREY_B
 	end
 	return
 end
 
-local function LastLineIs(tip, text)
-	if not tip or not text then return false end
-	local n = tip.NumLines and Call(tip.NumLines, tip)
-	if type(n) ~= "number" or n < 1 then return false end
-	local name = tip.GetName and Call(tip.GetName, tip)
-	local fs = name and rawget(_G, name .. "TextLeft" .. n)
-	local cur = fs and fs.GetText and Call(fs.GetText, fs)
-	if cur == text then return true end
-	-- tests (and some clients) keep lines on the tip itself
-	if type(tip.lines) == "table" and tip.lines[n] and tip.lines[n][1] == text then return true end
-	return false
-end
-
-function T.Append(tip)
-	if adding then return end
-	if not T.On() then return end
-	if not tip or (tip.IsForbidden and tip:IsForbidden()) then return end
-	if tip ~= rawget(_G, "GameTooltip") and tip ~= rawget(_G, "ItemRefTooltip") then return end
-	local p = pending[tip]
-	if not p or not p.text then return end
-	if p.added and LastLineIs(tip, p.text) then return end
-	if p.added then return end
-	p.added = true
-	if tip.AddLine then
-		adding = true
-		Call(tip.AddLine, tip, p.text, p.r, p.g, p.b)
-		if tip.Show then Call(tip.Show, tip) end
-		adding = false
-	end
-end
-
-function T.Schedule(tip)
-	local p = pending[tip]
-	if not p or p.scheduled then return end
-	p.scheduled = true
-	local tok = p.token
-	local Timer = rawget(_G, "C_Timer")
-	if Timer and type(Timer.After) == "function" then
-		-- after remaining post-calls in this show (LoreForever may Show mid-chain; AH may add after that)
-		Timer.After(0, function()
-			local q = pending[tip]
-			if q and q.token == tok then T.Append(tip) end
-		end)
-	else
-		T.Append(tip)
-	end
-end
-
-function T.OnShow(tip)
-	if adding then return end
-	T.Schedule(tip)
-end
-
-function T.OnHide(tip)
-	pending[tip] = nil
-end
-
+-- early post-call: compute only; Flush (registered later) adds the line at the end of the same fill
 function T.OnItem(tip, data)
 	if not T.On() then return end
 	if not tip or (tip.IsForbidden and tip:IsForbidden()) then return end
@@ -334,26 +338,23 @@ function T.OnItem(tip, data)
 		pending[tip] = nil
 		return
 	end
-	local prev = pending[tip]
-	local token = (prev and prev.token or 0) + 1
-	pending[tip] = { text = text, r = r, g = g, b = b, token = token, added = false, scheduled = false }
-	if tip.IsShown and Call(tip.IsShown, tip) then
-		T.Schedule(tip)
-	end
+	pending[tip] = { text = text, r = r, g = g, b = b, added = false }
 end
 
-local function HookTip(tip)
-	if not tip or not tip.HookScript or tip._vhQuestTip then return end
-	tip._vhQuestTip = true
-	tip:HookScript("OnShow", function(t) T.OnShow(t) end)
-	if tip.HookScript then
-		pcall(tip.HookScript, tip, "OnHide", function(t) T.OnHide(t) end)
+-- late post-call: AddLine only; never Show() (ProcessInfo already shows after all post-calls)
+function T.Flush(tip)
+	if not T.On() then return end
+	if not tip or (tip.IsForbidden and tip:IsForbidden()) then return end
+	if tip ~= rawget(_G, "GameTooltip") and tip ~= rawget(_G, "ItemRefTooltip") then return end
+	local p = pending[tip]
+	if not p or not p.text or p.added then return end
+	p.added = true
+	if tip.AddLine then
+		Call(tip.AddLine, tip, p.text, p.r, p.g, p.b)
 	end
 end
 
 function T.Hook()
-	HookTip(rawget(_G, "GameTooltip"))
-	HookTip(rawget(_G, "ItemRefTooltip"))
 	if T.hooked then return T.hooked end
 	local TDP = rawget(_G, "TooltipDataProcessor")
 	local kind = Enum and Enum.TooltipDataType and Enum.TooltipDataType.Item
@@ -369,12 +370,53 @@ function T.Hook()
 	return T.hooked
 end
 
+-- called from Investments' tooltip hook (after the AH post-call), and from PLAYER_ENTERING_WORLD if that hasn't run
+function T.LateHook()
+	if T.flushed then return T.flushed end
+	local TDP = rawget(_G, "TooltipDataProcessor")
+	local kind = Enum and Enum.TooltipDataType and Enum.TooltipDataType.Item
+	if TDP and TDP.AddTooltipPostCall and kind then
+		TDP.AddTooltipPostCall(kind, T.Flush)
+		T.flushed = "processor"
+	else
+		for _, tip in ipairs({ rawget(_G, "GameTooltip"), rawget(_G, "ItemRefTooltip") }) do
+			if tip and tip.HookScript then tip:HookScript("OnTooltipSetItem", function(t) T.Flush(t) end) end
+		end
+		T.flushed = "script"
+	end
+	return T.flushed
+end
+
 function T.OnQuestLogUpdate()
 	dirty = true
+end
+
+local function InvestWaiting()
+	local invest = ns.GetModule and ns:GetModule("invest")
+	if not invest then return false end
+	if invest.db and invest.db.enabled == false then return false end
+	local hooked = invest.I and invest.I.Tooltip and invest.I.Tooltip.hooked
+	return not hooked
+end
+
+local function TryLateHook()
+	if T.flushed then return end
+	if InvestWaiting() then return end
+	T.LateHook()
 end
 
 T.Hook()
 if ns.RegisterEvent then
 	ns.RegisterEvent(T, "QUEST_LOG_UPDATE", function() T.OnQuestLogUpdate() end)
 	ns.RegisterEvent(T, "PLAYER_LOGIN", function() T.Hook() dirty = true end)
+	ns.RegisterEvent(T, "PLAYER_ENTERING_WORLD", function()
+		TryLateHook()
+		local Timer = rawget(_G, "C_Timer")
+		if Timer and type(Timer.After) == "function" then
+			Timer.After(1, TryLateHook)
+			Timer.After(12, function() if not T.flushed then T.LateHook() end end)
+		elseif not T.flushed then
+			T.LateHook()
+		end
+	end)
 end

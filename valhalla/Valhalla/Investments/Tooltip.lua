@@ -175,5 +175,10 @@ function P.Hook()
 		end
 		P.hooked = "script"
 	end
+	-- 1.2.65: quest item line flushes after the AH post-call, so it stays last without a later Show()
+	pcall(function()
+		local o = ns:GetModule("objectives")
+		if o and o.ItemTooltip and o.ItemTooltip.LateHook then o.ItemTooltip.LateHook() end
+	end)
 	return P.hooked
 end

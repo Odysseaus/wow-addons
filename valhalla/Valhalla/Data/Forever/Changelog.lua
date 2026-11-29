@@ -4,6 +4,10 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.65", date = "2026-11-29", heads = { [1] = "Fixed", [2] = "New", }, items = {
+		"Quest lines on item tooltips no longer flicker or keep reloading. The line is added at the end of the same fill as the game's own tooltip (after Lore Forever and the AH price), without a delayed Show.",
+		"Advisor Emerson's Instructions shows Quest: Exploring the Alliance when that quest is in your log, or Quest finished once it is done. A Wastewander Water Pouch shows the bounty quest's progress when that quest is in your log, or Turn in: Water Pouch Bounty (repeatable, once the first bounty is done) when it is not.",
+	} },
 	{ version = "1.2.64", date = "2026-11-29", heads = { [1] = "Fixed", }, items = {
 		"A carried quest item (for example the Gahz'ridian Detector) now shows Quest: and the quest's name when that quest is in your log, even if the item itself is not the counted objective. The line is at the bottom of the tooltip, after the game's lines and the AH price. An item that starts a quest no longer gets a Valhalla line for that (the game already says so). If Valhalla cannot tell what an item is for, it says nothing.",
 	} },
