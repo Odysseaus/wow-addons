@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.63", date = "2026-11-29", heads = { [1] = "New", }, items = {
+		"Bag and item tooltips show whether a quest item is for a quest you currently have, and which one, including progress such as 3/8. A leftover item from a quest you no longer have is marked No active quest; an item that starts a quest you have not taken yet says so. Ordinary items are unchanged. Off under Investments: Quest on item tooltips.",
+	} },
 	{ version = "1.2.62", date = "2026-11-28", heads = { [1] = "Fixed", }, items = {
 		"Quest icons on the zone you're looking at draw above townsfolk, flight masters and the other map pins again. While the stitched map is open they are Valhalla's icons (the same as in neighbouring zones), and the game's own pins for that zone are hidden so each quest shows once. Clicks still select or clear a quest and never track or untrack it.",
 		"A taint error at level-up (the game reading auras while Valhalla had already touched the quest tracker) no longer appears. Watch and super-track changes also wait the few seconds after combat before they run, even if another part of Valhalla sees combat end first.",

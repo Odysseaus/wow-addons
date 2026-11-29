@@ -1300,6 +1300,16 @@ local function BuildSettings(page)
 	page.dump = Opt(L["Ignore a 1c dump (a lowest price under 30% of its 7-day median)"], "dumpFilter")
 	page.compare = Opt(L["Shift-hover: compare with what I wear"], "compare")
 	page.ahTooltip = Opt(L["AH price on item tooltips"], "ahTooltip")   -- (1.2.0)
+	-- 1.2.63: lives on the objectives module (works even if Investments is off); shown here next to the AH line
+	page.questItemTooltip = Place(V.Check(body, L["Quest on item tooltips"],
+		function()
+			local o = ns:GetModule("objectives")
+			return not o or not o.db or o.db.questItemTooltip ~= false
+		end,
+		function(v)
+			local o = ns:GetModule("objectives")
+			if o and o.db then o.db.questItemTooltip = v and true or false end
+		end))
 	page.ahTotal = Place(V.Radio(body, L["AH total on item tooltips:"], { { "stack", L["Hovered quantity"] }, { "held", L["Everything held"] } },
 		function() return S.ahTotal end, function(v) S.ahTotal = v I.Changed() end))   -- (1.2.5)
 	page.ahTotalNote = Note(L["Hovered quantity: the AH price times the stack in the bag or bank slot you point at (none for a link or a merchant's item). Everything held: bags and bank."])
