@@ -1,4 +1,4 @@
--- Box tests for 1.2.65: quest lines on bag/item tooltips (Objectives/ItemTooltip.lua).
+-- Box tests for 1.2.66: quest lines on bag/item tooltips (Objectives/ItemTooltip.lua).
 -- Late Flush post-call (no After(0)/Show); cited Wowhead Forever table (Emerson, Water Pouch).
 -- Lua 5.1. Run: lua5.1 valhalla/tests/objectives/itemtooltip_test.lua [path to Valhalla/]
 local here = (arg[0] or ""):match("^(.*[/\\])") or "./"
@@ -337,8 +337,136 @@ local views = read("Investments/Views.lua")
 ok(views:find('L["Quest on item tooltips"]', 1, true), "setting label is Quest on item tooltips")
 
 local toc = read("Valhalla.toc")
-ok(toc:find("## Version: 1.2.65", 1, true), "TOC: version 1.2.65")
+ok(toc:find("## Version: 1.2.66", 1, true), "TOC: version 1.2.66")
 ok(toc:find("Objectives\\ItemTooltip.lua", 1, true), "TOC loads ItemTooltip.lua")
+
+
+local cl = read("Data/Forever/Changelog.lua")
+ok(cl:find('version = "1.2.66"', 1, true) and cl:find("/valhalla questtip", 1, true), "changelog has 1.2.66 questtip")
+ok(cl:find("an item that starts a quest you have not taken yet says so", 1, true) == nil,
+	"changelog 1.2.63 no longer says starters get a Valhalla line")
+
+local init = read("Init.lua")
+ok(init:find('objWord == "questtip"', 1, true) and init:find("QT.Report", 1, true), "Init.lua wires /valhalla questtip")
+
+print("== 8. /valhalla questtip report (read-only)")
+ok(type(T.Report) == "function" and type(T.BuildReport) == "function" and type(T.HoverLog) == "function",
+	"exposes Report, BuildReport, HoverLog")
+ok(T.hookedAt ~= nil, "Hook timestamp recorded at load")
+ok(type(T.HoverLog()) == "table" and #T.HoverLog() > 0, "earlier OnItem calls were recorded", #T.HoverLog())
+
+bags[4] = { [8] = { isQuestItem = true, questID = 2001, isActive = false } }
+T.OnItem(GameTooltip, { id = 200, getterName = "GetBagItem", getterArgs = { 4, 8 } })
+T.Flush(GameTooltip)
+local last = T.HoverLog()[#T.HoverLog()]
+ok(last and last.reason == "starter_no_line", "starter hover reason is starter_no_line", last and last.reason)
+ok(last and last.flush == "no_pending", "starter flush is no_pending (no line to add)", last and last.flush)
+ok(last and last.bagSource == "getter GetBagItem", "bag source recorded from getterArgs", last and last.bagSource)
+ok(type(last.questInfo) == "table" and last.questInfo.questID == 2001, "QuestInfo captured on the hover", last and last.questInfo and last.questInfo.questID)
+
+T.OnItem(GameTooltip, { id = 12345 })
+T.Flush(GameTooltip)
+last = T.HoverLog()[#T.HoverLog()]
+ok(last and last.line == "Quest: Pieces of the Pest" and last.flush == "added",
+	"successful hover records the line and flush=added", last and (tostring(last.line).." "..tostring(last.flush)))
+ok(last and last.cache and last.cache.built, "quest-log cache size recorded")
+ok(last and last.itemID == 12345 and last.name == "Pest Parts", "hover records item id and name")
+local function FindQ(list, qid)
+	if type(list) ~= "table" then return end
+	for _, q in ipairs(list) do if q.questID == qid then return q end end
+end
+local function Hit(h, name)
+	if type(h.matchers) ~= "table" then return end
+	for _, m in ipairs(h.matchers) do if m.name == name and m.hit then return m end end
+end
+local function Miss(h, name)
+	if type(h.matchers) ~= "table" then return end
+	for _, m in ipairs(h.matchers) do if m.name == name and not m.hit then return m end end
+end
+local q100 = FindQ(last.cacheQuests, 100)
+ok(q100 and q100.title == "Pieces of the Pest", "cache entry has questID and title")
+local hasSpecial = false
+if q100 and type(q100.specialItems) == "table" then
+	for _, sid in ipairs(q100.specialItems) do if sid == 12345 then hasSpecial = true end end
+end
+ok(hasSpecial, "Pieces of the Pest lists 12345 as its special item")
+ok(type(last.matchers) == "table" and #last.matchers > 0, "hover records why each matcher hit or missed")
+ok(Hit(last, "special_item"), "Pest Parts: special_item hit")
+
+-- in-log provided/use item whose name is not in the objectives and is not the special item
+-- (the friend's Standard Issue Flare Gun / Arcane Runes case)
+items[10444] = "Standard Issue Flare Gun"
+items[10445] = "Drawing Kit"
+log = {
+	{ questID = 3449, title = "Arcane Runes", special = "item:10445:0" },
+}
+objs[3449] = {
+	{ text = "Rubbing: Rune of Beth'Amara: 1/1", type = "item", numFulfilled = 1, numRequired = 1 },
+	{ text = "Rubbing: Rune of Jin'yael: 0/1", type = "item", numFulfilled = 0, numRequired = 1 },
+}
+T.OnQuestLogUpdate()
+bags[0] = bags[0] or {}
+bags[0][1] = { isQuestItem = true } -- questID nil, as Forever often reports for provided items
+T.OnItem(GameTooltip, { id = 10445, getterName = "GetBagItem", getterArgs = { 0, 1 } })
+T.Flush(GameTooltip)
+local kit = T.HoverLog()[#T.HoverLog()]
+ok(kit and kit.line == "Quest: Arcane Runes" and kit.flush == "added",
+	"Drawing Kit (special item of Arcane Runes) gets the green Quest line", kit and tostring(kit.line))
+ok(Hit(kit, "special_item"), "Drawing Kit: special_item hit")
+
+T.OnItem(GameTooltip, { id = 10444, getterName = "GetBagItem", getterArgs = { 0, 1 } })
+T.Flush(GameTooltip)
+local flare = T.HoverLog()[#T.HoverLog()]
+ok(flare and flare.itemID == 10444 and flare.name == "Standard Issue Flare Gun", "Flare Gun hover records id and name")
+local q3449 = FindQ(flare.cacheQuests, 3449)
+ok(q3449 and q3449.title == "Arcane Runes", "Flare Gun hover compared against Arcane Runes in the log")
+ok(q3449 and type(q3449.objectives) == "table" and q3449.objectives[1] and tostring(q3449.objectives[1].text):find("Beth", 1, true),
+	"Flare Gun hover cache includes objective text", q3449 and q3449.objectives and q3449.objectives[1] and q3449.objectives[1].text)
+ok(Miss(flare, "special_item") and not Hit(flare, "special_item"), "Flare Gun: special_item missed (Drawing Kit is the special item)")
+ok(Miss(flare, "objective_text") and not Hit(flare, "objective_text"), "Flare Gun: objective_text missed (objectives name the rubbings, not the gun)")
+ok(Miss(flare, "exact_title") and not Hit(flare, "exact_title"), "Flare Gun: exact_title missed")
+ok(Miss(flare, "title_in_item_name") and not Hit(flare, "title_in_item_name"), "Flare Gun: title_in_item_name missed")
+ok(Miss(flare, "bag_quest_info") and flare.questInfo and flare.questInfo.isQuestItem == true and flare.questInfo.questID == nil,
+	"Flare Gun: bag API isQuestItem with nil questID")
+ok(flare.line == "No active quest", "Flare Gun currently gets the leftover 'No active quest' line (matching unchanged in 1.2.66)", flare and flare.line)
+ok(flare.reason == "no_active_quest", "Flare Gun reason is no_active_quest", flare and flare.reason)
+
+T.OnItem(other, { id = 12345 })
+last = T.HoverLog()[#T.HoverLog()]
+ok(last and last.reason == "ignored_frame", "non-GameTooltip frame is recorded as ignored_frame", last and last.reason)
+
+mod.db.questItemTooltip = false
+T.OnItem(GameTooltip, { id = 12345 })
+last = T.HoverLog()[#T.HoverLog()]
+ok(last and last.reason == "setting_off", "setting off is recorded", last and last.reason)
+mod.db.questItemTooltip = true
+
+local printed = {}
+function ns:Print(fmt, ...)
+	printed[#printed + 1] = select("#", ...) > 0 and fmt:format(...) or tostring(fmt)
+end
+local nLines, nShows = #lines, shows
+local okRep, rep = pcall(T.Report)
+ok(okRep and type(rep) == "table" and type(rep.lines) == "table" and #rep.lines > 0, "Report is pcall-safe and returns lines")
+ok(mod.db.questTip and type(mod.db.questTip.lines) == "table" and #mod.db.questTip.lines > 0,
+	"saved to ValhallaDB.objectives.questTip (mod.db.questTip)")
+ok(mod.db.questTip.davesSack ~= nil, "report includes Dave's Sack")
+ok(mod.db.questTip.hooks ~= nil, "report includes tooltip hook probe")
+ok(#lines == nLines and shows == nShows, "Report does not AddLine or Show")
+ok(#printed >= 1 and printed[1]:find("questtip", 1, true), "chat summary printed", printed[1])
+ok(printed[2] and printed[2]:find("ValhallaDB.objectives.questTip", 1, true),
+	"points at the saved table", printed[2])
+local blob = table.concat(rep.lines, "\n")
+ok(blob:find("compared against", 1, true) and blob:find("matchers:", 1, true), "report text includes cache comparison and matchers")
+ok(blob:find("Standard Issue Flare Gun", 1, true) and blob:find("special_item miss", 1, true),
+	"report includes the Flare Gun matcher misses")
+
+for i = 1, 12 do T.OnItem(GameTooltip, { id = 7 }) end
+ok(#T.HoverLog() == 10, "hover log is capped at 10", #T.HoverLog())
+
+ok(src:find("function T.Report", 1, true) and src:find("questTip", 1, true), "source: T.Report and questTip save")
+ok(src:find("quietDavesSack", 1, true) and src:find("scansLive", 1, true), "source: Dave's Sack fields in the report")
+ok(src:find("cacheQuests", 1, true) and src:find("function Explain", 1, true), "source: hover log captures cache entries and matcher explanations")
 
 print(("done: %d passed, %d failed"):format(pass, fail))
 if fail > 0 then os.exit(1) end
