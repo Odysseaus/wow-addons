@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.64", date = "2026-11-29", heads = { [1] = "Fixed", }, items = {
+		"A carried quest item (for example the Gahz'ridian Detector) now shows Quest: and the quest's name when that quest is in your log, even if the item itself is not the counted objective. The line is at the bottom of the tooltip, after the game's lines and the AH price. An item that starts a quest no longer gets a Valhalla line for that (the game already says so). If Valhalla cannot tell what an item is for, it says nothing.",
+	} },
 	{ version = "1.2.63", date = "2026-11-29", heads = { [1] = "New", }, items = {
 		"Bag and item tooltips show whether a quest item is for a quest you currently have, and which one, including progress such as 3/8. A leftover item from a quest you no longer have is marked No active quest; an item that starts a quest you have not taken yet says so. Ordinary items are unchanged. Off under Investments: Quest on item tooltips.",
 	} },

@@ -1,11 +1,16 @@
 --------------------------------------------------------------------------------
 -- (1.2.63) On a bag (or item) tooltip: whether this item is for a quest you currently have,
--- and which one. Leftover quest items (abandoned, or finished) are marked as such; an item
--- that starts a quest you don't have yet says so. Normal items get no line.
+-- and which one. Leftover quest items (abandoned, or finished) are marked as such.
+-- Normal items, and items that only start a quest you have not taken, get no line
+-- (the game already says a starter starts a quest).
+-- (1.2.64) A carried/provided item (the detector for Gahz'ridian, not the counted ornaments)
+-- matches when the quest's title is a phrase in the item's name, or the names are the same;
+-- those lines have no (n/n) count. "No active quest" is only after every match has failed.
+-- The Valhalla line is added in HookScript OnShow (GameTooltip and ItemRefTooltip), at the
+-- bottom, after the game's lines, LoreForever, and the AH price. Per-show guard; one Show().
 -- Taint-safe: TooltipDataProcessor's post-call for items, else HookScript OnTooltipSetItem
--- on GameTooltip and ItemRefTooltip (the same pattern as Investments/Tooltip.lua). Only
--- AddLine; every game read is pcall'd. Setting: "Quest on item tooltips" (questItemTooltip,
--- on by default).
+-- (the same pattern as Investments/Tooltip.lua). Only AddLine; every game read is pcall'd.
+-- Setting: "Quest on item tooltips" (questItemTooltip, on by default).
 --------------------------------------------------------------------------------
 local _, ns = ...
 local L = ns.L
@@ -15,11 +20,12 @@ local T = {}
 mod.ItemTooltip = T
 
 local GREEN_R, GREEN_G, GREEN_B = 0.1, 1, 0.1
-local GOLD_R, GOLD_G, GOLD_B = 1, 0.82, 0
 local GREY_R, GREY_G, GREY_B = 0.5, 0.5, 0.5
 
-local cache = { byItem = {}, byName = {}, built = false }
+local cache = { byItem = {}, byName = {}, quests = {}, built = false }
 local dirty = true
+local pending = {}
+local adding = false
 
 local function Call(fn, ...)
 	if type(fn) ~= "function" then return end
@@ -55,6 +61,17 @@ local function NameIn(text, name)
 	return before and after
 end
 
+-- short titles ("Silk", "The") must not match as a phrase inside a longer item name
+local function TitleOK(name)
+	if type(name) ~= "string" or name == "" then return false end
+	local letters, words = 0, 0
+	for w in name:gmatch("%S+") do
+		words = words + 1
+		for _ in w:gmatch("%a") do letters = letters + 1 end
+	end
+	return letters >= 8 or words >= 2
+end
+
 local function IsItemObjective(o)
 	if type(o) ~= "table" then return false end
 	local t = o.type
@@ -84,7 +101,7 @@ end
 
 function T.Rebuild()
 	dirty = false
-	cache = { byItem = {}, byName = {}, built = true }
+	cache = { byItem = {}, byName = {}, quests = {}, built = true }
 	local Q = rawget(_G, "C_QuestLog")
 	if not Q then return cache end
 	local n = Call(Q.GetNumQuestLogEntries) or 0
@@ -96,7 +113,8 @@ function T.Rebuild()
 		local header = info and info.isHeader
 		if id and not header then
 			local name = (info and info.title) or Title(id)
-			local link, item = Call(special, i)
+			cache.quests[#cache.quests + 1] = { questID = id, name = name }
+			local link = Call(special, i)
 			local itemID = type(link) == "string" and tonumber(link:match("item:(%d+)"))
 			if itemID then
 				cache.byItem[itemID] = { kind = "active", questID = id, name = name }
@@ -108,7 +126,6 @@ function T.Rebuild()
 						local text = o.text
 						local entry = { kind = "active", questID = id, name = name,
 							fulfilled = tonumber(o.numFulfilled), required = tonumber(o.numRequired), text = text }
-						-- an item-typed objective: keep it for name matching
 						if text or IsItemObjective(o) then
 							cache.byName[#cache.byName + 1] = entry
 						end
@@ -137,13 +154,14 @@ local function ActiveLine(e)
 	return (L["Quest: %s"]):format(name) .. Progress(e), GREEN_R, GREEN_G, GREEN_B
 end
 
--- prefer an exact special-item id, else an objective whose text contains the item's name
-local function FromLog(id)
+-- prefer an exact special-item id, else an objective whose text contains the item's name;
+-- else the item's name is a log quest's title, or a log quest's title is a phrase in the item name
+-- (carry/provided items: no (n/n) count — that count belongs to the objective item, not this one)
+local function FromLog(id, itemName)
 	Ensure()
 	local hit = id and cache.byItem[id]
 	if hit then
-		-- attach progress from a matching objective of the same quest, if any
-		local iname = ItemName(id)
+		local iname = itemName or ItemName(id)
 		if iname then
 			for _, e in ipairs(cache.byName) do
 				if e.questID == hit.questID and NameIn(e.text, iname) then
@@ -155,11 +173,24 @@ local function FromLog(id)
 		end
 		return hit
 	end
-	local iname = ItemName(id)
+	local iname = itemName or ItemName(id)
 	if not iname then return nil end
 	for _, e in ipairs(cache.byName) do
 		if NameIn(e.text, iname) then return e end
 	end
+	local lower = iname:lower()
+	for _, q in ipairs(cache.quests) do
+		if type(q.name) == "string" and q.name:lower() == lower then
+			return { kind = "active", questID = q.questID, name = q.name }
+		end
+	end
+	local best
+	for _, q in ipairs(cache.quests) do
+		if TitleOK(q.name) and NameIn(iname, q.name) then
+			if not best or #q.name > #best.name then best = q end
+		end
+	end
+	if best then return { kind = "active", questID = best.questID, name = best.name } end
 	return nil
 end
 
@@ -201,29 +232,22 @@ function T.BagSlot(tip, data)
 	return bag, slot
 end
 
-function T.Line(id, bag, slot)
+function T.Line(id, bag, slot, itemName)
 	if not T.On() then return end
 	id = tonumber(id)
-	local log = FromLog(id)
+	local log = FromLog(id, itemName)
 	if log then return ActiveLine(log) end
 
 	local isQuestItem, questID, isActive = QuestInfo(bag, slot)
-	if isActive and questID and OnQuest(questID) then
-		return ActiveLine({ questID = questID, name = Title(questID) })
-	end
-	if isActive and questID then
-		return ActiveLine({ questID = questID, name = Title(questID) })
-	end
-	if questID and OnQuest(questID) then
+	if (isActive or OnQuest(questID)) and questID then
 		return ActiveLine({ questID = questID, name = Title(questID) })
 	end
 	if questID and Finished(questID) then
 		return L["Quest finished"], GREY_R, GREY_G, GREY_B
 	end
-	if questID and not OnQuest(questID) then
-		local name = Title(questID)
-		if name then return (L["Starts a quest: %s"]):format(name), GOLD_R, GOLD_G, GOLD_B end
-		return L["Starts a quest"], GOLD_R, GOLD_G, GOLD_B
+	-- a starter (questID, not in the log, not finished): no line — the game already says so
+	if questID then
+		return
 	end
 	if isQuestItem then
 		return L["No active quest"], GREY_R, GREY_G, GREY_B
@@ -231,25 +255,105 @@ function T.Line(id, bag, slot)
 	return
 end
 
+local function LastLineIs(tip, text)
+	if not tip or not text then return false end
+	local n = tip.NumLines and Call(tip.NumLines, tip)
+	if type(n) ~= "number" or n < 1 then return false end
+	local name = tip.GetName and Call(tip.GetName, tip)
+	local fs = name and rawget(_G, name .. "TextLeft" .. n)
+	local cur = fs and fs.GetText and Call(fs.GetText, fs)
+	if cur == text then return true end
+	-- tests (and some clients) keep lines on the tip itself
+	if type(tip.lines) == "table" and tip.lines[n] and tip.lines[n][1] == text then return true end
+	return false
+end
+
+function T.Append(tip)
+	if adding then return end
+	if not T.On() then return end
+	if not tip or (tip.IsForbidden and tip:IsForbidden()) then return end
+	if tip ~= rawget(_G, "GameTooltip") and tip ~= rawget(_G, "ItemRefTooltip") then return end
+	local p = pending[tip]
+	if not p or not p.text then return end
+	if p.added and LastLineIs(tip, p.text) then return end
+	if p.added then return end
+	p.added = true
+	if tip.AddLine then
+		adding = true
+		Call(tip.AddLine, tip, p.text, p.r, p.g, p.b)
+		if tip.Show then Call(tip.Show, tip) end
+		adding = false
+	end
+end
+
+function T.Schedule(tip)
+	local p = pending[tip]
+	if not p or p.scheduled then return end
+	p.scheduled = true
+	local tok = p.token
+	local Timer = rawget(_G, "C_Timer")
+	if Timer and type(Timer.After) == "function" then
+		-- after remaining post-calls in this show (LoreForever may Show mid-chain; AH may add after that)
+		Timer.After(0, function()
+			local q = pending[tip]
+			if q and q.token == tok then T.Append(tip) end
+		end)
+	else
+		T.Append(tip)
+	end
+end
+
+function T.OnShow(tip)
+	if adding then return end
+	T.Schedule(tip)
+end
+
+function T.OnHide(tip)
+	pending[tip] = nil
+end
+
 function T.OnItem(tip, data)
 	if not T.On() then return end
 	if not tip or (tip.IsForbidden and tip:IsForbidden()) then return end
 	if tip ~= rawget(_G, "GameTooltip") and tip ~= rawget(_G, "ItemRefTooltip") then return end
 	local id = type(data) == "table" and data.id
+	local itemName
 	if not id and tip.GetItem then
-		local _, link = Call(tip.GetItem, tip)
+		local name, link = Call(tip.GetItem, tip)
+		itemName = type(name) == "string" and name or nil
 		id = type(link) == "string" and tonumber(link:match("item:(%d+)"))
 	end
-	if not id then return end
+	if not id then
+		pending[tip] = nil
+		return
+	end
+	if not itemName then itemName = ItemName(id) end
 	local bag, slot = T.BagSlot(tip, data)
-	local ok, text, r, g, b = pcall(T.Line, id, bag, slot)
-	if not ok or not text then return end
-	if tip.AddLine then
-		Call(tip.AddLine, tip, text, r, g, b)
+	local ok, text, r, g, b = pcall(T.Line, id, bag, slot, itemName)
+	if not ok or not text then
+		pending[tip] = nil
+		return
+	end
+	local prev = pending[tip]
+	local token = (prev and prev.token or 0) + 1
+	pending[tip] = { text = text, r = r, g = g, b = b, token = token, added = false, scheduled = false }
+	if tip.IsShown and Call(tip.IsShown, tip) then
+		T.Schedule(tip)
+	end
+end
+
+local function HookTip(tip)
+	if not tip or not tip.HookScript or tip._vhQuestTip then return end
+	tip._vhQuestTip = true
+	tip:HookScript("OnShow", function(t) T.OnShow(t) end)
+	if tip.HookScript then
+		pcall(tip.HookScript, tip, "OnHide", function(t) T.OnHide(t) end)
 	end
 end
 
 function T.Hook()
+	HookTip(rawget(_G, "GameTooltip"))
+	HookTip(rawget(_G, "ItemRefTooltip"))
 	if T.hooked then return T.hooked end
 	local TDP = rawget(_G, "TooltipDataProcessor")
 	local kind = Enum and Enum.TooltipDataType and Enum.TooltipDataType.Item
