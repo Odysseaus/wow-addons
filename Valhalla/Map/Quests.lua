@@ -3,8 +3,10 @@
 -- shows a zone's quests only on that zone's own map (its QuestDataProvider: MapUtil.
 -- ShouldMapTypeShowQuests), so zoomed out, or over the next zone, there were none until the map
 -- underneath became theirs. Here every stitched map's quests (C_QuestLog.GetQuestsOnMap) are
--- Valhalla's own icons, in the look of Blizzard's (its map legend's); the map underneath keeps
--- Blizzard's own pins for its quests (and a continent its super-tracked quest's).
+-- Valhalla's own icons, in the look of Blizzard's (its map legend's), including the zone
+-- underneath (1.2.62: they draw above townsfolk on pinRoot; the game's QuestPinTemplate pins
+-- are hidden while the stitched map is up, so each quest shows once). Off the stitched map,
+-- Blizzard's pins are left alone.
 --------------------------------------------------------------------------------
 
 local _, ns = ...
@@ -317,6 +319,19 @@ local function StyleOf(id, complete)
 	return complete and (styles.QuestComplete or 3) or (styles.QuestInProgress or 2)
 end
 
+-- (1.2.62) while the stitched map is up and Valhalla is drawing quest icons, hide the game's
+-- QuestPinTemplate pins so they do not sit under (or double) ours. Off the stitched map, or
+-- with quest icons off, they are left alone. Same shape as Nav.lua's HideBlizzardPin: the
+-- provider redraws them, so this runs after each refresh too.
+local function HideGameQuestPins()
+	if not map or not map.EnumeratePinsByTemplate then return end
+	if not (mod.IsStitched and mod.IsStitched()) then return end
+	if not set or not set.on then return end
+	for pin in map:EnumeratePinsByTemplate("QuestPinTemplate") do
+		if pin.Hide then pin:Hide() end
+	end
+end
+
 function mod:RefreshQuests()
 	dirty = false
 	if not set and S.IsBuilt() then set = S.PinSet("quests", 1, 5) end   -- (built as the map first opens)
@@ -343,18 +358,19 @@ function mod:RefreshQuests()
 	if host then hl, hr, ht, hb = S.Rect(host) end
 	local seen = {}
 	local live = {}
-	-- (1.2.57) the map underneath is skipped again, as before 1.2.40: its quests are the game's own pins
-	-- only (one icon each, the game's tooltip with the level), and a click on those is Valhalla's
-	-- (mod.GameQuestPinAction). A quest already drawn by the game there is not drawn again from a
-	-- neighbour. Blizzard's own pins are not moved or hidden.
+	-- (1.2.62) the zone underneath is drawn here too, at pinRoot+5, so its icons sit above townsfolk.
+	-- A neighbour's pin that would land on a quest the host map already has is still skipped (one
+	-- icon each). The game's QuestPinTemplate pins are hidden while the stitched map is up
+	-- (HideGameQuestPins); a leftover click on one is still Valhalla's (mod.GameQuestPinAction).
 	for _, mapID in ipairs(Maps()) do
-		for _, q in ipairs(mapID ~= host and C_QuestLog.GetQuestsOnMap(mapID) or NONE) do
+		for _, q in ipairs(C_QuestLog.GetQuestsOnMap(mapID) or NONE) do
 			local id = q.questID
 			if id and q.x and q.y and not q.isMapIndicatorQuest and (not G("HaveQuestData") or G("HaveQuestData")(id))
 				and not (continent and id == tracked) then
 				local u, v = mod.ToWorld(mapID, q.x, q.y)
 				local key = u and (id .. ":" .. math.floor(u / SAME) .. ":" .. math.floor(v / SAME))
-				local onHost = u and hostQuests[id] and hl and u >= hl and u <= hr and v >= ht and v <= hb
+				-- a neighbour's copy of a quest already drawn on the host map, at that place: skip
+				local onHost = mapID ~= host and u and hostQuests[id] and hl and u >= hl and u <= hr and v >= ht and v <= hb
 				if key and not seen[key] and not onHost then
 					seen[key] = true
 					local complete = C_QuestLog.IsComplete and C_QuestLog.IsComplete(id) or false
@@ -380,6 +396,7 @@ function mod:RefreshQuests()
 		end
 	end
 	mod.liveQuests = live
+	HideGameQuestPins()
 	if mod.UpdateTownsfolkMinimap then mod:UpdateTownsfolkMinimap() end
 	if poiNote and mod.QuestMapDiagDrawn then poiNote = false mod.QuestMapDiagDrawn("poi") end
 	return true
@@ -500,6 +517,13 @@ function mod:SetupQuests(worldMap)
 	end)
 	hooksecurefunc(map, "OnMapChanged", Soon)
 	map:HookScript("OnShow", Opened)
+	-- the game's quest pins come back each time their provider redraws; HideGameQuestPins
+	-- only hides QuestPinTemplate, and only while the stitched map is drawing ours
+	for provider in pairs(map.dataProviders or {}) do
+		if type(provider) == "table" and type(provider.RefreshAllData) == "function" then
+			hooksecurefunc(provider, "RefreshAllData", HideGameQuestPins)
+		end
+	end
 	-- (questMapDiag: what's complete as the map closes is the baseline; only a completion after that is noted)
 	map:HookScript("OnHide", function() wasComplete = nil mod.QuestMapDiagClosed() end)
 end
