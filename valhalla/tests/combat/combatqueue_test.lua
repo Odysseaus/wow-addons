@@ -326,5 +326,71 @@ do
 	_G.Valhalla = prev
 end
 
+print("== 18. (1.2.62) settle starts before any other PLAYER_REGEN_ENABLED work")
+clock = clock + 10
+Q.timer, Q.levelUntil, Q.settleUntil, Q.wasCombat = false, 0, 0, false
+Q.order, Q.ops, Q.said, timers, log = {}, {}, {}, {}, {}
+secret, combat, unitCombat = false, true, false
+ok(Q.Run("watch:regen", function() log[#log + 1] = "late" end) == false and #log == 0, "in combat: queued")
+combat = false
+-- another module's PLAYER_REGEN_ENABLED handler runs first and calls Q.Run
+ok(Q.Run("watch:other", function() log[#log + 1] = "other" end) == false and #log == 0, "Run before CombatEnded: not now")
+ok(Q.Blocked() and Q.Why()[1] == "settling after combat", "the settle is already on", table.concat(Q.Why(), ","))
+local hRegen = ns.handlers.PLAYER_REGEN_ENABLED
+hRegen.fn(hRegen.owner, "PLAYER_REGEN_ENABLED")
+ok(#log == 0 and Q.Pending("watch:regen") and Q.Pending("watch:other"), "CombatEnded after: still settling, nothing flushed early")
+Advance(Q.SETTLE)
+ok(table.concat(log, ",") == "late,other" and not Q.Pending(), "after SETTLE: both ran, in order", table.concat(log, ","))
+
+-- no Q.Run during combat: PLAYER_REGEN_DISABLED still starts the settle
+clock = clock + 10
+Q.timer, Q.settleUntil, Q.wasCombat, timers, log = false, 0, false, {}, {}
+combat = true
+local dis = ns.handlers.PLAYER_REGEN_DISABLED
+ok(dis ~= nil and type(dis.fn) == "function", "PLAYER_REGEN_DISABLED registered")
+dis.fn(dis.owner, "PLAYER_REGEN_DISABLED")
+combat = false
+ok(Q.Run("watch:fresh", function() log[#log + 1] = "fresh" end) == false and #log == 0
+	and Q.Blocked() and Q.Why()[1] == "settling after combat",
+	"no Run during combat: a first Run after regen still settles", table.concat(Q.Why(), ","))
+Advance(Q.SETTLE)
+ok(log[1] == "fresh" and not Q.Pending(), "after SETTLE: the first post-combat Run flushed")
+
+print("== 19. (1.2.62) ShouldShowMawBuffs is skipped while auras are secret (or if the aura read errors)")
+local reads, boom = 0, false
+function ShouldShowMawBuffs()
+	reads = reads + 1
+	if boom then error("tainted aura") end
+	return true
+end
+C_Secrets = { ShouldAurasBeSecret = function() return secret end }
+ok(Q.GuardMawBuffs() == true, "the guard wraps ShouldShowMawBuffs once it exists")
+local secretWas = secret
+secret = true
+ok(ShouldShowMawBuffs() == false and reads == 0, "secret auras: false, the original is not called")
+secret = false
+ok(ShouldShowMawBuffs() == true and reads == 1, "auras not secret: the original runs")
+boom = true
+local okCall, ret = pcall(ShouldShowMawBuffs)
+ok(okCall and ret == false and reads == 2, "the original errors: false, no throw")
+boom = false
+ok(ns.handlers.ADDON_LOADED ~= nil, "ADDON_LOADED registered (wrap when MawBuffs loads)")
+-- HasSecretRestrictions must not be the gate
+local src = assert(io.open(root .. "CombatQueue.lua")):read("*a")
+local def = src:find("function Q.GuardMawBuffs()", 1, true)
+ok(def and src:find("Q.GuardMawBuffs()", def + 30, true), "Q.GuardMawBuffs is defined and called at load")
+local code, in_fn = {}, def and true
+if def then
+	for line in src:sub(def, def + 1200):gmatch("([^\n]*)\n") do
+		local bare = line:gsub("%-%-.*", "")
+		if in_fn then code[#code + 1] = bare end
+		if in_fn and bare:find("^end%s*$") then in_fn = false end
+	end
+end
+code = table.concat(code, " ")
+ok(code:find("ShouldAurasBeSecret", 1, true) and not code:find("HasSecretRestrictions", 1, true),
+	"the MawBuffs guard uses ShouldAurasBeSecret, never HasSecretRestrictions")
+secret = secretWas
+
 print(("\n%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

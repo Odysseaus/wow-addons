@@ -1,5 +1,6 @@
--- Box tests for 1.2.57: the zone underneath gets no Valhalla quest copies (the game's own pins only), and a
--- left click on one of the game's quest pins (QuestPinTemplate, its waypoint pin too) is Valhalla's quest click
+-- Box tests for 1.2.62: the zone underneath gets Valhalla quest pins (pinRoot+5, same as neighbours),
+-- the game's QuestPinTemplate pins are hidden only while the stitched map is up, neighbours are still
+-- deduped, and a leftover left click on a game quest pin is Valhalla's quest click
 -- (Map/Quests.lua: mod.GameQuestPinAction, from Map/WorldMap.lua: OnBlizzardPinAction). Lua 5.1.
 -- Run: lua5.1 valhalla/tests/worldmap/gamequestpin_test.lua [path to Valhalla/]
 local here = (arg[0] or ""):match("^(.*[/\\])") or "./"
@@ -90,6 +91,8 @@ local function GamePin(template, id, extra)
 	local p = { pinTemplate = template, questID = id, shown = true, over = false }
 	function p:IsShown() return self.shown end
 	function p:IsMouseOver() return self.over end
+	function p:Hide() self.shown = false end
+	function p:Show() self.shown = true end
 	for k, v in pairs(extra or {}) do p[k] = v end
 	return p
 end
@@ -102,6 +105,10 @@ end
 local focus
 function GetMouseFoci() return { focus } end
 local map = { IsShown = function() return true end, HookScript = function() end }
+function map:EnumeratePinsByTemplate(t)
+	local i = 0
+	return function() repeat i = i + 1 until not gamePins[i] or gamePins[i].pinTemplate == t return gamePins[i] end
+end
 function hooksecurefunc() end
 CreateFrame = function() return { RegisterEvent = function() end, SetScript = function() end } end
 
@@ -113,16 +120,41 @@ local function Has(name) for _, c in ipairs(calls) do if c == name then return t
 local function Tracking() for _, c in ipairs(calls) do if c:find("QuestWatch") then return true end end end
 local function LastDiag() local d = ValhallaDB.questPinDiag return d and d[#d] end
 
-print("== 1. the zone underneath: no Valhalla copies; the neighbours unchanged, still deduped")
+print("== 1. the zone underneath: Valhalla pins at +5; neighbours unchanged, still deduped")
 mod:RefreshQuests()
-ok(not PinOf(30), "Tanaris (underneath): its quest is the game's pin only, no copy")
+ok(PinOf(30) and PinOf(30).data.map == 1446, "Tanaris (underneath): its quest is Valhalla's icon")
 ok(PinOf(40) and PinOf(40).data.map == 1449, "Un'Goro (a neighbour): its quest is Valhalla's icon")
-ok(not PinOf(31), "a neighbour's place inside the zone underneath, for a quest the game draws there: not drawn again")
+local n31, maps31 = 0, {}
+for _, pin in ipairs(set.pins) do if pin.data.id == 31 then n31 = n31 + 1 maps31[#maps31 + 1] = pin.data.map end end
+ok(n31 == 1 and maps31[1] == 1446, "quest 31 is drawn once, from Tanaris; the neighbour's copy inside the host is not", n31 .. " " .. table.concat(maps31, ","))
 host = 1449
 mod:RefreshQuests()
-ok(PinOf(30) and PinOf(31) and PinOf(31).data.map == 1446 and not PinOf(40), "the other zone underneath: the roles swap")
+ok(PinOf(40) and PinOf(40).data.map == 1449, "Un'Goro as the zone underneath: its quest is Valhalla's icon")
+ok(PinOf(30) and PinOf(31) and PinOf(31).data.map == 1446, "Tanaris as a neighbour: its quests are Valhalla's icons")
 host = 1446
 mod:RefreshQuests()
+n31, maps31 = 0, {}
+for _, pin in ipairs(set.pins) do if pin.data.id == 31 then n31 = n31 + 1 maps31[#maps31 + 1] = pin.data.map end end
+ok(PinOf(30) and PinOf(40) and n31 == 1 and maps31[1] == 1446, "back to Tanaris underneath: host and neighbour drawn, quest 31 once from the host", n31)
+
+print("== 1b. the game's QuestPinTemplate pins are hidden only while the stitched map is up")
+local g30 = GamePin("QuestPinTemplate", 30)
+local flight = GamePin("FlightPointPinTemplate")
+gamePins = { g30, flight }
+mod:RefreshQuests()
+ok(g30.shown == false, "stitched, quests on: the game's quest pin is hidden")
+ok(flight.shown == true, "a flight pin is left alone")
+local stitched = true
+mod.IsStitched = function() return stitched end
+g30.shown = true
+stitched = false
+mod:RefreshQuests()
+ok((not set.on) and not PinOf(30) and not PinOf(40), "not stitched: no Valhalla quest pins")
+ok(g30.shown == true, "not stitched: the game's QuestPinTemplate is left alone")
+stitched = true
+mod:RefreshQuests()
+ok(PinOf(30) and g30.shown == false, "stitched again: Valhalla pin drawn, the game's pin hidden")
+gamePins = {}
 
 print("== 2. a left click on a game quest pin: the game's action stopped, Valhalla's click runs")
 local q30 = GamePin("QuestPinTemplate", 30)
@@ -225,7 +257,13 @@ ok(block and not block:find("SetScript", 1, true) and not block:find("EnableMous
 	and not block:find("SetMouseClickEnabled", 1, true) and not block:find("Hide", 1, true) and not block:find("SetPoint", 1, true)
 	and not block:find("QuestWatch", 1, true) and not block:find("HasSecretRestrictions", 1, true),
 	"no SetScript / EnableMouse / frame level / hide / move / watch calls on the game's pins")
-ok(src:find("mapID ~= host and C_QuestLog.GetQuestsOnMap(mapID) or NONE", 1, true), "the zone underneath is skipped")
+ok(src:find("HideGameQuestPins", 1, true) and src:find("EnumeratePinsByTemplate(\"QuestPinTemplate\")", 1, true),
+	"the game's QuestPinTemplate pins are hidden while stitched")
+ok(src:find("mapID ~= host and u and hostQuests[id]", 1, true), "a neighbour's copy of a host quest is still skipped")
+ok(not src:find("mapID ~= host and C_QuestLog.GetQuestsOnMap(mapID) or NONE", 1, true),
+	"the zone underneath is no longer skipped in GetQuestsOnMap")
+ok(src:find("if not (mod.IsStitched and mod.IsStitched()) then return end", 1, true),
+	"HideGameQuestPins does nothing when the map is not stitched")
 
 print(("\n%d passed, %d failed"):format(pass, fail))
 if fail > 0 then os.exit(1) end
