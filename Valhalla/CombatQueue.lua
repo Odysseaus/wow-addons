@@ -17,6 +17,10 @@
 -- (1.2.35) a level-up holds the gate for LEVEL seconds (PLAYER_LEVEL_UP). The game lays Edit Mode out then and
 -- reads auras from the tracker's anchor callback; watch, super-track and quest-log changes wait, then flush.
 -- Each level-up, and every queued call that actually runs, is appended to ValhallaDB.taintLog (LOG_PER_KEY lines of that key).
+-- (1.2.62) settleUntil is set as soon as combat is seen to have ended (even if another PLAYER_REGEN_ENABLED
+-- handler calls Q.Run first), so nothing runs "now" within SETTLE seconds after combat. ShouldShowMawBuffs
+-- returns false while C_Secrets.ShouldAurasBeSecret() is true (or if its aura read errors), so Edit Mode's
+-- tracker update does not throw when auras are secret.
 --
 --   ns.Combat.Run(key, fn, note)   fn() now when clear and nothing queued (true); else queued under key (false):
 --                                   a later Run with the same key replaces it (last write wins, moved to the end).
@@ -59,6 +63,30 @@ local function Yes(fn, failed, ...)
 end
 
 function Q.InCombat() return Yes(InCombatLockdown, false) end
+-- (1.2.62) combat just ended: start the SETTLE hold even if another PLAYER_REGEN_ENABLED handler
+-- runs first and calls Q.Run. The hold ends SETTLE seconds after combat was last seen, not after
+-- we first notice we are out (a late notice must not start a fresh hold). Only a timed settle
+-- (C_Timer): with no timers, Flush still runs at once as in 1.2.23.
+Q.wasCombat = false
+Q.combatAt = 0
+local function NoteCombat()
+	local inIt = Q.InCombat()
+	if inIt then
+		Q.wasCombat = true
+		Q.combatAt = Now()
+		return
+	end
+	if not Q.wasCombat then return end
+	Q.wasCombat = false
+	if not (C_Timer and C_Timer.After) then return end
+	local ended = Q.combatAt
+	if not ended or ended == 0 then ended = Now() end
+	local untilT = ended + Q.SETTLE
+	if Now() < untilT and untilT > (Q.settleUntil or 0) then
+		Q.settleUntil = untilT
+	end
+	-- (Q.Run / Q.Flush already Schedule when they queue or stay blocked)
+end
 function Q.Why()
 	local t = {}
 	if Yes(InCombatLockdown, false) then t[#t + 1] = "combat" end
@@ -189,6 +217,7 @@ Q.Tick = Tick
 
 function Q.Run(key, fn, note)
 	if type(fn) ~= "function" then return false end
+	NoteCombat()
 	key = key or fn
 	if not Q.Blocked() and #Q.order == 0 then Record(key, "now") fn() return true end
 	if Q.ops[key] then Drop(key) end
@@ -216,6 +245,7 @@ function Q.Flush()
 		if #Q.order > 0 and not Q.InCombat() then Schedule() end
 		return 0
 	end
+	Q.wasCombat = false   -- (a clear flush: this leave-combat does not start a late settle on the next Run)
 	local order, ops = Q.order, Q.ops
 	Q.order, Q.ops, Q.said = {}, {}, {}
 	local n = 0
@@ -234,6 +264,7 @@ end
 -- combat over: settle first, then the queue (if clear by then)
 function Q.CombatEnded()
 	Q.settleUntil = Now() + Q.SETTLE
+	Q.wasCombat = false            -- (1.2.62: this leave-combat is already the settle; don't start another later)
 	if #Q.order == 0 then return end
 	if C_Timer and C_Timer.After then
 		if Q.timer then return end                -- (one already due: it re-checks the gate)
@@ -252,6 +283,37 @@ function Q.LevelUp(level)
 	if not Q.InCombat() then Schedule(Q.LEVEL) end
 end
 if ns.RegisterEvent then
+	ns.RegisterEvent(Q, "PLAYER_REGEN_DISABLED", function() Q.wasCombat = true Q.combatAt = Now() end)
 	ns.RegisterEvent(Q, "PLAYER_REGEN_ENABLED", function() Q.CombatEnded() end)
 	ns.RegisterEvent(Q, "PLAYER_LEVEL_UP", function(_, _, level) Q.LevelUp(level) end)
+end
+
+-- (1.2.62) Edit Mode's tracker update calls ShouldShowMawBuffs, which reads a player aura.
+-- While auras are secret, that read errors if the tracker is already tainted. Returning false
+-- here skips the read; there are no Maw buffs on this client, so the result is the same.
+-- The original is called only when auras are not secret, and is pcall'd so an error is not thrown.
+-- The Forever API that only says the client has secrets is not used as a gate (it is always true).
+local mawWrapped
+function Q.GuardMawBuffs()
+	local orig = rawget(_G, "ShouldShowMawBuffs")
+	if type(orig) ~= "function" then return false end
+	if mawWrapped and orig == mawWrapped then return true end
+	local function guarded()
+		local CS = rawget(_G, "C_Secrets")
+		if type(CS) == "table" and Yes(CS.ShouldAurasBeSecret, true) then return false end
+		local ok, result = pcall(orig)
+		if not ok then return false end
+		return result and true or false
+	end
+	_G.ShouldShowMawBuffs = guarded
+	mawWrapped = guarded
+	return true
+end
+Q.GuardMawBuffs()
+if ns.RegisterEvent then
+	ns.RegisterEvent(Q, "ADDON_LOADED", function(_, _, name)
+		if name == "Blizzard_MawBuffs" or name == "Blizzard_ObjectiveTracker" or not name then
+			Q.GuardMawBuffs()
+		end
+	end)
 end
