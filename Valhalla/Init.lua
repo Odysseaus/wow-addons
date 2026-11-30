@@ -15,6 +15,7 @@
 --   /valhalla highlights     where the game draws each zone's highlight, for tools/map-preview (Debug.lua)
 --   /valhalla objectives on|off|why [questID]|sync on|off|show  the All Objectives tracker by zone, Ready to Turn In, pins (Objectives/Objectives.lua)
 --   /valhalla invest [vendor|list|market|settings|on|off|diag [ah|replicate]]  the Investments tab (Investments/Invest.lua)
+--   /valhalla questtip   a read-only report of quest item tooltip lines, saved in ValhallaDB.objectives.questTip (1.2.66)
 --   /valhalla tab map|invest|talents|professions   the window's tabs (Investments/Tabs.lua)
 --   /valhalla want <item> [count], unwant <item>, list   the Shopping List's builder; the active list (v0.3.2)
 --   /valhalla undo   put back the last line bought off a list, or a deleted list (v0.3.1, v0.3.2)
@@ -83,6 +84,18 @@ local function Slash(msg)
 	if objWord == "flight" or objWord == "flights" then
 		local T = ns.MapFlights and ns.MapFlights.Timer
 		if T and T.Debug then T.Debug() else ns:Print("%s", ns.L["Flight timer: not loaded."]) end
+		return
+	end
+	-- /valhalla questtip (1.2.66): why a quest item tooltip did or did not get a Valhalla line (read only)
+	if objWord == "questtip" or objWord == "questtips" then
+		local objectives = ns:GetModule("objectives")
+		local QT = objectives and objectives.ItemTooltip
+		if QT and QT.Report then
+			local ok, err = pcall(QT.Report)
+			if not ok then ns:Print("questtip report failed: %s", tostring(err):sub(1, 200)) end
+		else
+			ns:Print("%s", "Quest item tooltips: not loaded.")
+		end
 		return
 	end
 	-- /valhalla combat (1.2.25): CombatQueue.lua's gate, what waits, and the last calls run (time and key)
