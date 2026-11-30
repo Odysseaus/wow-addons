@@ -29,6 +29,7 @@ local blizzardSize              -- the windowed map's own size, for a reset
 local ours = false              -- Valhalla is moving / sizing the window itself (not to be undone)
 local sizing = false            -- a grip is being dragged: the drag sizes the window, nothing puts it back
 local moveAny = false           -- Move Any moves and sizes the window: Valhalla leaves it be
+local RequestClamp              -- set in SetupWindow: clamp to the screen once the window is moved or resized
 
 -- Move Any loaded, or on to load for this character (it may load after Valhalla sets the window up)
 local function MoveAnyOn()
@@ -53,8 +54,16 @@ local function Maximized()
 	return map.IsMaximized and map:IsMaximized()
 end
 
+-- in a battleground or arena the window is Blizzard's to lay out: its place, size and scale
+-- stay the game's (Report AFK reads them, #472)
+local function InPvP()
+	if not IsInInstance then return false end
+	local inside, kind = IsInInstance()
+	return inside and (kind == "pvp" or kind == "arena") or false
+end
+
 local function Apply()
-	if not map or Maximized() or ours or moveAny or sizing then return end
+	if not map or Maximized() or ours or moveAny or sizing or InPvP() then return end
 	-- (1.2.34) a place or size saved that isn't one, NaN or infinite, or no size at all: forgotten, or the
 	-- map would open from it and the next logout would write a number the game can't read back
 	local w0, s0 = mod.db.window, mod.db.windowSize
@@ -83,7 +92,7 @@ end
 -- maximized: Blizzard keeps the map art's shape (black bars at the sides on a wide
 -- screen); the stitched map is the whole world, so it takes the screen's full width
 FillScreen = function()
-	if not map or not Maximized() or InCombatLockdown() then return end
+	if not map or not Maximized() or InCombatLockdown() or InPvP() then return end
 	if not moveAny and math.abs((map:GetScale() or 1) - 1) > 0.001 then map:SetScale(1) end   -- (the windowed size is the window's)
 	if not mod.db.fullWidth then return end
 	local w = math.floor(UIParent:GetWidth())
@@ -153,6 +162,7 @@ local function Grip(corner)
 	local start
 	g:SetScript("OnMouseDown", function()
 		if Maximized() then return end
+		if RequestClamp then RequestClamp() end
 		local x, y = GetCursorPosition()
 		-- (where the window is, now: not known yet, or the drag would anchor it at 0, 0, bottom left: #241)
 		local l, r, t = map:GetLeft(), map:GetRight(), map:GetTop()
@@ -230,16 +240,26 @@ function mod:SetupWindow(worldMap)
 	grip = {}
 	-- (with Move Any: none of this. Its own drag and resize place the window, and nothing puts it back)
 	if not moveAny then
-		map:SetClampedToScreen(true)
 		-- partly off the screen: sideways and down while some of it stays on, never up (its title bar is
-		-- what moves it; /valhalla reset or the Look tab's Reset size and place bring it back)
+		-- what moves it; /valhalla reset or the Look tab's Reset size and place bring it back).
+		-- Clamped once you move or size it (ClampOn), not in a battleground or arena. Not at login, even
+		-- with a place or size of yours saved: clamped from here, the window's anchor was Valhalla's for
+		-- the session and Report AFK from a group dot in a battleground was blocked (#472)
+		local clampOn = false
 		local function Clamp()
+			if not clampOn then return end
 			local w, h = map:GetWidth(), map:GetHeight()
 			if not (w and h) or w <= 0 or InCombatLockdown() then return end
 			local side = math.max(0, w - 160)
 			map:SetClampRectInsets(side, -side, -TOP_OFF, math.max(0, h - TOP_OFF - 80))
 		end
-		Clamp()
+		local function ClampOn()
+			if clampOn or not map or InCombatLockdown() or InPvP() then return end
+			clampOn = true
+			map:SetClampedToScreen(true)
+			Clamp()
+		end
+		RequestClamp = ClampOn
 		map:HookScript("OnSizeChanged", Clamp)
 		if not Maximized() then blizzardSize = { map:GetWidth(), map:GetHeight() } end
 
@@ -253,6 +273,7 @@ function mod:SetupWindow(worldMap)
 		handle:RegisterForDrag("LeftButton")
 		handle:SetScript("OnDragStart", function()
 			if Maximized() then return end
+			ClampOn()
 			map:SetMovable(true)
 			map:StartMoving()
 		end)

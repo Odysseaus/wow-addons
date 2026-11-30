@@ -4,6 +4,13 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.69", date = "2026-11-30", heads = { [1] = "New", [3] = "Improved", [7] = "Fixed", }, items = {
+		"|cff6e2c0aShow places to explore|r (the map's menu and Options, off until turned on): for each zone's Explore achievement, the places you haven't explored yet, each with a soft gold outline of the ground that explores it and a pin where to go. Further out, each zone shows how many places it has left.",
+		"|cff6e2c0aMinimap strength|r goes up to 100% (it stopped at 80%). The default is still 45%. The far right of Minimap detail from is now Always: the minimap's detail stays up at every zoom.",
+		"|cff6e2c0aStormwind sits in Elwynn's map|r: the city's map is cut down to the city, like Orgrimmar and Thunder Bluff, so Elwynn's hills around it show, and Elwynn's Stormwind banner gives way to the city's own as you close in.",
+		"|cff6e2c0aNo darkening over Riverglades' sea|r: with unexplored areas darkened, the shade over Riverglades covered its sea too, out to a straight edge. Its land now stops at its coast.",
+		"|cff6e2c0aReport AFK from the battleground map works again|r: Valhalla no longer writes the map's zoom, scale or place in a battleground or arena, and it does not clamp the window to the screen until you move or resize it. A right-click on a group member's dot, and any right-click on the map of the battleground you're in, is the game's. If you came in from the world and Report AFK is blocked there, Valhalla says so once in chat: a /reload in the battleground fixes it.",
+	} },
 	{ version = "1.2.68", date = "2026-11-29", heads = { [1] = "New", }, items = {
 		"The Mallet of Zul'Farrak and the Sacred Mallet show Quest: Gahz'rilla when that quest is in your log, or Quest finished once it is done. The Standard Issue Flare Gun does the same for Arcane Runes.",
 	} },

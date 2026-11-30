@@ -16,7 +16,7 @@
 ## AddonCompartmentFunc: Valhalla_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: Valhalla_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: Valhalla_OnAddonCompartmentLeave
-## Version: 1.2.68
+## Version: 1.2.69
 ## SavedVariables: ValhallaDB, ValhallaInvestDB
 ## SavedVariablesPerCharacter: ValhallaCharDB
 ## OptionalDeps: Questie, Leatrix_Maps, BetterMaps, HighFidelityWorldMap, HiddenMaps, Mapster, Magnify
@@ -77,6 +77,7 @@ Data\Forever\Tones.lua
 Data\Forever\ArtEdits.lua
 Data\Forever\Labels.lua
 Data\Forever\Banners.lua
+Data\Forever\Explore.lua
 Data\Forever\ZoneArt.lua
 Data\Forever\Chart.lua
 Data\Forever\Changelog.lua
@@ -87,6 +88,7 @@ Map\Chart.lua
 Map\FlyPath.lua
 Map\WorldMap.lua
 Map\Close.lua
+Map\Explore.lua
 Map\Extras.lua
 Map\Flights.lua
 Map\Routes.lua
