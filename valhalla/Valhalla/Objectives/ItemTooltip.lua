@@ -5,7 +5,7 @@
 -- (the game already says a starter starts a quest).
 -- (1.2.64) A carried/provided item (the detector for Gahz'ridian, not the counted ornaments)
 -- matches when the quest's title is a phrase in the item's name, or the names are the same;
--- those lines have no (n/n) count. "No active quest" is only after every match has failed.
+-- those lines have no (n/n) count.
 -- (1.2.65) The Valhalla line is added in a late TooltipDataProcessor post-call (T.Flush),
 -- after LoreForever and the AH price, in the same fill as the game's Show() — never
 -- After(0) or Show() from here (that flickered: bag tooltips rebuild every 0.2 s).
@@ -17,6 +17,9 @@
 -- (1.2.66) /valhalla questtip: a read-only report (hooks, the setting, recent hovers,
 -- Dave's Sack, other tooltip addons), saved in ValhallaDB.objectives.questTip after a /reload.
 -- Recording hovers never changes the line that is added.
+-- (1.2.67) isQuestItem with no known questID, and no log or cited match, gets no Valhalla
+-- line (reason "suppressed: unsure"). "No active quest" was often wrong for provided
+-- use items. "Quest finished" still shows when the item's quest is known and complete.
 --------------------------------------------------------------------------------
 local _, ns = ...
 local L = ns.L
@@ -378,9 +381,11 @@ function T.Line(id, bag, slot, itemName)
 	end
 	if id and CITED[id] then Note("cited_no_line") end
 
+	-- isQuestItem with no questID: Valhalla cannot tell which quest this was for
+	-- (common for provided/use items). Do not guess "No active quest".
 	if isQuestItem then
-		Note("no_active_quest")
-		return L["No active quest"], GREY_R, GREY_G, GREY_B
+		Note("suppressed: unsure")
+		return
 	end
 	Note((bag == nil and slot == nil) and "no_match_no_bag" or "no_match")
 	return

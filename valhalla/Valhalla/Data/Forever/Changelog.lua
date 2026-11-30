@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.67", date = "2026-11-29", heads = { [1] = "Fixed", }, items = {
+		"A quest item Valhalla cannot tie to a known quest no longer gets a grey No active quest line. That line was often wrong (for example a provided use item whose bag info has no quest id). If the item's quest is known and finished, it still says Quest finished. /valhalla questtip records suppressed: unsure when the leftover line is held back.",
+	} },
 	{ version = "1.2.66", date = "2026-11-29", heads = { [1] = "New", }, items = {
 		"/valhalla questtip writes a read-only report of why a quest item tooltip did or did not get a Valhalla line (hooks, the setting, recent hovers with the log cache entries compared and why each matcher missed, Dave's Sack, other tooltip addons), saved in ValhallaDB.objectives.questTip after a /reload.",
 	} },

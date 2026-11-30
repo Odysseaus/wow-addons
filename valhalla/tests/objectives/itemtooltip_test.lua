@@ -1,4 +1,4 @@
--- Box tests for 1.2.66: quest lines on bag/item tooltips (Objectives/ItemTooltip.lua).
+-- Box tests for 1.2.67: quest lines on bag/item tooltips (Objectives/ItemTooltip.lua).
 -- Late Flush post-call (no After(0)/Show); cited Wowhead Forever table (Emerson, Water Pouch).
 -- Lua 5.1. Run: lua5.1 valhalla/tests/objectives/itemtooltip_test.lua [path to Valhalla/]
 local here = (arg[0] or ""):match("^(.*[/\\])") or "./"
@@ -131,7 +131,12 @@ titles[2001] = nil
 
 bags[1] = { [3] = { isQuestItem = true } }
 text, r = T.Line(200, 1, 3)
-ok(text == "No active quest" and r == 0.5, "isQuestItem with no log and no questID is grey No active quest", text)
+ok(text == nil, "isQuestItem with no log and no questID gets no Valhalla line", text)
+T.OnItem(GameTooltip, { id = 200, getterName = "GetBagItem", getterArgs = { 1, 3 } })
+T.Flush(GameTooltip)
+local leftover = T.HoverLog()[#T.HoverLog()]
+ok(leftover and leftover.reason == "suppressed: unsure" and leftover.line == nil,
+	"questtip records suppressed: unsure when the leftover line is held back", leftover and leftover.reason)
 
 bags[0] = { [1] = { isQuestItem = false } }
 ok(T.Line(7, 0, 1) == nil, "ordinary item gets no line")
@@ -322,6 +327,8 @@ ok(src:find('L["Quest: %s"]', 1, true) and src:find('L["Quest finished"]', 1, tr
 	and src:find('L["Turn in: %s"]', 1, true) and src:find('L["Turn in: %s (repeatable)"]', 1, true),
 	"source: wording keys")
 ok(src:find('L["Starts a quest', 1, true) == nil, "source: no Starts a quest line")
+ok(src:find('L["No active quest"]', 1, true) == nil, "source: No active quest line is gone")
+ok(src:find("suppressed: unsure", 1, true), "source: unsure leftovers are suppressed")
 ok(src:find("[285356]", 1, true) and src:find("93963", 1, true) and src:find("Exploring the Alliance", 1, true),
 	"source: cited Emerson 285356 -> 93963")
 ok(src:find("[8483]", 1, true) and src:find("1707", 1, true) and src:find("1878", 1, true)
@@ -337,12 +344,13 @@ local views = read("Investments/Views.lua")
 ok(views:find('L["Quest on item tooltips"]', 1, true), "setting label is Quest on item tooltips")
 
 local toc = read("Valhalla.toc")
-ok(toc:find("## Version: 1.2.66", 1, true), "TOC: version 1.2.66")
+ok(toc:find("## Version: 1.2.67", 1, true), "TOC: version 1.2.67")
 ok(toc:find("Objectives\\ItemTooltip.lua", 1, true), "TOC loads ItemTooltip.lua")
 
 
 local cl = read("Data/Forever/Changelog.lua")
 ok(cl:find('version = "1.2.66"', 1, true) and cl:find("/valhalla questtip", 1, true), "changelog has 1.2.66 questtip")
+ok(cl:find('version = "1.2.67"', 1, true) and cl:find("suppressed: unsure", 1, true), "changelog has 1.2.67 leftover suppression")
 ok(cl:find("an item that starts a quest you have not taken yet says so", 1, true) == nil,
 	"changelog 1.2.63 no longer says starters get a Valhalla line")
 
@@ -428,8 +436,9 @@ ok(Miss(flare, "exact_title") and not Hit(flare, "exact_title"), "Flare Gun: exa
 ok(Miss(flare, "title_in_item_name") and not Hit(flare, "title_in_item_name"), "Flare Gun: title_in_item_name missed")
 ok(Miss(flare, "bag_quest_info") and flare.questInfo and flare.questInfo.isQuestItem == true and flare.questInfo.questID == nil,
 	"Flare Gun: bag API isQuestItem with nil questID")
-ok(flare.line == "No active quest", "Flare Gun currently gets the leftover 'No active quest' line (matching unchanged in 1.2.66)", flare and flare.line)
-ok(flare.reason == "no_active_quest", "Flare Gun reason is no_active_quest", flare and flare.reason)
+ok(flare.line == nil, "Flare Gun gets no Valhalla line (unsure leftover is suppressed)", flare and flare.line)
+ok(flare.reason == "suppressed: unsure", "Flare Gun reason is suppressed: unsure", flare and flare.reason)
+ok(flare.flush == "no_pending", "Flare Gun flush is no_pending (no line to add)", flare and flare.flush)
 
 T.OnItem(other, { id = 12345 })
 last = T.HoverLog()[#T.HoverLog()]
@@ -460,6 +469,7 @@ local blob = table.concat(rep.lines, "\n")
 ok(blob:find("compared against", 1, true) and blob:find("matchers:", 1, true), "report text includes cache comparison and matchers")
 ok(blob:find("Standard Issue Flare Gun", 1, true) and blob:find("special_item miss", 1, true),
 	"report includes the Flare Gun matcher misses")
+ok(blob:find("suppressed: unsure", 1, true), "report includes suppressed: unsure")
 
 for i = 1, 12 do T.OnItem(GameTooltip, { id = 7 }) end
 ok(#T.HoverLog() == 10, "hover log is capped at 10", #T.HoverLog())
