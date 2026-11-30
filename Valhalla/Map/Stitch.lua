@@ -236,6 +236,7 @@ local function ApplyDetail()
 end
 S.stats = { zones = 0, tiles = 0, overlays = 0, pins = 0, cities = {} }
 S.viewHooks = {}                -- fn(u, v, hu, hv, zoom) on every pan / zoom (Close.lua's S.SetView calls them)
+S.exploredHooks = {}            -- fn() once pieces have been explored (S.RefreshExplored; Explore.lua)
 
 --------------------------------------------------------------------------------
 -- Geometry
@@ -3258,6 +3259,7 @@ function S.RefreshExplored()
 	if changed then Shade.Places.Refresh() end
 	if changed and lastGrade then S.ApplyGrade(unpack(lastGrade)) end
 	if changed then S.RefreshFound() end
+	if changed then for _, fn in ipairs(S.exploredHooks) do fn() end end
 end
 
 -- Only places you've found (the menu's): a dungeon's entrance, a dock or a zeppelin tower shown once

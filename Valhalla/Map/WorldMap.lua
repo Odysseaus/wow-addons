@@ -786,17 +786,51 @@ local function BlizzardArt()
 	for pin in map:EnumeratePinsByTemplate("MapExplorationPinTemplate") do pin:SetShown(show) end
 end
 
+local function InPvP()
+	if not IsInInstance then return false end
+	local inside, kind = IsInInstance()
+	return inside and (kind == "pvp" or kind == "arena") or false
+end
+
+-- the battleground you're in (no zoom of its map: its layout and clicks stay the game's, #472)
+function mod.InsideBattleground(mapID)
+	if not mapID or not IsInInstance then return false end
+	local _, kind = IsInInstance()
+	if kind ~= "pvp" then return false end
+	local here = C_Map and C_Map.GetBestMapForUnit and ns.Safe.Call(C_Map.GetBestMapForUnit, "player")
+	return here ~= nil and mapID == here
+end
+
 local function Attach(mapID)
 	active = mod.enabled and Stitchable(mapID) and S.IsBuilt() and S.Layout(mapID) or false
 	S.SetShown(active)
 	BlizzardArt()
-	if active then
-		sc:SetMouseWheelZoomMode(MAP_CANVAS_MOUSE_WHEEL_ZOOM_BEHAVIOR_NONE)
-		sc:SetScalingMode("SCALING_MODE_LINEAR")
+	-- (don't write zoom, scale or place on a battleground or arena map: Report AFK reads them, #472)
+	local pvp = InPvP()
+	if pvp then
+		if not active then
+			S.SetPlayer(nil)
+			ticker:Hide()
+			anim = nil
+			if mod.IsPainting and mod:IsPainting() then mod:TogglePaint(false) end
+			if mod.IsSketching and mod:IsSketching() then mod:ToggleSketch(false) end
+		elseif map:IsShown() then
+			ticker:Show()
+		end
+	elseif active then
+		if not InCombatLockdown() then
+			mod.modesOurs = true
+			sc:SetMouseWheelZoomMode(MAP_CANVAS_MOUSE_WHEEL_ZOOM_BEHAVIOR_NONE)
+			sc:SetScalingMode("SCALING_MODE_LINEAR")
+		end
 		if map:IsShown() then ticker:Show() end
 	else
-		sc:SetMouseWheelZoomMode(wheelMode)
-		sc:SetScalingMode(scalingMode)
+		-- (only where Valhalla's were put in: written on a battleground's map, Report AFK was blocked, #472)
+		if mod.modesOurs and not InCombatLockdown() then
+			mod.modesOurs = false
+			sc:SetMouseWheelZoomMode(wheelMode)
+			sc:SetScalingMode(scalingMode)
+		end
 		S.SetPlayer(nil)
 		ticker:Hide()
 		anim = nil
@@ -1046,7 +1080,29 @@ local function PressTrack()
 end
 local function WasDrag() return press.moved end
 
+-- someone of your group's dot under the cursor (Blizzard's GroupMembersPin; read only, nothing written to it)
+local function GroupDotUnderCursor()
+	if not map or not map.EnumeratePinsByTemplate then return false end
+	for pin in map:EnumeratePinsByTemplate("GroupMembersPinTemplate") do
+		if pin:IsShown() and pin.GetMouseOverUnits then
+			local units = { pcall(pin.GetMouseOverUnits, pin) }
+			for i = 2, units[1] and #units or 0 do
+				local unit = ns.Safe.Value(units[i])
+				if type(unit) == "string" and unit ~= "player" then return true end
+			end
+		end
+	end
+	return false
+end
+
 local function OnCanvasClick(from, button)
+	-- (a right-click on the map of the battleground you're in, or on a group dot anywhere, is never Valhalla's:
+	-- Blizzard's group dots' Report AFK menu and its own way up a map, #472)
+	if from and button == "RightButton" then
+		local mapID = map:GetMapID()
+		if mapID and mod.InsideBattleground(mapID) then return false end
+		if GroupDotUnderCursor() then return false end
+	end
 	if not active then return false end
 	if Dropping(button) then
 		DropAtCursor()
@@ -1239,7 +1295,8 @@ local function Setup()
 			return up(self, ...)
 		end
 	end
-	map:AddCanvasClickHandler(OnCanvasClick, 1000)
+	-- (after Blizzard's own, priority 0: its group dots' Report AFK handler runs before any of Valhalla's code, #472)
+	map:AddCanvasClickHandler(OnCanvasClick, -1)
 	if map.AddGlobalPinMouseActionHandler and MapCanvasMixin and MapCanvasMixin.MouseAction then
 		map:AddGlobalPinMouseActionHandler(OnBlizzardPinAction, 1000)
 	end
@@ -1322,6 +1379,7 @@ local function Setup()
 	Timed("Quests", mod.SetupQuests, mod, map)
 	Timed("QuestFly", mod.SetupQuestFly, mod, map)
 	Timed("Dungeons", mod.SetupDungeons, mod, map)
+	if mod.SetupExplore then Timed("Explore", mod.SetupExplore, mod, map) end   -- (Forever's toc only)
 	Timed("Combat", mod.SetupCombat, mod, map)
 	Timed("News", mod.SetupNews, mod)
 	Timed("Panel", mod.SetupPanel, mod, map)
@@ -1529,6 +1587,7 @@ function mod:Refresh()
 	if self.RefreshDungeonCard then self.RefreshDungeonCard() end
 	if self.RefreshSketch then self.RefreshSketch() end
 	if self.RefreshFriends then self.RefreshFriends() end
+	if self.RefreshExplore then self.RefreshExplore() end
 	if self.RefreshPanel then self:RefreshPanel() end
 end
 
@@ -1667,6 +1726,9 @@ function mod:Options()
 		darkenColorReset = { type = "execute", name = ns.L["Default colour"], order = 23.56, width = "half",
 			func = function() mod.db.darkenColor = false mod:Refresh() end,
 			disabled = function() return off() or mod.Unexplored() ~= "dim" or not mod.db.darkenColor end },
+		explore = { type = "toggle", name = ns.L["Show places to explore"], order = 23.57, get = get, set = set, disabled = off,
+			hidden = function() return not ns.MapExplore end,     -- (Explore.lua's data: WoW Forever's toc only)
+			desc = ns.L["Outlines and pins where you still need to go to explore each zone, for its Explore achievement; further out, how many places each zone has left."] },
 		maxZoom = { type = "range", name = ns.L["Deepest zoom"], order = 24, min = MAX_ZOOM[1], max = MAX_ZOOM[2], step = MAX_ZOOM[3],
 			get = get, set = function(_, v) mod.SetMaxZoom(v) if mod.RefreshPanel then mod:RefreshPanel() end end, disabled = off,
 			desc = ns.L["How far in the map zooms, in times the whole-world view (cities go half as far again). Past about 48 the art is only enlarged."] },
