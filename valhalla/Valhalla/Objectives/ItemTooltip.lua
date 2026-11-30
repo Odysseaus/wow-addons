@@ -11,7 +11,9 @@
 -- After(0) or Show() from here (that flickered: bag tooltips rebuild every 0.2 s).
 -- LateHook() is called from Investments' tooltip hook, with a PLAYER_ENTERING_WORLD fallback.
 -- A small cited Wowhead Forever table covers Advisor Emerson's Instructions (285356 ->
--- 93963 Exploring the Alliance) and Wastewander Water Pouch (8483 -> 1707, then 1878).
+-- 93963 Exploring the Alliance), Wastewander Water Pouch (8483 -> 1707, then 1878),
+-- the Mallet of Zul'Farrak and Sacred Mallet (9240/9241 -> 2770 Gahz'rilla), and the
+-- Standard Issue Flare Gun (10444 -> 3449 Arcane Runes).
 -- Taint-safe: only AddLine; every game read is pcall'd.
 -- Setting: "Quest on item tooltips" (questItemTooltip, on by default).
 -- (1.2.66) /valhalla questtip: a read-only report (hooks, the setting, recent hovers,
@@ -20,6 +22,9 @@
 -- (1.2.67) isQuestItem with no known questID, and no log or cited match, gets no Valhalla
 -- line (reason "suppressed: unsure"). "No active quest" was often wrong for provided
 -- use items. "Quest finished" still shows when the item's quest is known and complete.
+-- (1.2.68) Cited rows for the Mallet of Zul'Farrak, the Sacred Mallet, and the Standard
+-- Issue Flare Gun (same in-log / finished / otherwise-nothing behavior as Emerson).
+-- Cited matches run before the 1.2.67 leftover suppression, including when isQuestItem is false.
 --------------------------------------------------------------------------------
 local _, ns = ...
 local L = ns.L
@@ -75,7 +80,8 @@ local function Remember(rec)
 	while #hovers > T.HOVER_MAX do table.remove(hovers, 1) end
 end
 
--- Wowhead Forever, cited (no guessed rows; not Wastewander Justice 1690/1691):
+-- Wowhead Forever, cited (no guessed rows; not Wastewander Justice 1690/1691;
+-- not The Altar of Zul 2989):
 --   item 285356 Advisor Emerson's Instructions -> quest 93963 Exploring the Alliance
 --     https://www.wowhead.com/forever/item=285356/advisor-emersons-instructions
 --     https://www.wowhead.com/forever/quest=93963/exploring-the-alliance
@@ -83,6 +89,13 @@ end
 --     https://www.wowhead.com/forever/item=8483/wastewander-water-pouch
 --     https://www.wowhead.com/forever/quest=1707/water-pouch-bounty
 --     https://www.wowhead.com/forever/quest=1878/water-pouch-bounty
+--   item 9240 Mallet of Zul'Farrak and 9241 Sacred Mallet -> quest 2770 Gahz'rilla
+--     https://www.wowhead.com/forever/item=9240/mallet-of-zulfarrak
+--     https://www.wowhead.com/forever/item=9241/sacred-mallet
+--     https://www.wowhead.com/forever/quest=2770/gahzrilla
+--   item 10444 Standard Issue Flare Gun -> quest 3449 Arcane Runes
+--     https://www.wowhead.com/forever/item=10444/standard-issue-flare-gun
+--     https://www.wowhead.com/forever/quest=3449/arcane-runes
 local CITED = {
 	[285356] = {
 		{ questID = 93963, name = "Exploring the Alliance" },
@@ -90,6 +103,15 @@ local CITED = {
 	[8483] = {
 		{ questID = 1707, name = "Water Pouch Bounty" },
 		{ questID = 1878, name = "Water Pouch Bounty", repeatable = true },
+	},
+	[9240] = {
+		{ questID = 2770, name = "Gahz'rilla" },
+	},
+	[9241] = {
+		{ questID = 2770, name = "Gahz'rilla" },
+	},
+	[10444] = {
+		{ questID = 3449, name = "Arcane Runes" },
 	},
 }
 

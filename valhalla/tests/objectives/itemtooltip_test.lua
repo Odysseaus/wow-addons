@@ -1,4 +1,4 @@
--- Box tests for 1.2.67: quest lines on bag/item tooltips (Objectives/ItemTooltip.lua).
+-- Box tests for 1.2.68: quest lines on bag/item tooltips (Objectives/ItemTooltip.lua).
 -- Late Flush post-call (no After(0)/Show); cited Wowhead Forever table (Emerson, Water Pouch).
 -- Lua 5.1. Run: lua5.1 valhalla/tests/objectives/itemtooltip_test.lua [path to Valhalla/]
 local here = (arg[0] or ""):match("^(.*[/\\])") or "./"
@@ -39,7 +39,9 @@ local other = { AddLine = function(_, text, r, g, b) otherLines[#otherLines + 1]
 
 local items = { [12345] = "Pest Parts", [99] = "Pest Parts", [200] = "Deserter Badge", [7] = "Linen Cloth", [8] = "Silk",
 	[9978] = "Gahz'ridian Detector", [17781] = "The Pariah's Instructions",
-	[285356] = "Advisor Emerson's Instructions", [8483] = "Wastewander Water Pouch" }
+	[285356] = "Advisor Emerson's Instructions", [8483] = "Wastewander Water Pouch",
+	[9240] = "Mallet of Zul'Farrak", [9241] = "Sacred Mallet",
+	[10444] = "Standard Issue Flare Gun", [10445] = "Drawing Kit" }
 function GetItemInfo(id) return items[id] end
 
 local log, objs, completed, titles, bags = {}, {}, {}, {}, {}
@@ -171,7 +173,7 @@ ok(T.Line(9978) == "Quest: Gahz'ridian", "Gahz'ridian Detector matches Gahz'ridi
 items[42] = "Gahz'ridian Ornaments Bag"
 ok(T.Line(42) == "Quest: Gahz'ridian Ornaments", "longest matching title wins")
 
-print("== 4. cited table: Emerson 285356/93963, Water Pouch 8483/1707/1878")
+print("== 4. cited table: Emerson, Water Pouch, Mallet 9240/9241/2770, Flare Gun 10444/3449")
 log, objs, completed, bags, titles = {}, {}, {}, {}, {}
 T.Rebuild()
 ok(T.Line(285356) == nil, "Emerson: no line if Exploring the Alliance is not in the log and not finished")
@@ -220,6 +222,59 @@ T.Rebuild()
 text = T.Line(8483)
 ok(text == "Turn in: Water Pouch Bounty", "pouch is not tied to Wastewander Justice", text)
 
+-- Mallet of Zul'Farrak 9240 and Sacred Mallet 9241 -> 2770 Gahz'rilla
+log, objs, completed, bags, titles = {}, {}, {}, {}, {}
+T.Rebuild()
+ok(T.Line(9240) == nil, "Mallet: no line if Gahz'rilla is not in the log and not finished")
+ok(T.Line(9241) == nil, "Sacred Mallet: no line if Gahz'rilla is not in the log and not finished")
+log = { { questID = 2989, title = "The Altar of Zul" } }
+objs[2989] = { { text = "Search the Altar of Zul", type = "event", numFulfilled = 1, numRequired = 1 } }
+T.Rebuild()
+ok(T.Line(9240) == nil, "Mallet is not tied to The Altar of Zul 2989")
+ok(T.Line(9241) == nil, "Sacred Mallet is not tied to The Altar of Zul 2989")
+log = { { questID = 2770, title = "Gahz'rilla" } }
+objs[2770] = { { text = "Gahz'rilla's Electrified Scale: 0/1", type = "item", numFulfilled = 0, numRequired = 1 } }
+T.Rebuild()
+text, r = T.Line(9240)
+ok(text == "Quest: Gahz'rilla" and r == 0.1 and not tostring(text):find("%("),
+	"Mallet in log is green Quest: Gahz'rilla with no borrowed count", text)
+text, r = T.Line(9241)
+ok(text == "Quest: Gahz'rilla" and r == 0.1 and not tostring(text):find("%("),
+	"Sacred Mallet in log is green Quest: Gahz'rilla with no borrowed count", text)
+-- cited still applies when the bag API does not flag a quest item (the live Mallet case)
+bags[1] = { [2] = { isQuestItem = false } }
+text, r = T.Line(9240, 1, 2)
+ok(text == "Quest: Gahz'rilla" and r == 0.1, "Mallet line applies when isQuestItem is false", text)
+log = {}
+completed[2770] = true
+T.Rebuild()
+text, r = T.Line(9240)
+ok(text == "Quest finished" and r == 0.5, "Mallet: completed is grey Quest finished", text)
+ok(T.Line(9241) == "Quest finished", "Sacred Mallet: completed is grey Quest finished")
+completed[2770] = nil
+
+-- Flare Gun 10444 -> 3449 Arcane Runes
+log, objs, completed, bags = {}, {}, {}, {}
+T.Rebuild()
+ok(T.Line(10444) == nil, "Flare Gun: no line if Arcane Runes is not in the log and not finished")
+log = { { questID = 3449, title = "Arcane Runes" } }
+objs[3449] = { { text = "Rubbing: Rune of Beth'Amara: 1/1", type = "item", numFulfilled = 1, numRequired = 1 } }
+T.Rebuild()
+text, r = T.Line(10444)
+ok(text == "Quest: Arcane Runes" and r == 0.1 and not tostring(text):find("%("),
+	"Flare Gun in log is green Quest: Arcane Runes", text)
+-- cited runs before leftover suppression, even when isQuestItem is true with a nil questID
+bags[0] = { [1] = { isQuestItem = true } }
+text, r = T.Line(10444, 0, 1)
+ok(text == "Quest: Arcane Runes" and r == 0.1,
+	"Flare Gun cite applies before leftover suppression", text)
+log = {}
+completed[3449] = true
+T.Rebuild()
+text, r = T.Line(10444)
+ok(text == "Quest finished" and r == 0.5, "Flare Gun: completed is grey Quest finished", text)
+completed[3449] = nil
+
 print("== 5. bag API, cache, setting")
 log = { { questID = 300, title = "Tanaris Field Duty" } }
 objs, titles, bags = {}, {}, {}
@@ -240,6 +295,8 @@ ok(type(events.PLAYER_ENTERING_WORLD) == "function", "registered PLAYER_ENTERING
 mod.db.questItemTooltip = false
 ok(T.Line(8483) == nil, "setting off: no pouch turn-in line")
 ok(T.Line(285356) == nil, "setting off: no Emerson line")
+ok(T.Line(9240) == nil, "setting off: no Mallet line")
+ok(T.Line(10444) == nil, "setting off: no Flare Gun line")
 mod.db.questItemTooltip = true
 
 print("== 6. OnItem computes; Flush AddLine last; never Show()")
@@ -333,8 +390,13 @@ ok(src:find("[285356]", 1, true) and src:find("93963", 1, true) and src:find("Ex
 	"source: cited Emerson 285356 -> 93963")
 ok(src:find("[8483]", 1, true) and src:find("1707", 1, true) and src:find("1878", 1, true)
 	and src:find("Water Pouch Bounty", 1, true), "source: cited Water Pouch 8483 -> 1707/1878")
+ok(src:find("[9240]", 1, true) and src:find("[9241]", 1, true) and src:find("2770", 1, true)
+	and src:find("Gahz'rilla", 1, true), "source: cited Mallet 9240/9241 -> 2770")
+ok(src:find("[10444]", 1, true) and src:find("3449", 1, true) and src:find("Arcane Runes", 1, true),
+	"source: cited Flare Gun 10444 -> 3449")
 ok(src:find("1690", 1, true) == nil or (src:find("not Wastewander Justice 1690/1691", 1, true) ~= nil),
 	"source: Justice quests are not table rows")
+ok(src:find("not The Altar of Zul 2989", 1, true) ~= nil, "source: Altar of Zul 2989 is not a table row")
 ok(src:find("wowhead.com/forever", 1, true), "source: Wowhead Forever cites")
 
 local invest = read("Investments/Tooltip.lua")
@@ -344,13 +406,15 @@ local views = read("Investments/Views.lua")
 ok(views:find('L["Quest on item tooltips"]', 1, true), "setting label is Quest on item tooltips")
 
 local toc = read("Valhalla.toc")
-ok(toc:find("## Version: 1.2.67", 1, true), "TOC: version 1.2.67")
+ok(toc:find("## Version: 1.2.68", 1, true), "TOC: version 1.2.68")
 ok(toc:find("Objectives\\ItemTooltip.lua", 1, true), "TOC loads ItemTooltip.lua")
 
 
 local cl = read("Data/Forever/Changelog.lua")
 ok(cl:find('version = "1.2.66"', 1, true) and cl:find("/valhalla questtip", 1, true), "changelog has 1.2.66 questtip")
 ok(cl:find('version = "1.2.67"', 1, true) and cl:find("suppressed: unsure", 1, true), "changelog has 1.2.67 leftover suppression")
+ok(cl:find('version = "1.2.68"', 1, true) and cl:find("Mallet of Zul'Farrak", 1, true)
+	and cl:find("Standard Issue Flare Gun", 1, true), "changelog has 1.2.68 cited mallet and flare gun")
 ok(cl:find("an item that starts a quest you have not taken yet says so", 1, true) == nil,
 	"changelog 1.2.63 no longer says starters get a Valhalla line")
 
@@ -436,9 +500,28 @@ ok(Miss(flare, "exact_title") and not Hit(flare, "exact_title"), "Flare Gun: exa
 ok(Miss(flare, "title_in_item_name") and not Hit(flare, "title_in_item_name"), "Flare Gun: title_in_item_name missed")
 ok(Miss(flare, "bag_quest_info") and flare.questInfo and flare.questInfo.isQuestItem == true and flare.questInfo.questID == nil,
 	"Flare Gun: bag API isQuestItem with nil questID")
-ok(flare.line == nil, "Flare Gun gets no Valhalla line (unsure leftover is suppressed)", flare and flare.line)
-ok(flare.reason == "suppressed: unsure", "Flare Gun reason is suppressed: unsure", flare and flare.reason)
-ok(flare.flush == "no_pending", "Flare Gun flush is no_pending (no line to add)", flare and flare.flush)
+ok(flare.line == "Quest: Arcane Runes" and flare.flush == "added",
+	"Flare Gun cite adds Quest: Arcane Runes even when isQuestItem with nil questID", flare and (tostring(flare.line).." "..tostring(flare.flush)))
+ok(Hit(flare, "cited_table"), "Flare Gun: cited_table hit")
+ok(flare.reason == "cited", "Flare Gun reason is cited", flare and flare.reason)
+
+-- Mallet hover: isQuestItem false, Gahz'rilla in the log, cite still adds the line
+items[9240] = "Mallet of Zul'Farrak"
+log = { { questID = 2770, title = "Gahz'rilla" } }
+objs[2770] = { { text = "Gahz'rilla's Electrified Scale: 0/1", type = "item", numFulfilled = 0, numRequired = 1 } }
+T.OnQuestLogUpdate()
+bags[1] = bags[1] or {}
+bags[1][2] = { isQuestItem = false }
+T.OnItem(GameTooltip, { id = 9240, getterName = "GetBagItem", getterArgs = { 1, 2 } })
+T.Flush(GameTooltip)
+local mallet = T.HoverLog()[#T.HoverLog()]
+ok(mallet and mallet.itemID == 9240 and mallet.name == "Mallet of Zul'Farrak", "Mallet hover records id and name")
+ok(mallet and mallet.questInfo and mallet.questInfo.isQuestItem == false and mallet.questInfo.questID == nil,
+	"Mallet: bag API isQuestItem is false")
+ok(mallet and mallet.line == "Quest: Gahz'rilla" and mallet.flush == "added",
+	"Mallet cite adds Quest: Gahz'rilla when isQuestItem is false", mallet and tostring(mallet.line))
+ok(Hit(mallet, "cited_table") and Miss(mallet, "special_item") and Miss(mallet, "objective_text"),
+	"Mallet: cited hit after log matchers missed")
 
 T.OnItem(other, { id = 12345 })
 last = T.HoverLog()[#T.HoverLog()]
@@ -449,6 +532,17 @@ T.OnItem(GameTooltip, { id = 12345 })
 last = T.HoverLog()[#T.HoverLog()]
 ok(last and last.reason == "setting_off", "setting off is recorded", last and last.reason)
 mod.db.questItemTooltip = true
+
+-- uncited leftover still suppressed (and kept in the hover cap so the report includes it)
+log, objs, completed = {}, {}, {}
+T.OnQuestLogUpdate()
+bags[1] = bags[1] or {}
+bags[1][3] = { isQuestItem = true }
+T.OnItem(GameTooltip, { id = 200, getterName = "GetBagItem", getterArgs = { 1, 3 } })
+T.Flush(GameTooltip)
+local leftover2 = T.HoverLog()[#T.HoverLog()]
+ok(leftover2 and leftover2.reason == "suppressed: unsure" and leftover2.line == nil,
+	"uncited leftover still records suppressed: unsure", leftover2 and leftover2.reason)
 
 local printed = {}
 function ns:Print(fmt, ...)

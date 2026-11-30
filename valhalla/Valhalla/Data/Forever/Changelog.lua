@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.68", date = "2026-11-29", heads = { [1] = "New", }, items = {
+		"The Mallet of Zul'Farrak and the Sacred Mallet show Quest: Gahz'rilla when that quest is in your log, or Quest finished once it is done. The Standard Issue Flare Gun does the same for Arcane Runes.",
+	} },
 	{ version = "1.2.67", date = "2026-11-29", heads = { [1] = "Fixed", }, items = {
 		"A quest item Valhalla cannot tie to a known quest no longer gets a grey No active quest line. That line was often wrong (for example a provided use item whose bag info has no quest id). If the item's quest is known and finished, it still says Quest finished. /valhalla questtip records suppressed: unsure when the leftover line is held back.",
 	} },
