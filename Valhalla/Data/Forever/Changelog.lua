@@ -4,6 +4,15 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.68", date = "2026-11-29", heads = { [1] = "New", }, items = {
+		"The Mallet of Zul'Farrak and the Sacred Mallet show Quest: Gahz'rilla when that quest is in your log, or Quest finished once it is done. The Standard Issue Flare Gun does the same for Arcane Runes.",
+	} },
+	{ version = "1.2.67", date = "2026-11-29", heads = { [1] = "Fixed", }, items = {
+		"A quest item Valhalla cannot tie to a known quest no longer gets a grey No active quest line. That line was often wrong (for example a provided use item whose bag info has no quest id). If the item's quest is known and finished, it still says Quest finished. /valhalla questtip records suppressed: unsure when the leftover line is held back.",
+	} },
+	{ version = "1.2.66", date = "2026-11-29", heads = { [1] = "New", }, items = {
+		"/valhalla questtip writes a read-only report of why a quest item tooltip did or did not get a Valhalla line (hooks, the setting, recent hovers with the log cache entries compared and why each matcher missed, Dave's Sack, other tooltip addons), saved in ValhallaDB.objectives.questTip after a /reload.",
+	} },
 	{ version = "1.2.65", date = "2026-11-29", heads = { [1] = "Fixed", [2] = "New", }, items = {
 		"Quest lines on item tooltips no longer flicker or keep reloading. The line is added at the end of the same fill as the game's own tooltip (after Lore Forever and the AH price), without a delayed Show.",
 		"Advisor Emerson's Instructions shows Quest: Exploring the Alliance when that quest is in your log, or Quest finished once it is done. A Wastewander Water Pouch shows the bounty quest's progress when that quest is in your log, or Turn in: Water Pouch Bounty (repeatable, once the first bounty is done) when it is not.",
@@ -12,7 +21,7 @@ ns.MapChangelog = {
 		"A carried quest item (for example the Gahz'ridian Detector) now shows Quest: and the quest's name when that quest is in your log, even if the item itself is not the counted objective. The line is at the bottom of the tooltip, after the game's lines and the AH price. An item that starts a quest no longer gets a Valhalla line for that (the game already says so). If Valhalla cannot tell what an item is for, it says nothing.",
 	} },
 	{ version = "1.2.63", date = "2026-11-29", heads = { [1] = "New", }, items = {
-		"Bag and item tooltips show whether a quest item is for a quest you currently have, and which one, including progress such as 3/8. A leftover item from a quest you no longer have is marked No active quest; an item that starts a quest you have not taken yet says so. Ordinary items are unchanged. Off under Investments: Quest on item tooltips.",
+		"Bag and item tooltips show whether a quest item is for a quest you currently have, and which one, including progress such as 3/8. A leftover item from a quest you no longer have is marked No active quest. An item that starts a quest you have not taken yet gets no Valhalla line (the game already says so; 1.2.64 made this explicit). Ordinary items are unchanged. Off under Investments: Quest on item tooltips.",
 	} },
 	{ version = "1.2.62", date = "2026-11-28", heads = { [1] = "Fixed", }, items = {
 		"Quest icons on the zone you're looking at draw above townsfolk, flight masters and the other map pins again. While the stitched map is open they are Valhalla's icons (the same as in neighbouring zones), and the game's own pins for that zone are hidden so each quest shows once. Clicks still select or clear a quest and never track or untrack it.",
