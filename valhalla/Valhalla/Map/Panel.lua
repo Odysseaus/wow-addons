@@ -319,6 +319,9 @@ local function Rows()
 	-- (this character's own choice of the two, or every character's)
 	rows[#rows + 1] = row(L["Only for this character"], "unexploredOwn", Icon("INV_Misc_Head_Human_01"),
 		function() return mod.char and mod.char.unexploredOwn or false end, function(v) mod.SetUnexploredOwn(v) end)
+	if ns.MapExplore then                        -- (the Explore achievements' places: Data\Forever\Explore.lua)
+		rows[#rows + 1] = optRow(L["Show places to explore"], "explore", Icon("Ability_Hunter_Pathfinding"))
+	end
 	rows[#rows + 1] = { L["The map"] }
 	if ns.MapChart then                          -- (the sea chart is WoW Forever's: Data\Forever\Chart.lua)
 		rows[#rows + 1] = optRow(L["Responsive ocean & border"], "chart", Icon("INV_Misc_Map02"))
@@ -1482,11 +1485,15 @@ function mod:SetupPanel(worldMap)
 	zoomRow = SliderRow(sliders, COL, { label = L["Deepest zoom"], icon = Icon("INV_Misc_Spyglass_02"), range = mod.MAX_ZOOM,
 		get = function() return mod.db.maxZoom end, set = mod.SetMaxZoom,
 		tip = L["How far in the map zooms, in times the whole-world view (cities go half as far again). Past about 48 the art is only enlarged."] })
+	-- (the zoom it mixes in from, the other way round: further right, sooner; at the far right, from the whole world,
+	-- Always. Options keeps the zoom itself)
+	local miniLo, miniHi = mod.MINI_FROM[1], mod.MINI_FROM[2]
 	miniRow = SliderRow(sliders, COL, { label = L["Minimap detail from"], icon = Icon("Spell_Nature_FarSight"), range = mod.MINI_FROM,
-		get = function() return mod.db.minimapFrom end,
-		set = function(v) mod.db.minimapFrom = v if mod.RefreshView then mod.RefreshView() end end,
+		get = function() return miniLo + miniHi - (mod.db.minimapFrom or 20) end,
+		set = function(v) mod.db.minimapFrom = miniLo + miniHi - v if mod.RefreshView then mod.RefreshView() end end,
+		text = function(v) return v >= miniHi and L["Always"] or ("%dx"):format(miniLo + miniHi - v) end,
 		enabled = function() return mod.db.minimap and (mod.db.minimapMix or 0) > 0 end,
-		tip = L["How far in the minimap's detail starts to mix in: lower comes in sooner, higher later."] })
+		tip = L["How soon the minimap's detail mixes in as you zoom in: further right, sooner. At the far right, Always: from the whole world, at every zoom."] })
 	opacityRow = SliderRow(sliders, COL, { label = L["Minimap opacity"], icon = Icon("Spell_Nature_FarSight"), range = { 0, 1, 0.05 },
 		get = function() return mod.db.minimapDeep end,
 		set = function(v) mod.db.minimapDeep = v if mod.RefreshView then mod.RefreshView() end end,

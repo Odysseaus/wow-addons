@@ -863,7 +863,7 @@ function mod:CloseOptions(opts, get, set, off)
 	opts.closeHeader = ns.Header(ns.L["Up close"], 50)
 	opts.minimap = { type = "toggle", name = ns.L["Minimap detail"], order = 50.5, width = "full", get = get, set = set, disabled = off,
 		desc = ns.L["At the closest zoom, mix in the game's minimap for detail (tree cover, rocks, buildings). Off, the painted map is all you see, however far you zoom."] }
-	opts.minimapMix = { type = "range", name = ns.L["Minimap strength"], order = 51, min = 0, max = 0.8, step = 0.05, isPercent = true,
+	opts.minimapMix = { type = "range", name = ns.L["Minimap strength"], order = 51, min = 0, max = 1, step = 0.05, isPercent = true,
 		get = get, set = set, disabled = noMinimap,
 		desc = ns.L["At the closest zoom, how much of the game's minimap is mixed in for detail. The painted map always leads."] }
 	opts.minimapFrom = { type = "range", name = ns.L["Minimap detail from zoom"], order = 51.1, min = MINI_FROM[1], max = MINI_FROM[2], step = MINI_FROM[3],

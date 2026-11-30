@@ -406,7 +406,7 @@ local views = read("Investments/Views.lua")
 ok(views:find('L["Quest on item tooltips"]', 1, true), "setting label is Quest on item tooltips")
 
 local toc = read("Valhalla.toc")
-ok(toc:find("## Version: 1.2.68", 1, true), "TOC: version 1.2.68")
+ok(toc:find("## Version: 1.2.69", 1, true), "TOC: version 1.2.68")
 ok(toc:find("Objectives\\ItemTooltip.lua", 1, true), "TOC loads ItemTooltip.lua")
 
 
