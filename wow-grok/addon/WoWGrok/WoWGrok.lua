@@ -30,6 +30,10 @@ local ACT_MAX = 60 -- heartbeat files per message (act/NNN/01..60.wav)
 local PRESENCE_MAX = 2000 -- presence/0001..2000.wav, one flipped by the bridge every 30 s
 local STRIP_TRIES = 3 -- re-show an unacknowledged message this many times before falling back
 local CELL, CELLS_PER_ROW, MAX_ROWS = 4, 200, 48
+-- Finder header painted above the payload (must match bridge_py/strip_codec.py).
+local FINDER_ROWS = 2
+local FINDER_RULER_CELLS = 16
+local FINDER_KEY = { 4, 2, 1, 7 } -- red, green, blue, white
 local STRIP_SECONDS = 40 -- max per message; it leaves the strip as soon as the bridge acknowledges
 local POLL_SCHEDULE = { 5, 10, 16, 24, 34, 46, 60, 80, 100, 130, 160, 200, 240, 300 }
 local POLL_TAIL = 60
@@ -262,24 +266,68 @@ end
 
 local strip
 local cellPool = {}
+local finderPool = {}
+
+local function PhysicalHeight()
+	local physH = 1080
+	if GetPhysicalScreenSize then
+		local _, h = GetPhysicalScreenSize()
+		physH = h or physH
+	end
+	return physH
+end
+
+local function FinderRowValues()
+	local row = {}
+	for i = 0, FINDER_RULER_CELLS - 1 do
+		row[i + 1] = (i % 2 == 0) and 7 or 0
+	end
+	for i = 1, #FINDER_KEY do
+		row[#row + 1] = FINDER_KEY[i]
+	end
+	return row
+end
+
+local function ApplyStripScale()
+	if not strip then return end
+	-- Scale so that one UI unit is exactly one physical pixel (see Blizzard's PixelUtil).
+	if strip.SetIgnoreParentScale then strip:SetIgnoreParentScale(true) end
+	strip:SetScale(768 / PhysicalHeight())
+	strip:SetSize(CELLS_PER_ROW * CELL, (MAX_ROWS + FINDER_ROWS) * CELL)
+end
 
 local function EnsureStrip()
 	if strip then return strip end
 	strip = CreateFrame("Frame", "WoWGrokStrip", UIParent)
 	strip:SetFrameStrata("TOOLTIP")
 	strip:SetFrameLevel(10000)
-	-- Scale so that one UI unit is exactly one physical pixel (see Blizzard's PixelUtil).
-	local physH = 1080
-	if GetPhysicalScreenSize then
-		local _, h = GetPhysicalScreenSize()
-		physH = h or physH
-	end
-	if strip.SetIgnoreParentScale then strip:SetIgnoreParentScale(true) end
-	strip:SetScale(768 / physH)
 	strip:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, 0)
-	strip:SetSize(CELLS_PER_ROW * CELL, MAX_ROWS * CELL)
+	ApplyStripScale()
 	strip:Hide()
 	return strip
+end
+
+local function PaintFinder(s)
+	local row = FinderRowValues()
+	local n = 0
+	for r = 0, FINDER_ROWS - 1 do
+		for c = 1, #row do
+			n = n + 1
+			local tex = finderPool[n]
+			if not tex then
+				tex = s:CreateTexture(nil, "OVERLAY")
+				tex:SetSize(CELL, CELL)
+				finderPool[n] = tex
+			end
+			tex:SetPoint("TOPLEFT", s, "TOPLEFT", (c - 1) * CELL, -r * CELL)
+			local cr, cg, cb = Codec.CellColor(row[c])
+			tex:SetColorTexture(cr, cg, cb, 1)
+			tex:Show()
+		end
+	end
+	for i = n + 1, #finderPool do
+		finderPool[i]:Hide()
+	end
 end
 
 local function HideStrip()
@@ -290,6 +338,7 @@ end
 local function ShowStrip(id, payload)
 	local cells = Codec.Encode(id % 65536, payload)
 	local s = EnsureStrip()
+	PaintFinder(s)
 	local rows = math.ceil(#cells / CELLS_PER_ROW)
 	local total = rows * CELLS_PER_ROW
 	for i = 1, total do
@@ -297,11 +346,11 @@ local function ShowStrip(id, payload)
 		if not t then
 			t = s:CreateTexture(nil, "OVERLAY")
 			t:SetSize(CELL, CELL)
-			local c = (i - 1) % CELLS_PER_ROW
-			local r = math.floor((i - 1) / CELLS_PER_ROW)
-			t:SetPoint("TOPLEFT", s, "TOPLEFT", c * CELL, -r * CELL)
 			cellPool[i] = t
 		end
+		local c = (i - 1) % CELLS_PER_ROW
+		local r = math.floor((i - 1) / CELLS_PER_ROW)
+		t:SetPoint("TOPLEFT", s, "TOPLEFT", c * CELL, -(r + FINDER_ROWS) * CELL)
 		local cr, cg, cb = Codec.CellColor(cells[i] or 0)
 		t:SetColorTexture(cr, cg, cb, 1)
 		t:Show()
@@ -579,18 +628,19 @@ function WoWGrok.UpdateConnect()
 	end
 end
 
--- Prove the sound-file trick actually distinguishes empty from valid files on this
--- client before trusting it for presence, heartbeats and readiness signals.
+-- Prove the sound-file trick can tell a missing file from a valid one before
+-- we trust it for presence, heartbeats and readiness signals. A 0-byte file is
+-- not a reliable negative control: some clients report it as playable.
 local function SelfTestSignals()
 	if not signalAvailable then
 		signalStats.selftest = "PlaySoundFile missing"
 		return
 	end
-	local emptyLooksValid = SoundValid("Interface\\AddOns\\WoWGrok\\ctl\\empty.wav")
+	local missingLooksValid = SoundValid("Interface\\AddOns\\WoWGrok\\ctl\\missing-no-such-file.wav")
 	local validLooksValid = SoundValid("Interface\\AddOns\\WoWGrok\\ctl\\valid.wav")
-	if emptyLooksValid then
+	if missingLooksValid then
 		signalAvailable = false
-		signalStats.selftest = "an empty file reports as playable"
+		signalStats.selftest = "a missing file reports as playable"
 	elseif not validLooksValid then
 		signalAvailable = false
 		signalStats.selftest = "a valid file reports as unplayable (files not indexed? restart WoW)"
@@ -2532,6 +2582,8 @@ ev:RegisterEvent("PLAYER_LOGIN")
 ev:RegisterEvent("PLAYER_REGEN_ENABLED")
 ev:RegisterEvent("CHAT_MSG_WHISPER")
 ev:RegisterEvent("CHAT_MSG_BN_WHISPER")
+pcall(function() ev:RegisterEvent("DISPLAY_SIZE_CHANGED") end)
+pcall(function() ev:RegisterEvent("UI_SCALE_CHANGED") end)
 ev:SetScript("OnEvent", function(self, event, arg1)
 	if event == "ADDON_LOADED" then
 		if arg1 == ADDON_NAME then
@@ -2578,6 +2630,9 @@ ev:SetScript("OnEvent", function(self, event, arg1)
 		HookReplyCommand()
 		C_Timer.NewTicker(TICK_SECONDS, Tick)
 		C_Timer.After(3, WoWGrok.SayHello)
+	elseif event == "DISPLAY_SIZE_CHANGED" or event == "UI_SCALE_CHANGED" then
+		ApplyStripScale()
+		if run and run.stripShown then RefreshStrip() end
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		if WoWGrok.reloadAfterCombat then
 			WoWGrok.reloadAfterCombat = nil

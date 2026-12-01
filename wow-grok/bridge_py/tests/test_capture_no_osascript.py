@@ -181,7 +181,7 @@ class LiveLoopTests(unittest.TestCase):
         cells = strip_codec.encode_cells(77, "/grok where is the flight master")
 
         def cg_strip(wid, x, y, w, h, dest):
-            self.assertEqual((wid, x, y, w, h), (7472, 0.0, 25.0, 800.0, 192.0))
+            self.assertEqual((wid, x, y, w, h), (7472, 0.0, 25.0, 1200.0, 320.0))
             strip_codec.render_strip_png(cells, cell=8, path=dest)  # Retina 2x bitmap
 
         scale = mock.Mock(return_value=2.0)

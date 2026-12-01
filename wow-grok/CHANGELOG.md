@@ -4,6 +4,15 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.1.38] - 2026-11-30 (Mac)
+
+- The pixel strip no longer depends on a particular display, Retina scale, or ultrawide. The add-on paints a short finder/ruler above the payload; the Mac app locates that pattern and measures the cell size (including fractional scales like the 14-inch “More Space” 1800×1169 @ 1.68). A generous capture region covers a title bar. If no finder is present, the previous 0,0 + scale inference still works, so a 0.1.37 add-on keeps talking until you `/reload`.
+- The strip scale is recomputed on `DISPLAY_SIZE_CHANGED` and `UI_SCALE_CHANGED` (for example after unplugging a monitor).
+- Capture logs a miss every few seconds (bitmap size, whether a finder was found, measured cell size) instead of staying silent when the magic is not seen.
+- Presence/sound: the self-test now uses a missing file as the negative control (a 0-byte `empty.wav` was reporting as playable on Forever, which disabled presence for the session). Presence lookahead no longer wraps into files 0001+ after the beat passes 1950; those slots are unlinked rather than written empty.
+- Presence only proves the bridge is alive (Connect / the status light). Sending still uses the pixel strip.
+- The in-game add-on is now version 0.1.38. The app copies it into AddOns on start (with a backup of the old files); type `/reload` in game to load it.
+
 ## [0.1.37] - 2026-11-16 (Mac)
 
 ### Fixed

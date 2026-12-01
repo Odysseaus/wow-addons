@@ -136,6 +136,40 @@ def atomic_write(file: Path, content: str | bytes) -> None:
     tmp.replace(file)
 
 
+def apply_presence_beat(
+    presence_dir: Path,
+    k: int,
+    presence_max: int,
+    silent_wav: bytes,
+    lookahead: int = 50,
+) -> None:
+    """Write silent wav for prefix 1..k; unlink k+1..min(k+lookahead, max) (no wrap).
+
+    Wrapping the lookahead into 1..k punched a hole in the prefix once presence
+    passed ~1950, so FindPresenceHead could no longer see the beats.
+    Unlink (instead of writing an empty file) so PlaySoundFile treats those
+    slots as missing — a 0-byte file can still report as playable.
+    """
+    presence_dir = Path(presence_dir)
+    if not presence_dir.exists():
+        return
+    for i in range(1, k + 1):
+        try:
+            atomic_write(presence_dir / f"{str(i).zfill(4)}.wav", silent_wav)
+        except OSError:
+            pass
+    end = min(k + lookahead, presence_max)
+    for n in range(k + 1, end + 1):
+        path = presence_dir / f"{str(n).zfill(4)}.wav"
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            pass
+        except OSError:
+            pass
+
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog="wow-grok",
@@ -372,23 +406,14 @@ def main(argv: list[str] | None = None) -> int:
         rewrite the whole prefix each beat — if state.presence advances after
         files were wiped (or after a wrap emptied low numbers), writing only
         the current k leaves 1..(k-1) empty and FindPresenceHead returns 0.
+        Lookahead never wraps into 1..k.
         """
         presence_dir = Path(cfg["addonDir"]) / "WoWGrok" / "presence"
         if not presence_dir.exists():
             return
         state["presence"] = ((state.get("presence") or 0) % presence_max) + 1
         k = state["presence"]
-        for i in range(1, k + 1):
-            try:
-                atomic_write(presence_dir / f"{str(i).zfill(4)}.wav", P.SILENT_WAV)
-            except OSError:
-                pass
-        for j in range(1, 51):
-            n = ((k - 1 + j) % presence_max) + 1
-            try:
-                atomic_write(presence_dir / f"{str(n).zfill(4)}.wav", b"")
-            except OSError:
-                pass
+        apply_presence_beat(presence_dir, k, presence_max, P.SILENT_WAV)
         save_state()
 
     def note_message(job: dict, role: str, text: str) -> None:

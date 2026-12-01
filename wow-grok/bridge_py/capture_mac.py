@@ -1193,9 +1193,25 @@ def _decode_captured(dest: Path, cell: int, cells: int, max_rows: int, scale_hin
     from PIL import Image
 
     img = Image.open(dest).convert("RGB")
-    scale = strip_codec.infer_scale(img.width, cells=cells, cell=cell, scale_hint=scale_hint)
-    msg = strip_codec.decode_strip(img, cell=cell, cells=cells, max_rows=max_rows, scale=scale)
-    return {"msg": msg, "width": img.width, "height": img.height, "scale": scale}
+    found = strip_codec.locate_finder(img)
+    msg = strip_codec.decode_image(
+        img, cell=cell, cells=cells, max_rows=max_rows, scale_hint=scale_hint
+    )
+    if found:
+        scale = float(found["cell"])
+        origin = (int(found["x"]), int(found["y"]))
+    else:
+        scale = strip_codec.infer_scale(img.width, cells=cells, cell=cell, scale_hint=scale_hint)
+        origin = (0, 0)
+    return {
+        "msg": msg,
+        "width": img.width,
+        "height": img.height,
+        "scale": scale,
+        "origin": origin,
+        "via_finder": bool(found),
+        "cell_px": float(found["cell"]) if found else float(cell * int(scale)),
+    }
 
 
 def live_loop(args: argparse.Namespace) -> int:
@@ -1212,8 +1228,13 @@ def live_loop(args: argparse.Namespace) -> int:
     # Consecutive strip-capture failures of the TCC/permission class (non-exact).
     # Exact "could not create image from rect" exits immediately (count unused).
     perm_fail_streak = 0
-    cap_w = args.cells * args.cell
-    cap_h = args.max_rows * args.cell
+    # Generous top-left region: finder + payload + title-bar / scale slack.
+    # The decoder locates the finder, so the crop does not have to be exact.
+    cap_w = max(args.cells * args.cell, 1200)
+    cap_h = max(
+        (args.max_rows + strip_codec.FINDER_ROWS) * args.cell + 48,
+        320,
+    )
 
     # Probe ONCE in-process. denied *and* unsure are permission failures — do not
     # pretend capture works. Never tight-loop request_screen_recording here; first
@@ -1400,11 +1421,21 @@ def live_loop(args: argparse.Namespace) -> int:
             got = _decode_captured(dest, args.cell, args.cells, args.max_rows, scale_hint)
             if not told_scale:
                 told_scale = True
+                if got.get("via_finder"):
+                    detail = (
+                        f"finder at {got['origin'][0]},{got['origin'][1]} "
+                        f"cell_px={got['cell_px']:.2f}"
+                    )
+                else:
+                    detail = (
+                        f"legacy sample scale={got['scale']} "
+                        f"(cell {args.cell}*{got['scale']} px)"
+                    )
                 emit(
                     {
                         "info": (
                             f"capture bitmap {got['width']}x{got['height']} px via {via}; "
-                            f"sample scale={got['scale']} (cell {args.cell}*{got['scale']} px)"
+                            + detail
                         )
                     }
                 )
@@ -1419,6 +1450,29 @@ def live_loop(args: argparse.Namespace) -> int:
                 if key != last_key:
                     last_key = key
                     emit({"id": msg["id"], "text": msg["text"]})
+            elif not msg:
+                now = time.time()
+                if now - last_warn >= 5:
+                    last_warn = now
+                    if got.get("via_finder"):
+                        emit(
+                            {
+                                "info": (
+                                    f"finder at {got['origin'][0]},{got['origin'][1]} "
+                                    f"cell_px={got['cell_px']:.2f} but no magic; "
+                                    f"bitmap {got['width']}x{got['height']}"
+                                )
+                            }
+                        )
+                    else:
+                        emit(
+                            {
+                                "info": (
+                                    f"no finder and no legacy magic in "
+                                    f"{got['width']}x{got['height']} px capture"
+                                )
+                            }
+                        )
         except Exception as e:  # noqa: BLE001
             m = str(e)
             # find_wow_window NULL_LIST etc. — genuine permission, exit 42.
