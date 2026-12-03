@@ -3753,7 +3753,7 @@ print("== 41. 1.2.1: trainer reads as the list fills in, more ways to the item, 
   for id, v in pairs(was) do m171[id] = v end
 end)()
 
-print("== 42. 1.2.6: the AH Market tabs' tooltips; Craft's Per stack (1.2.70: Total = 20 items of Sell at); the Invest Amount toward Total")
+print("== 42. 1.2.6: the AH Market tabs' tooltips; Craft's Per stack (1.2.71: 20 items after the cut); the Invest Amount toward Total")
 ;(function()
   local Mk, Sc, Cr, V = I.Market, I.Scan, I.Craft, I.Views
   local errs0 = #W.sizeErrors
@@ -3850,8 +3850,9 @@ print("== 42. 1.2.6: the AH Market tabs' tooltips; Craft's Per stack (1.2.70: To
   ok(InvestClear(), "Harvest's columns: the Invest Amount where it was (greyed)")
   Mk.craftMode, Mk.craftProf = "crafts", 996 Settle()
 
-  print("-- Per stack: Total = 20 items of Sell at (1.2.70); Cost/Profit headers")
+  print("-- Per stack: Total = 20 items after the AH cut (1.2.71); Cost/Profit headers")
   local function Row(id) for i, e in ipairs(cf.list) do if e.out == id then return cf.rows[i], e end end end
+  local function After(sell) return sell * 20 * (1 - Sc.Cut(Mk.House())) end
   local canBefore = {} for i, e in ipairs(cf.list) do canBefore[e.out] = cf.rows[i].can._text end
   local r1 = Row(967001)
   local totalBefore = r1.total._text
@@ -3860,7 +3861,7 @@ print("== 42. 1.2.6: the AH Market tabs' tooltips; Craft's Per stack (1.2.70: To
   ok(I.S.craftPerStack == true and cf.perStack.tick:IsShown(), "ticked: saved (craftPerStack)")
   local hb, cb, eb for _, b in ipairs(cf.head.craft) do if b.key == "total" then hb = b elseif b.key == "cost" then cb = b elseif b.key == "each" then eb = b end end
   ok(hb.text._text == "Total (stack)" and hb.tip.title == "Total (stack)" and Mk.HeadTip("craft", "total"):find("20 of the item", 1, true)
-    and Mk.HeadTip("craft", "total"):find("Sell at x 10", 1, true), "the header: Total (stack), its tip says 20 items of Sell at (x2: x 10)")
+    and Mk.HeadTip("craft", "total"):find("Sell at x 10", 1, true), "the header: Total (stack), its tip says 20 items (x2: Sell at x 10) and Market vs Owned")
   ok(cb.text._text == "Cost" and eb.text._text == "Profit" and Mk.HeadTip("craft", "cost"):find("What one craft costs", 1, true)
     and Mk.HeadTip("craft", "sell"):find("what one craft makes", 1, true), "Cost and Profit headers (one craft), their tips")
   local fitW = V.TextWidth(hb.text) + Mk.ARROW_W
@@ -3869,35 +3870,35 @@ print("== 42. 1.2.6: the AH Market tabs' tooltips; Craft's Per stack (1.2.70: To
   local bad = {}
   for _, id in ipairs({ 967001, 967002, 967003 }) do
     local r, e = Row(id)
-    local want = Sc.Money(e.sell * 20)
+    local want = Sc.Money(After(e.sell))
     if r.total._text ~= want then bad[#bad + 1] = id .. ": " .. tostring(r.total._text) .. " want " .. want end
   end
-  ok(#bad == 0, "x1 crafts: Total = Sell at x 20, even if the game stack is 10 or 1", table.concat(bad, "; "))
+  ok(#bad == 0, "Owned, x1 crafts: Total = Sell at x 20 after the cut, even if the game stack is 10 or 1", table.concat(bad, "; "))
   local _, e1 = Row(967001)
-  ok(math.abs(e1.each - 1045) < 0.01 and math.abs(e1.sell - 1100) < 0.01 and Row(967001).total._text == Sc.Money(1100 * 20),
-    "e.g. Owned (your reagent free): Sell at 11s x 20 = 2g 20s (not profit x 20)", Row(967001).total._text)
+  ok(math.abs(e1.each - 1045) < 0.01 and math.abs(e1.sell - 1100) < 0.01 and Row(967001).total._text == Sc.Money(After(1100)),
+    "e.g. Owned: Sell at 11s x 20 after the 5% cut = 2g 09s (no reagent cost taken off)", Row(967001).total._text)
   local same = true for i, e in ipairs(cf.list) do if cf.rows[i].can._text ~= canBefore[e.out] then same = false end end
   ok(same, "Can make unchanged")
   -- the row's tooltip says it
   local l20, l1 = Row(967001).Lines(), Row(967003).Lines()
   l20[#l20], l1[#l1] = nil, nil   -- (the last line: Can Make/Own's split)
-  ok(l20[#l20] == "Per stack: 20 items, Sell at x 20 = " .. Sc.Money(1100 * 20)
-    and l1[#l1] == "Per stack: 20 items, Sell at x 20 = " .. Sc.Money(20100 * 20),
-    "a row's tooltip: 20 items of Sell at, including one that doesn't stack", l20[#l20] .. " | " .. l1[#l1])
-  -- sorted by the shown value (20 x each item's Sell at)
+  ok(l20[#l20] == "Per stack: 20 items, sale after the AH's cut = " .. Sc.Money(After(1100))
+    and l1[#l1] == "Per stack: 20 items, sale after the AH's cut = " .. Sc.Money(After(20100)),
+    "a row's tooltip: 20 items after the cut (Owned), including one that doesn't stack", l20[#l20] .. " | " .. l1[#l1])
+  -- sorted by the shown value (20 x Sell at after the cut; same order as raw sell)
   W.Click(hb)
   Settle()
   local order = {} for _, e in ipairs(cf.list) do order[#order + 1] = e.out end
   ok(I.S.sortCraft == "total:desc" and order[1] == 967003 and order[2] == 967002 and order[3] == 967001 and order[4] == 967004,
-    "sorted by Total (stack): 20 x 2g 01s, 20 x 31s, 20 x 11s, 20 x 5s", table.concat(order, ","))
-  -- an item the game hasn't sent: Total is still 20 x Sell at (no wait for the stack size)
+    "sorted by Total (stack): 20 x each Sell at after the cut", table.concat(order, ","))
+  -- an item the game hasn't sent: Total is still 20 items after the cut (no wait for the stack size)
   local keepItem, loads = Item, {}
   Item = { CreateFromItemID = function(_, id) return { ContinueOnItemLoad = function(_, fn) loads[#loads + 1] = { id = id, fn = fn } end } end }
   W.uncached[967004] = true
   mp:Refresh()
   local r4 = Row(967004)
-  ok(r4 and r4.total._text == Sc.Money(500 * 20) and Mk.Stack(967004) == nil and Mk.StackTotal(475, 967004) == nil,
-    "not sent yet: Craft Total is 20 x Sell at (Harvest's stack size still unknown)", r4 and r4.total._text)
+  ok(r4 and r4.total._text == Sc.Money(After(500)) and Mk.Stack(967004) == nil and Mk.StackTotal(475, 967004) == nil,
+    "not sent yet: Craft Total is 20 items after the cut (Harvest's stack size still unknown)", r4 and r4.total._text)
   ok(cf.want and cf.want[967004], "and asked for")
   local asked = false for _, l in ipairs(loads) do if l.id == 967004 then asked = l end end
   W.uncached[967004] = nil
@@ -3905,12 +3906,12 @@ print("== 42. 1.2.6: the AH Market tabs' tooltips; Craft's Per stack (1.2.70: To
   W.RunTimers()
   Item = keepItem
   r4 = Row(967004)
-  ok(r4 and r4.total._text == Sc.Money(500 * 20), "it comes: Total still 20 x 5s", r4 and r4.total._text)
-  -- the Invest Amount: Can make shows what it buys; Total stays 20 items of Sell at
+  ok(r4 and r4.total._text == Sc.Money(After(500)), "it comes: Total still 20 x 5s after the cut", r4 and r4.total._text)
+  -- the Invest Amount: Can make shows what it buys; Market Total subtracts the cut and reagent cost
   I.S.craftOwned = "market" Settle()
   cf.invest:SetText("10s") W.Run(cf.invest, "OnTextChanged") W.RunTimers() Settle()
   local ri = Row(967001)
-  ok(ri.can._text ~= "0" and ri.total._text == Sc.Money(1100 * 20), "with an Invest Amount: Can make what it buys, Total is 20 x Sell at", ri.can._text .. " " .. ri.total._text)
+  ok(ri.can._text ~= "0" and ri.total._text == Sc.Money(After(1100) - 100 * 20), "with an Invest Amount: Can make what it buys, Market Total is sale after the cut less reagent cost", ri.can._text .. " " .. ri.total._text)
   cf.invest:SetText("") W.Run(cf.invest, "OnTextChanged") W.RunTimers()
   I.S.craftOwned = "free"
   -- off again: as before
@@ -3956,7 +3957,7 @@ print("== 42. 1.2.6: the AH Market tabs' tooltips; Craft's Per stack (1.2.70: To
   ok(I.S.sortCraft == "can:desc" and so[1] == 967002 and so[2] == 967001, "sorted by Can Make/Own: 12, then 5, then the 3s", table.concat(so, ","))
   -- Per stack: Total still one full stack; the column as it is
   W.Click(cf.perStack) Settle()
-  ok(Txt(967002) == "12" and Row(967002).total._text == Sc.Money(select(2, Row(967002)).sell * 20), "Per stack: Total = 20 x Sell at; Can Make/Own still 12", Row(967002).total._text)
+  ok(Txt(967002) == "12" and Row(967002).total._text == Sc.Money(select(2, Row(967002)).sell * 20 * (1 - Sc.Cut(Mk.House()))), "Per stack Owned: Total = 20 x Sell at after the cut; Can Make/Own still 12", Row(967002).total._text)
   W.Click(cf.perStack) Settle()
   I.S.craftCount = "none" Settle()
   ok(Txt(967002) == tostring(select(3, Mk.CanOwn(select(2, Row(967002))))) and select(2, Mk.CanOwn(select(2, Row(967002)))) == 0, "Count: None: Own 0", Txt(967002))
@@ -5106,15 +5107,18 @@ do
 end
 
 
-print("== 1.2.70: Craft Per stack: Cost/Sell at/Profit for one craft; Total = 20 items of raw Sell at")
+
+print("== 1.2.70 / 1.2.71: Craft Per stack: one-craft Cost/Sell/Profit; Total = 20 items after the AH cut, less market cost only when Market is ticked")
 do
   local Cr, Sc, Mk = I.Craft, I.Scan, I.Market
-  local keep = { low = Sc.Lowest, cut = Sc.Cut, vendor = I.VendorPrice, ps = I.S.craftPerStack }
+  local keep = { low = Sc.Lowest, cut = Sc.Cut, vendor = I.VendorPrice, ps = I.S.craftPerStack, owned = I.S.craftOwned, house = Mk.house }
   local price, cuts = {}, { Alliance = 0.05, Neutral = 0.15 }
   Sc.Lowest = function(house, id) local p = price[id] if p then return p, { units = 10 } end return nil, nil end
   Sc.Cut = function(house) return cuts[house] or 0.05 end
   I.VendorPrice = function() return nil end
   I.S.craftPerStack = false
+  I.S.craftOwned = "market"
+  Mk.house = "Alliance"
   local function Near(a, b, d) return a and b and math.abs(a - b) <= (d or 1e-6) end
   local function Sch(qty, qmin, qmax, sell, costId, costN, costUnit, out)
     price[costId] = costUnit
@@ -5130,7 +5134,6 @@ do
   ok(Near(oil.costEach, 3913) and Near(oil.sell, 4978) and Near(oil.each, 4978 * 0.95 - 3913, 1)
     and Near(dye.costEach, 8440) and Near(bar.costEach, 121306),
     "#1 C.Price still per item (and per craft) as in 1.2.32")
-  -- helpers and COLS sort keys with Per stack off and on
   local costCol, sellCol, eachCol, totalCol
   for _, c in ipairs(Mk.COLS.craft) do
     if c.key == "cost" then costCol = c elseif c.key == "sell" then sellCol = c
@@ -5147,38 +5150,80 @@ do
   ok(Near(Mk.CraftSell(oil), 4978 * 2) and Near(Mk.CraftSell(dye), 9598 * 2) and Near(Mk.CraftSell(bar), 333398)
     and Near(Mk.CraftSell(five), 1000 * 5) and Near(Mk.CraftSell(rng), 3000 * 3),
     "#4 displayed Sell at is one craft (x2 x 2, x5 x 5, x2-4 x 3)")
-  ok(Near(Mk.CraftStackTotal(oil), 4978 * 20) and Near(Mk.CraftStackTotal(dye), 9598 * 20)
-    and Near(Mk.CraftStackTotal(bar), 333398 * 20) and Near(Mk.CraftStackTotal(five), 1000 * 20)
-    and Near(Mk.CraftStackTotal(rng), 3000 * 20)
-    and Near(Mk.CraftStackTotal(oil), Mk.CraftSell(oil) * (20 / 2))
-    and Near(Mk.CraftStackTotal(rng), Mk.CraftSell(rng) * (20 / 3)),
-    "#5 Total = displayed Sell at x (20/qty) = 20 items, including a range")
-  ok(Near(totalCol.value(oil), 4978 * 20) and Near(totalCol.value(dye), 9598 * 20) and Near(totalCol.value(five), 1000 * 20),
-    "#5 Total's sort key follows the new Total")
-  -- the row still adds up at the displayed (per-craft) unit
+  local function MarketTotal(e, cut)
+    cut = cut or 0.05
+    local crafts = 20 / e.qty
+    return Mk.CraftSell(e) * crafts * (1 - cut) - e.cost * crafts
+  end
+  local function OwnedTotal(e, cut)
+    cut = cut or 0.05
+    return Mk.CraftSell(e) * (20 / e.qty) * (1 - cut)
+  end
+  I.S.craftOwned = "market"
+  ok(Near(Mk.CraftStackTotal(oil), MarketTotal(oil)) and Near(Mk.CraftStackTotal(dye), MarketTotal(dye))
+    and Near(Mk.CraftStackTotal(bar), MarketTotal(bar)) and Near(Mk.CraftStackTotal(five), MarketTotal(five))
+    and Near(Mk.CraftStackTotal(rng), MarketTotal(rng))
+    and Near(Mk.CraftStackTotal(oil), oil.each * 20, 1) and Near(Mk.CraftStackTotal(bar), bar.each * 20, 1),
+    "#5 Market: Total = Sell at x (20/qty) after the cut, less market reagent cost (also Profit/item x 20)")
+  ok(Near(totalCol.value(oil), MarketTotal(oil)) and Near(totalCol.value(dye), MarketTotal(dye)) and Near(totalCol.value(five), MarketTotal(five)),
+    "#5 Total's sort key follows the Market Total")
+  I.S.craftOwned = "free"
+  ok(Near(Mk.CraftStackTotal(oil), OwnedTotal(oil)) and Near(Mk.CraftStackTotal(dye), OwnedTotal(dye))
+    and Near(Mk.CraftStackTotal(bar), OwnedTotal(bar)) and Near(Mk.CraftStackTotal(five), OwnedTotal(five))
+    and Near(Mk.CraftStackTotal(rng), OwnedTotal(rng))
+    and not Near(Mk.CraftStackTotal(oil), MarketTotal(oil)),
+    "#5b Owned: Total = Sell at x (20/qty) after the cut only (no reagent cost)")
+  -- Neutral uses S.Cut (15%), not a hardcoded 5%
+  Mk.house = "Neutral"
+  I.S.craftOwned = "market"
+  ok(Near(Mk.CraftStackTotal(oil), MarketTotal(oil, 0.15)) and Near(Mk.CraftStackTotal(bar), MarketTotal(bar, 0.15)),
+    "#5c Neutral Market: the house's 15% cut, not a hardcoded 5%")
+  I.S.craftOwned = "free"
+  ok(Near(Mk.CraftStackTotal(oil), OwnedTotal(oil, 0.15)), "#5c Neutral Owned: sale after the 15% cut only")
+  Mk.house = "Alliance"
+  I.S.craftOwned = "market"
   local function Adds(e)
     local sell, cost, profit = Mk.CraftSell(e), e.cost, e.profit
     return Near(profit, sell * 0.95 - cost, 1) and Near(e.margin, e.profit / e.cost)
   end
   ok(Adds(oil) and Adds(dye) and Adds(bar) and Adds(five) and Adds(rng),
     "#6 Profit = Sell at (one craft) x (1-cut) - Cost; Margin unchanged")
-  -- screenshot money
+  -- screenshot money at 5%
   ok(Sc.Money(Mk.CraftSell(oil)) == "99s 56c" and Sc.Money(oil.cost) == "78s 26c" and Sc.Money(oil.profit) == "16s 32c"
-    and Sc.Money(Mk.CraftStackTotal(oil)) == "9g 95s 60c"
+    and Sc.Money(Mk.CraftStackTotal(oil)) == "1g 63s 22c"
     and Sc.Money(Mk.CraftSell(dye)) == "1g 91s 96c" and Sc.Money(dye.cost) == "1g 68s 80c" and Sc.Money(dye.profit) == "13s 56c"
-    and Sc.Money(Mk.CraftStackTotal(dye)) == "19g 19s 60c",
-    "#7 Shadow Oil x2 and Ghost Dye x2: the screenshot's per-item figures scaled (Total = Sell at x 10)")
-  ok(Mk.CraftStackLine(oil) == "Per stack: 20 items, Sell at x 10 = " .. Sc.Money(4978 * 20)
-    and Mk.CraftStackLine(bar) == "Per stack: 20 items, Sell at x 20 = " .. Sc.Money(333398 * 20)
-    and Mk.CraftStackLine(rng):find("20 items", 1, true) and Mk.HeadTip("craft", "total"):find("Sell at x 10", 1, true),
-    "#8 tooltip and header tip")
-  -- Per stack off: helpers unused for display; Total value is Can make's, not 20 x sell
+    and Sc.Money(Mk.CraftStackTotal(dye)) == "1g 35s 62c"
+    and Sc.Money(Mk.CraftStackTotal(bar)) == "390g 84s 42c",
+    "#7 Market screenshot Totals: Shadow Oil 1g 63s 22c, Ghost Dye 1g 35s 62c, Arcanite 390g 84s 42c")
+  I.S.craftOwned = "free"
+  ok(Sc.Money(Mk.CraftStackTotal(oil)) == "9g 45s 82c" and Sc.Money(Mk.CraftStackTotal(dye)) == "18g 23s 62c"
+    and Sc.Money(Mk.CraftStackTotal(bar)) == "633g 45s 62c",
+    "#7b Owned screenshot Totals: sale after the 5% cut only")
+  I.S.craftOwned = "market"
+  ok(Mk.CraftStackLine(oil) == "Per stack: 20 items, sale after the cut less reagent cost = " .. Sc.Money(MarketTotal(oil))
+    and Mk.HeadTip("craft", "total"):find("Sell at x 10", 1, true) and Mk.HeadTip("craft", "total"):find("Market:", 1, true)
+    and Mk.HeadTip("craft", "total"):find("Owned:", 1, true),
+    "#8 Market tooltip and header tip")
+  I.S.craftOwned = "free"
+  ok(Mk.CraftStackLine(oil) == "Per stack: 20 items, sale after the AH's cut = " .. Sc.Money(OwnedTotal(oil)),
+    "#8b Owned tooltip")
+  -- Per stack off: Total value is Can make's
   I.S.craftPerStack = false
+  I.S.craftOwned = "market"
   oil.can, oil.total = 2, oil.profit * 2
-  ok(totalCol.value(oil) == oil.total and not Near(totalCol.value(oil), 4978 * 20)
+  ok(totalCol.value(oil) == oil.total and not Near(totalCol.value(oil), MarketTotal(oil))
     and Mk.HeadTip("craft", "cost"):find("one craft's reagents, divided by how many it makes", 1, true),
     "#9 Per stack off: Total is still profit x Can make; Cost/item tip unchanged")
-  I.S.craftPerStack, Sc.Lowest, Sc.Cut, I.VendorPrice = keep.ps, keep.low, keep.cut, keep.vendor
+  -- radio fallback: a missing or unknown setting is Market
+  I.S.craftPerStack = true
+  I.S.craftOwned = "market"
+  local marketV = Mk.CraftStackTotal(oil)
+  I.S.craftOwned = nil
+  ok(Near(Mk.CraftStackTotal(oil), marketV), "#10 neither / missing Reagents setting: Market (the existing default)")
+  I.S.craftOwned = "???"
+  ok(Near(Mk.CraftStackTotal(oil), marketV), "#10 an unknown Reagents value: Market")
+  I.S.craftPerStack, I.S.craftOwned, Mk.house = keep.ps, keep.owned, keep.house
+  Sc.Lowest, Sc.Cut, I.VendorPrice = keep.low, keep.cut, keep.vendor
 end
 
 print(("\n%d passed, %d failed"):format(pass, fail))

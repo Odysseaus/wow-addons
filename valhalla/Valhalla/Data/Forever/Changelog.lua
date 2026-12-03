@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.71", date = "2026-12-03", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aCraft: Per stack Total|r now takes the AH's cut, and subtracts reagent cost only when Reagents: Market is ticked. For 20 of the item (a craft that makes two: 10 crafts): Market is Sell at x those crafts, less the house's AH cut, less the market cost of those crafts. Owned is the sale after the cut only (no reagent cost). Cost, Sell at, Profit, Margin, Harvest and Per stack off are unchanged.",
+	} },
 	{ version = "1.2.70", date = "2026-12-03", heads = { [1] = "Changed", }, items = {
 		"|cff6e2c0aCraft: Per stack|r shows Cost, Sell at and Profit for one craft (a craft that makes two shows the pair, not one item). Total (stack) is the AH's lowest buyout for 20 of the item, before the AH's cut: Sell at x 20 / how many one craft makes (x2: Sell at x 10). Margin, sort of Cost, Sell at and Profit/item, Can Make/Own, Add SL, Harvest and Per stack off stay as they were.",
 	} },
