@@ -164,7 +164,7 @@ M.COLS = {
 		{ key = "margin", label = L["Margin"], x = 418, w = 46, value = function(e) return e.margin end },
 		{ key = "listed", label = L["Listed"], x = 468, w = 42, value = function(e) return e.listed end },
 		{ key = "can", label = L["Can Make/Own"], x = 554, w = 56, value = function(e) return M.CanOwn(e) end },   -- (1.2.6: Own + Can make)
-		{ key = "total", label = L["Total"], alt = L["Total (stack)"], x = 614, w = 90, value = function(e) if M.PerStack() then return M.StackTotal(e.each, e.out) end return select(2, M.Shown(e)) end },
+		{ key = "total", label = L["Total"], alt = L["Total (stack)"], x = 614, w = 90, value = function(e) if M.PerStack() then return M.CraftStackTotal(e) end return select(2, M.Shown(e)) end },   -- (1.2.70: 20 items of Sell at)
 		{ key = "addsl", label = L["Add SL"], x = 708, w = 34, button = true },   -- (1.2.7: a + per row, no sort)
 	},
 	-- (Crafts' columns for a gathered item, no Cost: Sell at the AH's lowest, Profit/item after the cut, Have, Total)
@@ -776,7 +776,17 @@ M.HEAD_TIPS = {
 	},
 }
 function M.HeadTip(list, key)
-	if key == "total" and (list == "craft" or list == "harvest") and M.PerStack() then return L[M.STACK_TIP] end
+	if M.PerStack() then
+		if key == "total" and list == "craft" then return L[M.CRAFT_STACK_TIP] end
+		if key == "total" and list == "harvest" then return L[M.STACK_TIP] end
+		if list == "craft" then
+			if key == "cost" then
+				return L["What one craft costs: the reagents for one craft (x2 after the name: that craft makes 2). The tooltip has the cost per item too. " .. (REAGENTS[I.S.craftOwned or "market"] or REAGENTS.market)]
+			end
+			if key == "sell" then return L["The AH's lowest buyout for what one craft makes (x2: two of the item). Before the AH's cut."] end
+			if key == "each" then return L["One craft: Sell at less the AH's " .. CutPct() .. " cut, less Cost."] end
+		end
+	end
 	local t = (M.HEAD_TIPS[list] or {})[key]
 	if type(t) == "function" then t = t() end
 	return t and L[t] or ""
@@ -875,10 +885,14 @@ function M.Afford(e, amount, have, owned)
 	return Out(lo)
 end
 -- a craft row's Can make and Total as shown (and sorted): from the Invest Amount when there is one
--- (1.2.6) Per stack (Craft's Show: row, craftPerStack): Total = Profit/item x one full stack of the item, the
--- game's own stack size (GetItemInfo's max stack: 20 for most herbs and cloth, 5 or 10 for some, 1 for what doesn't
--- stack). An item the game hasn't sent yet: no size (a blank cell), asked for, the list redrawn when it comes (M.Fetch).
+-- (1.2.6) Harvest's Per stack: Total = Profit/item x one full stack of the item, the game's own stack size
+-- (GetItemInfo's max stack: 20 for most herbs and cloth, 5 or 10 for some, 1 for what doesn't stack). An item the
+-- game hasn't sent yet: no size (a blank cell), asked for, the list redrawn when it comes (M.Fetch).
+-- (1.2.70) Craft's Per stack: Cost, Sell at and Profit are one craft (xN: that many items); Total (stack) is the
+-- AH's lowest buyout for 20 of the item, before the cut: displayed Sell at x (20 / how many one craft makes).
 M.STACK_TIP = "Per stack: Profit/item x one full stack of the item (the game's stack size, e.g. 20). An item that doesn't stack counts 1 (doesn't stack (1)). Blank until the game has sent the item. Have and Can Make/Own stay as they are."
+M.CRAFT_STACK_N = 20
+M.CRAFT_STACK_TIP = "Per stack: Total is the AH's lowest buyout for 20 of the item (Sell at for one craft x 20 / how many it makes; x2: Sell at x 10). Before the AH's cut. Can Make/Own stay as they are."
 -- (1.2.26) a list filtered by name (q: lower case, trimmed): the rows that match, and the ids whose names the
 -- game hasn't sent yet (left out for now, to be asked for: 1.2.25 never asked, so they never showed)
 -- (1.2.27) partsField (Craft: "parts"): q's words, each in the item's name or any of e[partsField]'s (reagents')
@@ -926,6 +940,32 @@ end
 M.SEARCH_IN = { { "all", L["All"] }, { "name", L["Item Name"] } }
 function M.SearchIn() return I.S and I.S.craftSearch == "all" and "all" or "name" end
 function M.PerStack() return I.S and I.S.craftPerStack and true or false end
+-- (1.2.70) Craft with Per stack: Sell at for one craft, and Total for 20 items (Sell at x 20/qty)
+function M.CraftSell(e)
+	if not e or not e.sell then return nil end
+	local q = tonumber(e.qty) or 1
+	if q <= 0 then q = 1 end
+	return e.sell * q
+end
+function M.CraftStackTotal(e)
+	local sell = M.CraftSell(e)
+	if not sell then return nil end
+	local q = tonumber(e.qty) or 1
+	if q <= 0 then q = 1 end
+	return sell * (M.CRAFT_STACK_N / q)
+end
+function M.CraftStackLine(e)
+	local total = M.CraftStackTotal(e)
+	if not total then return L["Per stack: not listed."] end
+	local q = tonumber(e.qty) or 1
+	if q <= 0 then q = 1 end
+	local n = M.CRAFT_STACK_N / q
+	local v = S().Money(math.abs(total))
+	if n == math.floor(n + 1e-9) then
+		return L["Per stack: 20 items, Sell at x %d = %s"]:format(math.floor(n + 0.5), v)
+	end
+	return L["Per stack: 20 items (Sell at before the AH cut) = %s"]:format(v)
+end
 -- (1.2.26) Harvest's tooltip with Per stack: the AH lines (unless the tooltip already has them) and the stack line
 function M.StackTip(id, each)
 	local t = {}
@@ -1698,7 +1738,7 @@ local function BuildCraft(f, page)
 	f.showTitle:SetPoint("LEFT")
 	f.showTitle:SetText(L["Show:"])
 	f.known = V.Check(f.showRow, L["Known only"], function() return I.S.craftKnownOnly end, function(v) I.S.craftKnownOnly = v page:Refresh() end)
-	-- (1.2.6) Per stack: Total = Profit/item x one full stack (Have and Can Make/Own as they are)
+	-- (1.2.6 / 1.2.70) Per stack: Craft Total = 20 items of Sell at; Harvest Total = Profit/item x the game stack
 	f.perStack = V.Check(f.showRow, L["Per stack"], function() return I.S.craftPerStack end, function(v) I.S.craftPerStack = v and true or false f.offset = 0 page:Refresh() end)
 	V.Grid({
 		{ frame = f.owned, title = f.owned.title, boxes = f.owned.boxes },
@@ -1797,7 +1837,7 @@ local function BuildCraft(f, page)
 		r.Lines = function()
 			if not r.e then return {} end
 			local out = C.Lines(r.e, r.house, M.SearchIn() == "all" and M.ReagentHit(f.filter:GetText()) or nil) or {}   -- (1.2.27: the reagents the filter matched, marked)
-			if M.PerStack() then out[#out + 1] = M.StackLine(r.e.out, r.e.each) end   -- (1.2.6)
+			if M.PerStack() then out[#out + 1] = M.CraftStackLine(r.e) end   -- (1.2.70: 20 items of Sell at)
 			out[#out + 1] = L["Can Make/Own: "] .. M.CanOwnLine(r.e)   -- (1.2.6)
 			return out
 		end
@@ -1905,8 +1945,9 @@ local function BuildCraft(f, page)
 	function f.Refresh(keep)
 		local house = M.House()
 		f.owned.Update() f.known.Update() f.count.Update()
-		local labels = M.PerStack() and { total = L["Total (stack)"] } or nil   -- (1.2.6)
-		f.head.craftStrip.Update(labels) f.head.harvestStrip.Update(labels)
+		-- (1.2.6 / 1.2.70) Craft: Total (stack), Cost and Profit (one craft); Harvest: only Total (stack)
+		f.head.craftStrip.Update(M.PerStack() and { total = L["Total (stack)"], cost = L["Cost"], each = L["Profit"] } or nil)
+		f.head.harvestStrip.Update(M.PerStack() and { total = L["Total (stack)"] } or nil)
 		if f.perStack then f.perStack.Update() end
 		local profs = C.Professions()
 		f.profs = profs
@@ -1986,14 +2027,20 @@ local function BuildCraft(f, page)
 				r.cell.suffix = I.Craft.MakesMark(e)   -- (1.2.32: " x2" when a craft makes more than 1)
 				r.cell:SetItem(e.out, r.Lines)
 				r.addID = e.out M.PlaceAdd(r, "craft")   -- (1.2.7)
-				r.cost:SetText(S().Money(e.costEach))
-				r.sell:SetText(S().Money(e.sell))
-				Signed(r.each, e.each)
+				if M.PerStack() then   -- (1.2.70: one craft; Total = 20 items of Sell at)
+					r.cost:SetText(S().Money(e.cost))
+					r.sell:SetText(Money(M.CraftSell(e)))
+					Signed(r.each, e.profit)
+				else
+					r.cost:SetText(S().Money(e.costEach))
+					r.sell:SetText(S().Money(e.sell))
+					Signed(r.each, e.each)
+				end
 				r.margin:SetText(e.margin and ("%d%%"):format(math.floor(e.margin * 100 + 0.5)) or "-")
 				r.listed:SetText(tostring(e.listed))
 				local _, total = M.Shown(e)   -- (v0.4.2.8: from the Invest Amount when one is typed)
 				r.can:SetText(tostring((M.CanOwn(e))))   -- (1.2.6: Own + Can make)
-				StackCell(r.total, e.each, e.out, total)
+				if M.PerStack() then Signed(r.total, M.CraftStackTotal(e)) else Signed(r.total, total) end
 				shown[#shown + 1] = e.out
 				for _, part in ipairs(e.parts) do shown[#shown + 1] = part.id end
 				r:Show()
@@ -2034,7 +2081,7 @@ M.TIPS = {
 	market = { L["Market"], L["Price every reagent at the AH's lowest, or a vendor's if cheaper."] },
 	free = { L["Owned"], L["Reagents you have (per Count) cost nothing; the rest at market price. Can make: what yours make. The Invest Amount is off (greyed)."] },
 	knownCrafts = { L["Known only"], L["Only recipes you have learned."] },
-	perStack = { L["Per stack"], L["Total shows Profit/item x one full stack of the item (the game's stack size, e.g. 20; an item that doesn't stack: 1). Have and Can Make/Own stay as they are. Crafts and Harvest."] },
+	perStack = { L["Per stack"], L["Crafts: Cost, Sell at and Profit are for one craft (x2: two of the item). Total (stack) is the AH's lowest for 20 of the item, before the cut (x2: Sell at x 10). Harvest: Total is still Profit/item x the game's stack size. Can Make/Own and Have stay as they are."] },
 	knownHarvest = { L["Known only"], L["Hide what's above your skill. Items with no level data stay."] },
 	craftCount = { L["Count"], L["What Can Make/Own, Have and owned reagents count: None (buy everything), your bags, or bags and bank (as last seen). With Reagents: Market it's greyed and None (Owned brings your choice back)."] },
 	invest = { L["Invest Amount"], L["Gold to invest in each craft, with Reagents: Market: 50g, 1g 20s, or a number (gold). Can make and Total then show what it buys, on every row. Greyed with Owned and in Harvest (what you typed is kept). Not saved."] },

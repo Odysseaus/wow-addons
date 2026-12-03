@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.70", date = "2026-12-03", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aCraft: Per stack|r shows Cost, Sell at and Profit for one craft (a craft that makes two shows the pair, not one item). Total (stack) is the AH's lowest buyout for 20 of the item, before the AH's cut: Sell at x 20 / how many one craft makes (x2: Sell at x 10). Margin, sort of Cost, Sell at and Profit/item, Can Make/Own, Add SL, Harvest and Per stack off stay as they were.",
+	} },
 	{ version = "1.2.69", date = "2026-11-30", heads = { [1] = "New", [3] = "Improved", [7] = "Fixed", }, items = {
 		"|cff6e2c0aShow places to explore|r (the map's menu and Options, off until turned on): for each zone's Explore achievement, the places you haven't explored yet, each with a soft gold outline of the ground that explores it and a pin where to go. Further out, each zone shows how many places it has left.",
 		"|cff6e2c0aMinimap strength|r goes up to 100% (it stopped at 80%). The default is still 45%. The far right of Minimap detail from is now Always: the minimap's detail stays up at every zoom.",
