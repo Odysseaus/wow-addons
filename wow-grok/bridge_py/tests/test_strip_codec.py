@@ -236,5 +236,21 @@ class FinderAndLegacyDecodeTests(unittest.TestCase):
         self._assert_hello(big, seq, text)
 
 
+
+
+class TestInferScale(unittest.TestCase):
+    def test_generous_1x_crop_is_not_treated_as_2x(self):
+        # 0.1.38 capture region is 1200px wide; logical strip is 200*4=800.
+        self.assertEqual(C.infer_scale(1200, cells=200, cell=4, scale_hint=1.0), 1)
+        self.assertEqual(C.infer_scale(1200, cells=200, cell=4), 1)
+
+    def test_true_2x_still_infers_2(self):
+        self.assertEqual(C.infer_scale(1600, cells=200, cell=4, scale_hint=2), 2)
+        self.assertEqual(C.infer_scale(1600, cells=200, cell=4), 2)
+
+    def test_exact_logical_width_is_1(self):
+        self.assertEqual(C.infer_scale(800, cells=200, cell=4, scale_hint=1), 1)
+        self.assertEqual(C.infer_scale(800, cells=200, cell=4), 1)
+
 if __name__ == "__main__":
     unittest.main()

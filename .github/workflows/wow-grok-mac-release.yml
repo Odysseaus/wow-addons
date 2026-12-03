@@ -191,11 +191,12 @@ jobs:
         working-directory: .
         run: |
           set -euo pipefail
-          SHA=$(git rev-parse --short HEAD)
+          SHA=$(git rev-parse HEAD)
+          SHA_SHORT=$(git rev-parse --short HEAD)
           NOTES=$(cat <<MD
           ## WoWGrok Mac ${TAG#wow-grok-mac-}
 
-          Built from commit ${SHA} via GitHub Actions (macos-14, Apple Silicon arm64, unsigned).
+          Built from commit ${SHA_SHORT} via GitHub Actions (self-hosted Apple Silicon arm64, signed with WoWGrok Local Signing).
 
           ### Product path (v0.1.21)
           - Trunk: **0.1.13** pixel Send + strip SetScale(768 / physH); RecordFor still 7-field (no ctx).
@@ -204,7 +205,7 @@ jobs:
           - **Not included:** GameContext / ContextToSend / RecordFor ctx / hello ctx / \`/wow-grok context\` / SafeReload-on-Send / loadfile Inbox / SetScale(1) / capturePaused chat UX from 0.1.14–0.1.20.
 
           ### Set up in 2 to 3 minutes
-          1. **Download the app and addon.** Open the DMG, drag \`WoWGrok.app\` to Applications, then eject. Gatekeeper (unsigned): **Control-click → Open**, then **Open Anyway** if shown. Confirm your AddOns folder — the app creates the addon and reply slots.
+          1. **Download the app and addon.** Open the DMG, drag \`WoWGrok.app\` to Applications, then eject. The app is signed with the WoWGrok Local Signing identity. Confirm your AddOns folder — the app creates the addon and reply slots.
           2. **Connect your AI.** Choose xAI (Enter = default) or Claude, paste that API key, and wait for **Done**. Grant **Screen Recording**, Quit/reopen once if offered, then leave the **menu bar** companion running. The key stays in local \`config.json\` under Application Support.
           3. **Start questing.** Use Windowed or Windowed (Fullscreen) / borderless, fully restart Forever, enable WoW Grok, and type \`/wow-grok\` or \`/grok\`.
 
@@ -229,6 +230,7 @@ jobs:
               wow-grok/dist/WoWGrok.dmg \
               --title "$TITLE" \
               --notes "$NOTES" \
+              --target "$SHA" \
               --repo "${{ github.repository }}" \
               ${PRE_FLAG[@]+"${PRE_FLAG[@]}"}
           fi

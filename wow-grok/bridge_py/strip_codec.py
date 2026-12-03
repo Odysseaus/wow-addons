@@ -155,11 +155,22 @@ def infer_scale(
     cell: int = 4,
     scale_hint: float | int | None = None,
 ) -> int:
+    """Integer Retina scale for legacy (no-finder) sampling.
+
+    A capture can be wider than the strip (0.1.38 uses a 1200px-wide crop) without
+    being 2×. Only treat the bitmap as scale N when its width is close to
+    N * cells * cell (or the caller’s scale_hint).
+    """
     logical_w = cells * cell
-    scale = max(1, round(img_width / logical_w) if logical_w else 1)
-    if scale_hint and scale_hint > 1 and img_width == logical_w * int(scale_hint):
-        return int(scale_hint)
-    return int(scale)
+    if not logical_w:
+        return 1
+    ratio = img_width / logical_w
+    if scale_hint and scale_hint > 1 and abs(ratio - float(scale_hint)) <= 0.2:
+        return int(round(float(scale_hint)))
+    nearest = max(1, int(round(ratio)))
+    if abs(ratio - nearest) <= 0.2:
+        return nearest
+    return 1
 
 
 def render_strip_png(

@@ -416,9 +416,36 @@ local function SoundValid(path)
 	return willPlay and true or false
 end
 
+local function SignalPath(kind, id)
+	return string.format("Interface\\AddOns\\WoWGrok\\%s\\%03d.wav", kind, SlotNumber(id))
+end
+
 local function CheckSignal(kind, id)
 	if run.signalUnreliable then return false end
-	return SoundValid(string.format("Interface\\AddOns\\WoWGrok\\%s\\%03d.wav", kind, SlotNumber(id)))
+	return SoundValid(SignalPath(kind, id))
+end
+
+-- Leftover SILENT_WAV files on a reused slot look playable. Snapshot at send and
+-- only treat a missing→valid transition as a fresh ack or "reply ready" signal,
+-- so a stale file cannot hide the pixel strip or trip TryLoadSlot("signal").
+local function SnapshotSignals(id)
+	run.ackSnap = run.ackSnap or {}
+	run.sigSnap = run.sigSnap or {}
+	run.ackSnap[id] = SoundValid(SignalPath("ack", id)) and true or false
+	run.sigSnap[id] = SoundValid(SignalPath("sig", id)) and true or false
+end
+
+local function RisingEdge(kind, id)
+	local now = CheckSignal(kind, id)
+	local snap = (kind == "ack") and run.ackSnap or run.sigSnap
+	if not snap then
+		return now
+	end
+	if now then
+		return not snap[id]
+	end
+	snap[id] = false
+	return false
 end
 
 -- Heartbeat: the bridge flips act/NNN/kk.wav for the k-th action of message NNN.
@@ -831,7 +858,7 @@ local function Tick()
 		WoWGrok.Render()
 	end
 	for id, rec in pairs(run.outbound) do
-		if not rec.acked and CheckSignal("ack", id) then
+		if not rec.acked and RisingEdge("ack", id) then
 			rec.acked = true
 			changed = true
 			NotedBridge()
@@ -880,7 +907,7 @@ local function Tick()
 	end
 	if moved then WoWGrok.Render() end
 	for _, c in ipairs(db.chats) do
-		if c.pendingId and CheckSignal("sig", c.pendingId) then
+		if c.pendingId and RisingEdge("sig", c.pendingId) then
 			TryLoadSlot("signal")
 			return
 		end
@@ -1078,6 +1105,7 @@ function WoWGrok.Send(text, allow)
 
 	if db.settings.mode == "pixel" then
 		run.outbound[id] = { chat = c.id, cwd = c.cwd, flags = flags, name = c.name, text = text, sentAt = GetTime() }
+		SnapshotSignals(id)
 		run.sentAt = GetTime()
 		run.polls = 0
 		StartActivity(c, id)
@@ -1101,6 +1129,7 @@ local function SendForget(chatId)
 	local info = db.forget[chatId] or {}
 	db.lastSeq = db.lastSeq + 1
 	run.outbound[db.lastSeq] = { chat = chatId, cwd = info.cwd or "", flags = "d", name = info.name or "", text = "", sentAt = GetTime(), forget = chatId }
+	SnapshotSignals(db.lastSeq)
 	RefreshStrip()
 end
 
@@ -1121,6 +1150,7 @@ function WoWGrok.SayHello()
 	db.lastSeq = db.lastSeq + 1
 	local c = ActiveChat()
 	run.outbound[db.lastSeq] = { chat = c and c.id or "", cwd = c and c.cwd or "", flags = "h", name = c and c.name or "", text = "", sentAt = now, hello = true }
+	SnapshotSignals(db.lastSeq)
 	run.helloPollAt = now + 5
 	-- Deletions the bridge never confirmed ride along with the hello.
 	for id in pairs(db.forget) do SendForget(id) end
@@ -1149,6 +1179,7 @@ function WoWGrok.Resend()
 	end
 	if not text then return end
 	run.outbound[c.pendingId] = { chat = c.id, cwd = c.cwd, flags = (db.settings.webSearch ~= true) and "s=0" or "", name = c.name, text = text, sentAt = GetTime() }
+	SnapshotSignals(c.pendingId)
 	run.sentAt = GetTime()
 	run.polls = 0
 	ScheduleNextPoll()

@@ -4,6 +4,13 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.1.39] - 2026-12-03 (Mac)
+
+- Live replies work again when an ack or sig `.wav` from an earlier message is still sitting on the reused slot. The add-on snapshots whether that file is already playable at send (and hello / resend) and only treats a missing-to-valid edge as a new ack or “reply ready” signal, so a leftover file can no longer hide the pixel strip before the bridge reads it.
+- The bridge unlinks ack/sig files when it turns a signal off (it no longer writes a 0-byte file). Turning a signal on unlinks first, then writes the silent wav, so the add-on can hear the edge. At startup and after each inbox publish, ack/sig files for slots with no in-flight job are unlinked.
+- Legacy (no-finder) scale inference no longer treats a 1200-pixel-wide 1× crop as 2× Retina. The finder path is unchanged.
+- The in-game add-on is now version 0.1.39. The app copies it into AddOns on start (with a backup of the old files); type `/reload` in game to load it.
+
 ## [0.1.38] - 2026-11-30 (Mac)
 
 - The pixel strip no longer depends on a particular display, Retina scale, or ultrawide. The add-on paints a short finder/ruler above the payload; the Mac app locates that pattern and measures the cell size (including fractional scales like the 14-inch “More Space” 1800×1169 @ 1.68). A generous capture region covers a title bar. If no finder is present, the previous 0,0 + scale inference still works, so a 0.1.37 add-on keeps talking until you `/reload`.
