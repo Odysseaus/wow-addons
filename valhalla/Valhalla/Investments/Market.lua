@@ -165,7 +165,8 @@ M.COLS = {
 		{ key = "listed", label = L["Listed"], x = 468, w = 42, value = function(e) return e.listed end },
 		{ key = "can", label = L["Can Make/Own"], x = 554, w = 56, value = function(e) return M.CanOwn(e) end },   -- (1.2.6: Own + Can make)
 		{ key = "total", label = L["Total"], alt = L["Total (stack)"], x = 614, w = 90, value = function(e) if M.PerStack() then return M.CraftStackTotal(e) end return M.CraftCountTotal(e) end },   -- (1.2.72: off = Can Make/Own count; on = 20 items)
-		{ key = "addsl", label = L["Add SL"], x = 708, w = 34, button = true },   -- (1.2.7: a + per row, no sort)
+		{ key = "best", label = L["Best"], x = 708, w = 120, first = "desc", value = function(e) return M.CraftBestGap(e) end },   -- (1.2.73: craft net vs mats net, same quantity as Total)
+		{ key = "addsl", label = L["Add SL"], x = 832, w = 34, button = true },   -- (1.2.7: a + per row, no sort)
 	},
 	-- (Crafts' columns for a gathered item, no Cost: Sell at the AH's lowest, Profit/item after the cut, Have, Total)
 	harvest = {
@@ -257,7 +258,7 @@ local function Arrow(tex, dir)
 end
 -- (v0.4.2.7) the widths measured with the game's own font: a column as wide as the wider of its title (one line, or two
 -- when the row's too narrow for all on one) plus the arrow, and its widest value; the name column takes what's left
-M.ROW_W = { results = 700, mine = 700, craft = 800, harvest = 800 }
+M.ROW_W = { results = 700, mine = 700, craft = 920, harvest = 800 }   -- (1.2.73: craft +120 for Best)
 M.NAME_MIN = 190
 M.ARROW_W, M.HEAD_PAD, M.CELL_PAD, M.COL_GAP = 12, 9, 8, 4
 M.ADD_W = 20   -- (1.2.7: Add SL's + button)
@@ -400,7 +401,9 @@ function M.Samples(rows, list)
 				end
 			end
 			if max then
-				if M.MONEY_KEYS[c.key] then out[c.key] = (neg and "-" or "") .. I.Scan.Money(max)
+				if c.key == "best" and list == "craft" then
+					out[c.key] = (neg and "Mats +" or "Craft +") .. I.Scan.Money(max)
+				elseif M.MONEY_KEYS[c.key] then out[c.key] = (neg and "-" or "") .. I.Scan.Money(max)
 				elseif c.key == "margin" then out[c.key] = ("%d%%"):format(math.floor(max * 100 + 0.5))
 				elseif c.key == "known" then out[c.key] = "*"
 				else out[c.key] = tostring(math.floor(max)) end
@@ -763,6 +766,7 @@ M.HEAD_TIPS = {
 		listed = "Units of it on the AH now.",
 		can = "Own + Can make. Own: how many of the item you already have (per Count: None 0, Bags only, Bags + bank). Can make: with Owned, how many crafts your reagents make; with Market, how many the Invest Amount buys (0 without one). Hover a number for its split: Own N + Can make M. Total uses this count (Own + Can make).",
 		total = function() return "Profit/item x the Can Make/Own count (the number in that column). Market: Profit/item x that count. Owned: Sell at x that count, less the AH's " .. CutPct() .. " cut. \"-\": the count is 0, or there's no price. Per stack on: Total is for 20 of the item." end,
+		best = function() return "Crafting the item vs selling its materials, after the AH's " .. CutPct() .. " cut, for the same quantity as Total (Per stack: 20 of the item; off: the Can Make/Own count, or one craft if that is 0). Craft +: the crafted item sells for more. Mats +: the materials do. Even: the same. \"-\": no sell price, or a material has no price. Deposits and sell speed aren't counted." end,
 		addsl = "Add SL: the + adds the item this craft makes to a shopping list. Pick which list (the active one is first), or New list... It adds 1; the chat says so, and Undo takes it back.",
 	},
 	harvest = {
@@ -993,6 +997,93 @@ function M.CraftCountTotal(e)
 	end
 	if not e.sell then return nil end
 	return e.sell * n * (1 - S().Cut(M.House()))
+end
+-- (1.2.73) Best: craft the item vs sell the materials, after the house's AH cut (S.Cut), for the same
+-- quantity as Total. Craft net = Sell x items x (1-cut). Mats net = the materials' market prices (the
+-- same unit prices the Cost column uses: AH or vendor, for every reagent, not Owned-free cost) x (1-cut).
+-- Gap = craft net - mats net. Per stack on: 20 items. Off: the Can Make/Own count, or one craft if that is 0
+-- (so the decision still shows). nil ("-") when the sell price or any material price is missing.
+function M.CraftMatsMarket(e)
+	if not e or not e.parts or #e.parts == 0 then return nil end
+	local sum = 0
+	for _, p in ipairs(e.parts) do
+		if not p.unit then return nil end
+		sum = sum + p.n * p.unit
+	end
+	return sum
+end
+function M.CraftBestItems(e)
+	if M.PerStack() then return M.CRAFT_STACK_N, "stack" end
+	local n = (e and M.CanOwn(e)) or 0
+	if n > 0 then return n, "count" end
+	local q = tonumber(e and e.qty) or 1
+	if q <= 0 then q = 1 end
+	return q, "craft"
+end
+function M.CraftBest(e)
+	if not e or not e.sell then return nil end
+	local matsCraft = M.CraftMatsMarket(e)
+	if not matsCraft then return nil end
+	local q = tonumber(e.qty) or 1
+	if q <= 0 then q = 1 end
+	local items, basis = M.CraftBestItems(e)
+	local cut = S().Cut(M.House())
+	local craftNet = e.sell * items * (1 - cut)
+	local matsNet = matsCraft * (items / q) * (1 - cut)
+	return craftNet, matsNet, craftNet - matsNet, items, basis, cut
+end
+function M.CraftBestGap(e)
+	local _, _, gap = M.CraftBest(e)
+	return gap
+end
+function M.CraftBestText(e)
+	local _, _, gap = M.CraftBest(e)
+	if gap == nil then return nil end
+	local c = math.floor(gap + 0.5)
+	if c == 0 then return L["Even"] end
+	if c > 0 then return L["Craft +%s"]:format(S().Money(c)) end
+	return L["Mats +%s"]:format(S().Money(-c))
+end
+function M.CraftBestCell(fs, e)
+	local text = M.CraftBestText(e)
+	if not text then fs:SetText("-") fs._loss = nil fs:SetTextColor(unpack(GREY)) return end
+	local _, _, gap = M.CraftBest(e)
+	local c = math.floor((gap or 0) + 0.5)
+	fs:SetText(text)
+	if c > 0 then fs._loss = nil fs:SetTextColor(unpack(GREEN))
+	elseif c < 0 then fs._loss = true fs:SetTextColor(unpack(RED))
+	else fs._loss = nil fs:SetTextColor(1, 1, 1) end
+end
+function M.CraftBestLines(e)
+	local craftNet, matsNet, gap, items, basis, cut = M.CraftBest(e)
+	if not craftNet then return { L["Best: - (no sell price, or a material has no price)."] } end
+	local Money = S().Money
+	local qty
+	if basis == "stack" then qty = L["for 20 of the item"]
+	elseif basis == "count" then qty = L["for Can Make/Own %d"]:format(items)
+	else qty = L["for one craft (Can Make/Own is 0)"] end
+	local pct = math.floor(cut * 100 + 0.5)
+	local c = math.floor(gap + 0.5)
+	local which
+	if c > 0 then which = L["Craft +%s"]:format(Money(c))
+	elseif c < 0 then which = L["Mats +%s"]:format(Money(-c))
+	else which = L["Even"] end
+	local out = {
+		L["Best %s, after the %d%% AH cut: %s"]:format(qty, pct, which),
+		L["  Craft net: %s"]:format(Money(craftNet)),
+		L["  Mats net: %s"]:format(Money(matsNet)),
+	}
+	local q = tonumber(e.qty) or 1
+	if q <= 0 then q = 1 end
+	local crafts = items / q
+	for _, p in ipairs(e.parts or {}) do
+		local name = (I.ItemName and I.ItemName(p.id)) or (I.Views and I.Views.ItemData(p.id)) or L["Item #%d"]:format(p.id)
+		local n = p.n * crafts
+		local raw = n * p.unit
+		out[#out + 1] = L["    %s: %s x %s = %s"]:format(name, tostring(n == math.floor(n) and math.floor(n) or n), Money(p.unit), Money(raw))
+	end
+	out[#out + 1] = L["Deposits and sell speed aren't counted."]
+	return out
 end
 -- (1.2.26) Harvest's tooltip with Per stack: the AH lines (unless the tooltip already has them) and the stack line
 function M.StackTip(id, each)
@@ -1696,7 +1787,7 @@ function M.CraftStatus(name, recipes, live, priced, cut, age, unknown, skipped)
 	if (skipped or 0) > 0 then t = t .. L["; %d skipped"]:format(skipped) end
 	return t .. "."
 end
-M.CRAFT_W = 800            -- (v0.4.2.7: the rows' width, M.ROW_W.craft; was 706)
+M.CRAFT_W = 920            -- (1.2.73: room for Best; harvest stays 800. v0.4.2.7 was 800, then 706)
 M.COUNT_GAP, M.INVEST_W, M.INVEST_Y = 14, 100, -53   -- (1.2.6: the Count dropdown after Per stack; the Invest Amount box on the Reagents row)
 local STAR = "|cffffd100*|r"
 
@@ -1867,10 +1958,11 @@ local function BuildCraft(f, page)
 			local out = C.Lines(r.e, r.house, M.SearchIn() == "all" and M.ReagentHit(f.filter:GetText()) or nil) or {}   -- (1.2.27: the reagents the filter matched, marked)
 			if M.PerStack() then out[#out + 1] = M.CraftStackLine(r.e) end   -- (1.2.70: 20 items of Sell at)
 			out[#out + 1] = L["Can Make/Own: "] .. M.CanOwnLine(r.e)   -- (1.2.6)
+			for _, line in ipairs(M.CraftBestLines(r.e)) do out[#out + 1] = line end   -- (1.2.73)
 			return out
 		end
 		r.craft = M.Cells(r, "craft")
-		for k, fs in pairs(r.craft) do r[k] = fs end   -- (r.cost, r.sell, r.each, r.margin, r.listed, r.can, r.total)
+		for k, fs in pairs(r.craft) do r[k] = fs end   -- (r.cost, r.sell, r.each, r.margin, r.listed, r.can, r.total, r.best)
 		-- (1.2.6) Can Make/Own's number: hover for Own N + Can make M
 		r.canHit = CreateFrame("Frame", nil, r)
 		r.canHit:SetAllPoints(r.can)
@@ -2068,6 +2160,7 @@ local function BuildCraft(f, page)
 				r.listed:SetText(tostring(e.listed))
 				r.can:SetText(tostring((M.CanOwn(e))))   -- (1.2.6: Own + Can make)
 				if M.PerStack() then Signed(r.total, M.CraftStackTotal(e)) else Signed(r.total, M.CraftCountTotal(e)) end   -- (1.2.72: off uses the Can Make/Own count)
+				M.CraftBestCell(r.best, e)   -- (1.2.73)
 				shown[#shown + 1] = e.out
 				for _, part in ipairs(e.parts) do shown[#shown + 1] = part.id end
 				r:Show()

@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.73", date = "2026-12-04", heads = { [1] = "New", }, items = {
+		"|cff6e2c0aCraft: Best|r compares crafting the item against selling its materials, after the AH's cut, for the same quantity as Total (Per stack: 20 of the item; off: the Can Make/Own count, or one craft if that is 0). Craft + in green: the crafted item sells for more. Mats + in red: the materials do. Even: the same. \"-\": no sell price, or a material has no price. The row's tooltip has the two nets, each material, the quantity, and the cut. Deposits and sell speed aren't counted.",
+	} },
 	{ version = "1.2.72", date = "2026-12-03", heads = { [1] = "Changed", }, items = {
 		"|cff6e2c0aCraft: Total|r with Per stack off uses the Can Make/Own count (the number in that column). Market: Profit/item x that count. Owned: Sell at x that count, less the AH's cut. \"-\": the count is 0, or there's no price. Per stack on is unchanged (Total is still 20 of the item).",
 	} },

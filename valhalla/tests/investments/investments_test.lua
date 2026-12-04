@@ -2647,7 +2647,7 @@ print("== 35. v0.4.2.6: columns under their headers, every header sorts (kept), 
   mp:ShowSub("craft")
   local cf = mp.subs.craft
   local cl = {} for _, b in ipairs(cf.head.craft) do cl[#cl + 1] = b.text._text end
-  ok(table.concat(cl, "|") == "Craft (makes)|Cost/item|Sell at|Profit/item|Margin|Listed|Can Make/Own|Total|Add SL", "Crafts' headers: Cost/item (1.0.1: no Known; 1.2.6: Can Make/Own; 1.2.32: per item)", table.concat(cl, "|"))
+  ok(table.concat(cl, "|") == "Craft (makes)|Cost/item|Sell at|Profit/item|Margin|Listed|Can Make/Own|Total|Best|Add SL", "Crafts' headers: Cost/item (1.0.1: no Known; 1.2.6: Can Make/Own; 1.2.32: per item; 1.2.73: Best)", table.concat(cl, "|"))
   al, why = Aligned(cf.head.craftStrip, cf.rows[1], cf.rows[1].craft)
   ok(al, "Crafts: every header over its own column", why)
   local keepGP, keepGPI = GetProfessions, GetProfessionInfo
@@ -3287,7 +3287,7 @@ print("== 39. 1.0.1: Reagents Market | Owned (Owned: vendor moved to Market), Cr
   I.S.craftOwned, I.S.sortCraft = keepOwned, keepSort
   -- 2. Craft's columns: no Known (its tooltip gone too); the Known only box still there
   local keys = {} for _, c in ipairs(Mk.COLS.craft) do keys[#keys + 1] = c.key end
-  ok(table.concat(keys, ",") == "name,cost,sell,each,margin,listed,can,total,addsl" and Mk.HEAD_TIPS.craft.known == nil, "Craft: no Known column", table.concat(keys, ","))
+  ok(table.concat(keys, ",") == "name,cost,sell,each,margin,listed,can,total,best,addsl" and Mk.HEAD_TIPS.craft.known == nil, "Craft: no Known column (1.2.73 adds Best)", table.concat(keys, ","))
   I.S.sortCraft = "known:asc"
   ok(Mk.SortTag("craft") == "each:desc", "a Known sort set at run time: the default too", Mk.SortTag("craft"))
   I.S.sortCraft = keepSort
@@ -3881,11 +3881,13 @@ print("== 42. 1.2.6: the AH Market tabs' tooltips; Craft's Per stack (1.2.71: 20
   local same = true for i, e in ipairs(cf.list) do if cf.rows[i].can._text ~= canBefore[e.out] then same = false end end
   ok(same, "Can make unchanged")
   -- the row's tooltip says it
+  local function HasLine(lines, want)
+    for _, ln in ipairs(lines) do if ln == want then return true end end
+  end
   local l20, l1 = Row(967001).Lines(), Row(967003).Lines()
-  l20[#l20], l1[#l1] = nil, nil   -- (the last line: Can Make/Own's split)
-  ok(l20[#l20] == "Per stack: 20 items, sale after the AH's cut = " .. Sc.Money(After(1100))
-    and l1[#l1] == "Per stack: 20 items, sale after the AH's cut = " .. Sc.Money(After(20100)),
-    "a row's tooltip: 20 items after the cut (Owned), including one that doesn't stack", l20[#l20] .. " | " .. l1[#l1])
+  ok(HasLine(l20, "Per stack: 20 items, sale after the AH's cut = " .. Sc.Money(After(1100)))
+    and HasLine(l1, "Per stack: 20 items, sale after the AH's cut = " .. Sc.Money(After(20100))),
+    "a row's tooltip: 20 items after the cut (Owned), including one that doesn't stack")
   -- sorted by the shown value (20 x Sell at after the cut; same order as raw sell)
   W.Click(hb)
   Settle()
@@ -3946,7 +3948,9 @@ print("== 42. 1.2.6: the AH Market tabs' tooltips; Craft's Per stack (1.2.71: 20
     W.Run(rc.canHit, "OnLeave")
     ok(got[1] == "Can Make/Own" and got[2] == "Own 5 + Can make 3", "hovering the number: Can Make/Own, Own 5 + Can make 3", table.concat(got, " | "))
     local lines = rc.Lines()
-    ok(lines[#lines] == "Can Make/Own: Own 5 + Can make 3", "and the row's tooltip says it", lines[#lines])
+    local canLine
+    for _, ln in ipairs(lines) do if ln == "Can Make/Own: Own 5 + Can make 3" then canLine = ln end end
+    ok(canLine, "and the row's tooltip says it", table.concat(lines, " | "))
   end
   I.S.craftCount = "bank" Settle()
   ok(Txt(967002) == "12" and Txt(967001) == "5", "Count: Bags + bank: 5 + 4 + 3 = 12; 2 + 3 = 5", Txt(967002) .. " " .. Txt(967001))
@@ -5297,6 +5301,115 @@ do
   I.S.craftOwned = "market"
   pot.can = 9
   ok(Near(Mk.CraftCountTotal(pot), 7050 * 9), "#4 Neutral Market: Profit/item x count (cut already in e.each)")
+  I.S.craftPerStack, I.S.craftOwned, I.S.craftCount, Mk.house = keep.ps, keep.owned, keep.count, keep.house
+  if I.char then I.char.bags = keep.bags end
+  Sc.Lowest, Sc.Cut, I.VendorPrice = keep.low, keep.cut, keep.vendor
+end
+
+print("== 1.2.73: Craft Best: craft net vs mats net after the AH cut, same quantity as Total")
+do
+  local Cr, Sc, Mk = I.Craft, I.Scan, I.Market
+  local keep = { low = Sc.Lowest, cut = Sc.Cut, vendor = I.VendorPrice, ps = I.S.craftPerStack, owned = I.S.craftOwned,
+    house = Mk.house, bags = I.char and I.char.bags, count = I.S.craftCount }
+  local price, cuts = {}, { Alliance = 0.05, Neutral = 0.15 }
+  Sc.Lowest = function(house, id) local p = price[id] if p then return p, { units = 10 } end return nil, nil end
+  Sc.Cut = function(house) return cuts[house] or 0.05 end
+  I.VendorPrice = function() return nil end
+  I.S.craftPerStack = false
+  I.S.craftOwned = "market"
+  I.S.craftCount = "bags"
+  Mk.house = "Alliance"
+  I.char = I.char or {}
+  I.char.bags = {}
+  local function Near(a, b, d) return a and b and math.abs(a - b) <= (d or 1e-6) end
+  local bestCol
+  for _, c in ipairs(Mk.COLS.craft) do if c.key == "best" then bestCol = c end end
+  local function Sch(qty, sell, costId, costN, costUnit, out)
+    price[costId] = costUnit
+    price[out] = sell
+    return { id = out, out = out, qty = qty, qmin = qty, qmax = qty, reagents = { { id = costId, n = costN } } }
+  end
+  -- Shadow Oil-shaped: makes 2, Sell at 4978, one reagent costing 7826 a craft (Cost/item 3913)
+  local oil = Cr.Price("Alliance", Sch(2, 4978, 11, 1, 7826, 3824), { owned = "market" }, {})
+  ok(Near(Mk.CraftMatsMarket(oil), 7826) and Near(oil.cost, 7826), "#1 mats market for one craft is the Cost column's unit prices x the recipe counts")
+  -- Per stack off, count 0: one craft so the decision still shows
+  I.S.craftPerStack = false
+  local items, basis = Mk.CraftBestItems(oil)
+  local craftNet, matsNet, gap = Mk.CraftBest(oil)
+  ok(items == 2 and basis == "craft" and Near(craftNet, 4978 * 2 * 0.95) and Near(matsNet, 7826 * 0.95)
+    and Near(gap, (4978 * 2 - 7826) * 0.95) and Near(bestCol.value(oil), gap),
+    "#2 Per stack off, Can Make/Own 0: one craft; sort key is the gap")
+  ok(Mk.CraftBestText(oil) == "Craft +" .. Sc.Money(math.floor(gap + 0.5)), "#2 text is Craft + the gap")
+  -- Per stack on: 20 items (10 crafts)
+  I.S.craftPerStack = true
+  local c20, m20, g20 = Mk.CraftBest(oil)
+  ok(select(1, Mk.CraftBestItems(oil)) == 20 and Near(c20, 4978 * 20 * 0.95) and Near(m20, 7826 * 10 * 0.95)
+    and Near(g20, (4978 * 20 - 7826 * 10) * 0.95) and Near(g20, gap * 10) and Near(bestCol.value(oil), g20),
+    "#3 Per stack on: 20 items (10 crafts); gap is ten times one craft")
+  -- Per stack off, Can Make/Own 9 items (own 9, x2 craft)
+  I.S.craftPerStack = false
+  I.char.bags = { [3824] = 9 }
+  I.S.craftOwned = "free"
+  local c9, m9, g9, n9, b9 = Mk.CraftBest(oil)
+  ok(n9 == 9 and b9 == "count" and Near(c9, 4978 * 9 * 0.95) and Near(m9, 7826 * (9 / 2) * 0.95)
+    and Near(g9, (4978 * 9 - 7826 * (9 / 2)) * 0.95) and Near(bestCol.value(oil), g9),
+    "#4 Per stack off: Can Make/Own 9, same item scale as Total")
+  I.char.bags, I.S.craftOwned = {}, "market"
+  -- missing sell or any material price: dash
+  I.S.craftPerStack = false
+  local noSell = Cr.Price("Alliance", Sch(1, nil, 21, 1, 100, 22), { owned = "market" }, {})
+  price[22] = nil
+  noSell = Cr.Price("Alliance", { id = 22, out = 22, qty = 1, qmin = 1, qmax = 1, reagents = { { id = 21, n = 1 } } }, { owned = "market" }, {})
+  ok(noSell.sell == nil and Mk.CraftBest(noSell) == nil and Mk.CraftBestText(noSell) == nil and bestCol.value(noSell) == nil,
+    "#5 no sell price: nil (the cell shows '-')")
+  price[31] = nil
+  price[32] = 5000
+  local noMat = Cr.Price("Alliance", { id = 32, out = 32, qty = 1, qmin = 1, qmax = 1, reagents = { { id = 31, n = 1 } } }, { owned = "market" }, {})
+  ok(noMat.sell == 5000 and Mk.CraftMatsMarket(noMat) == nil and Mk.CraftBest(noMat) == nil and Mk.CraftBestText(noMat) == nil,
+    "#5 a material has no price: nil (the cell shows '-')")
+  -- Neutral 15%
+  Mk.house = "Neutral"
+  I.S.craftPerStack = true
+  local cN, mN, gN = Mk.CraftBest(oil)
+  ok(Near(cN, 4978 * 20 * 0.85) and Near(mN, 7826 * 10 * 0.85) and Near(gN, (4978 * 20 - 7826 * 10) * 0.85)
+    and not Near(gN, g20),
+    "#6 Neutral: the house's 15% cut, not a hardcoded 5%")
+  Mk.house = "Alliance"
+  -- Mats wins, Even, and Owned-free cost is not used (full market of every reagent)
+  I.S.craftPerStack = false
+  local dear = Cr.Price("Alliance", Sch(1, 1000, 41, 2, 800, 42), { owned = "market" }, {})
+  -- mats a craft = 1600, sell 1000, cut 5%: craft 950, mats 1520, gap -570
+  local cd, md, gd = Mk.CraftBest(dear)
+  ok(Near(cd, 1000 * 0.95) and Near(md, 1600 * 0.95) and Near(gd, -600 * 0.95)
+    and Mk.CraftBestText(dear) == "Mats +" .. Sc.Money(math.floor(-gd + 0.5)) and bestCol.value(dear) < 0,
+    "#7 materials win: Mats + the gap, sort key negative")
+  local even = Cr.Price("Alliance", Sch(1, 2000, 51, 1, 2000, 52), { owned = "market" }, {})
+  local _, _, ge = Mk.CraftBest(even)
+  ok(Near(ge, 0) and Mk.CraftBestText(even) == "Even" and bestCol.value(even) == ge,
+    "#7b equal nets: Even")
+  -- Owned: reagents in bags make e.cost 0, but Best still uses the market price of every reagent
+  I.S.craftOwned = "free"
+  I.S.craftPerStack = true
+  I.char.bags = { [11] = 10 }
+  local owned = Cr.Price("Alliance", Sch(2, 4978, 11, 1, 7826, 3824), { owned = "free" }, { [11] = 10 })
+  ok(owned.cost == 0 and Near(Mk.CraftMatsMarket(owned), 7826) and Near(select(3, Mk.CraftBest(owned)), (4978 * 20 - 7826 * 10) * 0.95),
+    "#8 Owned: Cost may be free, Best still uses the materials' market prices")
+  I.S.craftPerStack = false
+  I.char.bags, I.S.craftOwned = {}, "market"
+  -- descending sort: crafting wins first
+  I.S.craftPerStack = true
+  local rows = { dear, even, oil }
+  I.S.sortCraft = "best:desc"
+  Mk.SortList(rows, "craft")
+  ok(rows[1] == oil and rows[2] == even and rows[3] == dear, "#9 sort Best descending: Craft wins, Even, then Mats wins")
+  -- tooltip has nets, a material line, the quantity, the cut, and the deposits note
+  I.S.craftPerStack = true
+  local lines = Mk.CraftBestLines(oil)
+  local blob = table.concat(lines, "\n")
+  ok(blob:find("for 20 of the item", 1, true) and blob:find("5%", 1, true) and blob:find("Craft net:", 1, true)
+    and blob:find("Mats net:", 1, true) and blob:find("Deposits and sell speed aren't counted.", 1, true)
+    and Mk.HeadTip("craft", "best"):find("Can Make/Own", 1, true),
+    "#10 tooltip and header tip: quantity, cut, nets, deposits note")
   I.S.craftPerStack, I.S.craftOwned, I.S.craftCount, Mk.house = keep.ps, keep.owned, keep.count, keep.house
   if I.char then I.char.bags = keep.bags end
   Sc.Lowest, Sc.Cut, I.VendorPrice = keep.low, keep.cut, keep.vendor
