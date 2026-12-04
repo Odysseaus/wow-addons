@@ -164,7 +164,7 @@ M.COLS = {
 		{ key = "margin", label = L["Margin"], x = 418, w = 46, value = function(e) return e.margin end },
 		{ key = "listed", label = L["Listed"], x = 468, w = 42, value = function(e) return e.listed end },
 		{ key = "can", label = L["Can Make/Own"], x = 554, w = 56, value = function(e) return M.CanOwn(e) end },   -- (1.2.6: Own + Can make)
-		{ key = "total", label = L["Total"], alt = L["Total (stack)"], x = 614, w = 90, value = function(e) if M.PerStack() then return M.CraftStackTotal(e) end return select(2, M.Shown(e)) end },   -- (1.2.71: 20 items after cut, Market also less cost)
+		{ key = "total", label = L["Total"], alt = L["Total (stack)"], x = 614, w = 90, value = function(e) if M.PerStack() then return M.CraftStackTotal(e) end return M.CraftCountTotal(e) end },   -- (1.2.72: off = Can Make/Own count; on = 20 items)
 		{ key = "addsl", label = L["Add SL"], x = 708, w = 34, button = true },   -- (1.2.7: a + per row, no sort)
 	},
 	-- (Crafts' columns for a gathered item, no Cost: Sell at the AH's lowest, Profit/item after the cut, Have, Total)
@@ -761,8 +761,8 @@ M.HEAD_TIPS = {
 		each = function() return "Per item made: Sell at less the AH's " .. CutPct() .. " cut, less Cost/item." end,
 		margin = "Profit as a share of the cost to make (per item or per craft: the same). \"-\": the reagents cost nothing.",
 		listed = "Units of it on the AH now.",
-		can = "Own + Can make. Own: how many of the item you already have (per Count: None 0, Bags only, Bags + bank). Can make: with Owned, how many crafts your reagents make; with Market, how many the Invest Amount buys (0 without one). Hover a number for its split: Own N + Can make M. Total counts Can make only.",
-		total = function() return "Owned: Profit per craft x Can make (yours cost nothing). Market with an Invest Amount: the sale after the AH's " .. CutPct() .. " cut x Can make, less the gold spent." end,
+		can = "Own + Can make. Own: how many of the item you already have (per Count: None 0, Bags only, Bags + bank). Can make: with Owned, how many crafts your reagents make; with Market, how many the Invest Amount buys (0 without one). Hover a number for its split: Own N + Can make M. Total uses this count (Own + Can make).",
+		total = function() return "Profit/item x the Can Make/Own count (the number in that column). Market: Profit/item x that count. Owned: Sell at x that count, less the AH's " .. CutPct() .. " cut. \"-\": the count is 0, or there's no price. Per stack on: Total is for 20 of the item." end,
 		addsl = "Add SL: the + adds the item this craft makes to a shopping list. Pick which list (the active one is first), or New list... It adds 1; the chat says so, and Undo takes it back.",
 	},
 	harvest = {
@@ -980,6 +980,19 @@ function M.CraftStackLine(e)
 		return L["Per stack: 20 items, sale after the cut less reagent cost = %s"]:format(v)
 	end
 	return L["Per stack: 20 items, sale after the AH's cut = %s"]:format(v)
+end
+-- (1.2.72) Craft with Per stack off: Total uses the Can Make/Own count shown in that column.
+-- Market: Profit/item (e.each) x count. Owned: Sell at x count, less the house's AH cut (S.Cut).
+-- nil ("-") when the count is 0 or there's no price. Per stack on stays CraftStackTotal (20 items).
+function M.CraftCountTotal(e)
+	local n = e and (M.CanOwn(e)) or 0
+	if not n or n <= 0 then return nil end
+	if M.CraftUsesMarket() then
+		if not e.each then return nil end
+		return e.each * n
+	end
+	if not e.sell then return nil end
+	return e.sell * n * (1 - S().Cut(M.House()))
 end
 -- (1.2.26) Harvest's tooltip with Per stack: the AH lines (unless the tooltip already has them) and the stack line
 function M.StackTip(id, each)
@@ -1753,7 +1766,7 @@ local function BuildCraft(f, page)
 	f.showTitle:SetPoint("LEFT")
 	f.showTitle:SetText(L["Show:"])
 	f.known = V.Check(f.showRow, L["Known only"], function() return I.S.craftKnownOnly end, function(v) I.S.craftKnownOnly = v page:Refresh() end)
-	-- (1.2.6 / 1.2.71) Per stack: Craft Total = 20 items after the cut (Market also less cost); Harvest unchanged
+	-- (1.2.6 / 1.2.71 / 1.2.72) Per stack on: Craft Total = 20 items after the cut (Market also less cost); off: Can Make/Own count
 	f.perStack = V.Check(f.showRow, L["Per stack"], function() return I.S.craftPerStack end, function(v) I.S.craftPerStack = v and true or false f.offset = 0 page:Refresh() end)
 	V.Grid({
 		{ frame = f.owned, title = f.owned.title, boxes = f.owned.boxes },
@@ -2053,9 +2066,8 @@ local function BuildCraft(f, page)
 				end
 				r.margin:SetText(e.margin and ("%d%%"):format(math.floor(e.margin * 100 + 0.5)) or "-")
 				r.listed:SetText(tostring(e.listed))
-				local _, total = M.Shown(e)   -- (v0.4.2.8: from the Invest Amount when one is typed)
 				r.can:SetText(tostring((M.CanOwn(e))))   -- (1.2.6: Own + Can make)
-				if M.PerStack() then Signed(r.total, M.CraftStackTotal(e)) else Signed(r.total, total) end
+				if M.PerStack() then Signed(r.total, M.CraftStackTotal(e)) else Signed(r.total, M.CraftCountTotal(e)) end   -- (1.2.72: off uses the Can Make/Own count)
 				shown[#shown + 1] = e.out
 				for _, part in ipairs(e.parts) do shown[#shown + 1] = part.id end
 				r:Show()
