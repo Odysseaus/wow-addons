@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.72", date = "2026-12-03", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aCraft: Total|r with Per stack off uses the Can Make/Own count (the number in that column). Market: Profit/item x that count. Owned: Sell at x that count, less the AH's cut. \"-\": the count is 0, or there's no price. Per stack on is unchanged (Total is still 20 of the item).",
+	} },
 	{ version = "1.2.71", date = "2026-12-03", heads = { [1] = "Changed", }, items = {
 		"|cff6e2c0aCraft: Per stack Total|r now takes the AH's cut, and subtracts reagent cost only when Reagents: Market is ticked. For 20 of the item (a craft that makes two: 10 crafts): Market is Sell at x those crafts, less the house's AH cut, less the market cost of those crafts. Owned is the sale after the cut only (no reagent cost). Cost, Sell at, Profit, Margin, Harvest and Per stack off are unchanged.",
 	} },
