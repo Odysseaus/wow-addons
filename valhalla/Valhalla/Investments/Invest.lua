@@ -34,6 +34,7 @@ I.SETTINGS = {
 	-- AH Market (v0.4.0): read speed (smooth 4 / balanced 8 / fast 12 ms a frame), history days and cap,
 	-- the 1c-dump filter (off: the raw lowest buyout), shift-hover compare, bags + bank in My items
 	scanSpeed = "balanced", histDays = 7, histCapMB = 3, dumpFilter = false, compare = true, mineBank = true,
+	mineGear = false,                                          -- (1.2.74: My items include weapons and armor when ticked; off by default, including a missing key)
 	ahTooltip = true,                                           -- (1.2.0: the AH lines under every item tooltip)
 	ahTotal = "stack",                                          -- (1.2.5: AH total on tooltips: "stack" the hovered quantity, "held" all held)
 	-- Craft (v0.4.1): reagents "market" (all bought) | "free" (Owned: what you own costs nothing; 1.0.1: "vendor" gone,

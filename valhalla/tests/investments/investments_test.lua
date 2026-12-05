@@ -2920,7 +2920,7 @@ print("== 36. v0.4.2.7: Harvest's Known only, titles that fit, one lit header, o
   mp:ShowSub("top") mp:ShowSub("history")
   local top, hf = mp.subs.top, mp.subs.history
   ok(Has(top.kinds[1], "all") and Has(top.kinds[2], "crafted") and Has(top.kinds[3], "harvested") and Has(top.prof, "topProf") and Has(top.level, "topLevel"), "Top 10's filters")
-  ok(Has(rf.search, "search") and Has(mf.scope.boxes[1], "bags") and Has(mf.scope.boxes[2], "bank") and Has(hf.range.boxes[1], "day") and Has(hf.range.boxes[2], "week"), "Scan results, My items, History")
+  ok(Has(rf.search, "search") and Has(mf.scope.boxes[1], "bags") and Has(mf.scope.boxes[2], "bank") and Has(mf.gear, "gear") and Has(hf.range.boxes[1], "day") and Has(hf.range.boxes[2], "week"), "Scan results, My items, History")
   ok(Has(cf.drop, "craftProf") and Has(cf.modeCrafts, "crafts") and Has(cf.modeHarvest, "harvest") and Has(cf.filter, "filter")
     and Has(cf.owned.boxes[1], "market") and Has(cf.owned.boxes[2], "free") and cf.owned.boxes[3] == nil
     and Has(cf.countDrop, "craftCount") and Has(cf.invest, "invest"), "Craft's filters (v0.4.2.8: the Count dropdown, the Invest Amount)")
@@ -5413,6 +5413,106 @@ do
   I.S.craftPerStack, I.S.craftOwned, I.S.craftCount, Mk.house = keep.ps, keep.owned, keep.count, keep.house
   if I.char then I.char.bags = keep.bags end
   Sc.Lowest, Sc.Cut, I.VendorPrice = keep.low, keep.cut, keep.vendor
+end
+
+
+print("== 1.2.74: My items Gear checkbox: filter and totals, default off, bags not gear")
+do
+  local Sc, Mk, V = I.Scan, I.Market, I.Views
+  local keep = {
+    bags = I.char.bags, bank = I.char.bank, mineBank = I.S.mineBank, mineGear = I.S.mineGear,
+    low = Sc.Lowest, cut = Sc.Cut, class = W.class, uncached = W.uncached,
+    items4496 = W.items[4496], items2379 = W.items[2379], items20823 = W.items[20823], items999001 = W.items[999001],
+    sell = W.sell,
+  }
+  W.class = { [3026] = 2, [6256] = 2, [2379] = 4, [20823] = 4, [4496] = 1, [2589] = 7 }
+  W.items[4496] = { "Small Brown Pouch", 133633 }
+  W.items[2379] = { "Tarnished Chain Vest", 134583 }
+  W.items[20823] = { "Copper Ring", 133345 }
+  W.uncached = {}
+  W.sell = { [2589] = 10, [3026] = 100, [4496] = 20, [2379] = 50, [20823] = 30, [6256] = 40 }
+  local price = { [2589] = 100, [3026] = 2000, [4496] = 500, [2379] = 800, [20823] = 400, [6256] = 300, [999001] = 50 }
+  Sc.Lowest = function(_, id) return price[id] end
+  Sc.Cut = function() return 0.05 end
+
+  ok(I.SETTINGS.mineGear == false, "#1 SETTINGS.mineGear is off by default (saved with the settings)")
+  ok(Sc.IsGear(3026) and Sc.IsGear(6256) and Sc.IsGear(2379) and Sc.IsGear(20823), "#2 weapons, armor, and a ring are gear")
+  ok(not Sc.IsGear(4496) and not Sc.IsGear(2589) and Sc.ItemClass(4496) == 1, "#3 bags (class 1) and cloth are not gear")
+
+  -- uncached: no Instant class (not in W.items or W.class) and GetItemInfo empty
+  W.uncached[999001] = true
+  ok(Sc.ItemClass(999001) == nil and not Sc.IsGear(999001), "#4 uncached with no class yet: not treated as gear")
+  -- Instant still returns class when GetItemInfo is uncached
+  W.uncached[2379] = true
+  ok(Sc.ItemClass(2379) == 4 and Sc.IsGear(2379) and Sc.SellPrice(2379) == nil, "#5 Instant class works when GetItemInfo is uncached")
+  W.uncached[2379] = nil
+  -- GetItemInfo class when Instant is missing
+  local keepInst = C_Item.GetItemInfoInstant
+  C_Item.GetItemInfoInstant = nil
+  ok(Sc.ItemClass(2379) == 4 and Sc.IsGear(2379), "#6 cached GetItemInfo class when Instant is missing")
+  C_Item.GetItemInfoInstant = keepInst
+
+  I.char.bags = { [2589] = 5, [3026] = 1, [4496] = 1, [2379] = 1, [999001] = 2 }
+  I.char.bank = {}
+  I.S.mineBank, I.S.mineGear = false, nil   -- missing key: off
+  local rows, sums, hidden = Sc.Mine("Alliance", false, I.S.mineGear and true or false)
+  local function Ids(list) local t = {} for _, e in ipairs(list) do t[#t + 1] = e.id end table.sort(t) return t end
+  local function HasId(list, id) for _, e in ipairs(list) do if e.id == id then return true end end end
+  ok(#rows == 3 and hidden == 2 and HasId(rows, 2589) and HasId(rows, 4496) and HasId(rows, 999001)
+    and not HasId(rows, 3026) and not HasId(rows, 2379),
+    "#7 default / missing key off: list hides weapons and armor, keeps cloth, the bag, and the uncached item")
+  local net = function(c) return math.floor(c * 0.95) end
+  local vendorOff = 10 * 5 + 20 * 1   -- uncached has no vendor price
+  local ahOff = net(100) * 5 + net(500) * 1 + net(50) * 2
+  ok(sums.vendor == vendorOff and sums.ah == ahOff, "#8 totals with Gear off leave gear out",
+    ("vendor=%s want=%s ah=%s want=%s"):format(sums.vendor, vendorOff, sums.ah, ahOff))
+
+  rows, sums, hidden = Sc.Mine("Alliance", false, true)
+  ok(#rows == 5 and hidden == 0 and HasId(rows, 3026) and HasId(rows, 2379) and HasId(rows, 4496),
+    "#9 Gear on: weapons, armor, and the bag are all in the list")
+  local vendorOn = vendorOff + 100 + 50
+  local ahOn = ahOff + net(2000) + net(800)
+  ok(sums.vendor == vendorOn and sums.ah == ahOn, "#10 totals with Gear on include gear",
+    ("vendor=%s want=%s ah=%s want=%s"):format(sums.vendor, vendorOn, sums.ah, ahOn))
+
+  -- UI: checkbox next to Count, immediate refresh of the list and the bottom totals
+  local mp = T.Views().invest.page.pages.market
+  I.S.mineGear = nil
+  mp:ShowSub("mine")
+  local mf = mp.subs.mine
+  mf:SetHeight(400) W.Run(mf, "OnSizeChanged")
+  mf.list = nil mf:Refresh()
+  ok(mf.gear and mf.gear.label._text == "Gear" and not mf.gear.tick:IsShown(), "#11 Gear box sits next to Count, off by default")
+  local pt = mf.gear._points[1]
+  ok(pt and pt[1] == "LEFT" and pt[2] == mf.scope and pt[3] == "LEFT" and pt[4] == (mf.scope.right or 0) + 8,
+    "#12 Gear is immediately to the right of Bags only / Bags + bank")
+  local function Listed() local t = {} for _, e in ipairs(mf.list) do t[#t + 1] = e.id end table.sort(t) return table.concat(t, ",") end
+  ok(Listed() == "2589,4496,999001" and mf.sums.vendor == vendorOff and mf.totals._text:find(Sc.Money(vendorOff), 1, true)
+    and mf.totals._text:find(Sc.Money(ahOff), 1, true) and I.S.mineGear ~= true,
+    "#13 UI default off: list and bottom totals exclude gear", mf.totals._text)
+  W.Click(mf.gear)
+  ok(I.S.mineGear == true and mf.gear.tick:IsShown() and Listed() == "2379,2589,3026,4496,999001"
+    and mf.sums.vendor == vendorOn and mf.totals._text:find(Sc.Money(vendorOn), 1, true)
+    and mf.totals._text:find(Sc.Money(ahOn), 1, true),
+    "#14 ticking Gear on immediately includes gear in the list and the bottom totals", mf.totals._text)
+  W.Click(mf.gear)
+  ok(I.S.mineGear == false and not mf.gear.tick:IsShown() and Listed() == "2589,4496,999001"
+    and mf.sums.vendor == vendorOff and mf.totals._text:find(Sc.Money(vendorOff), 1, true),
+    "#15 ticking Gear off immediately hides gear and drops them from the totals")
+
+  -- only gear in bags: empty line mentions the filter
+  I.char.bags = { [3026] = 1, [2379] = 1 }
+  I.S.mineGear = false
+  mf.list = nil mf:Refresh()
+  ok(#mf.list == 0 and mf.empty:IsShown() and mf.empty._text:find("gear is hidden", 1, true)
+    and mf.sums.vendor == 0 and mf.totals._text:find(Sc.Money(0), 1, true),
+    "#16 only gear, Gear off: empty list, totals zero, and the empty line says gear is hidden")
+
+  I.char.bags, I.char.bank = keep.bags, keep.bank
+  I.S.mineBank, I.S.mineGear = keep.mineBank, keep.mineGear
+  Sc.Lowest, Sc.Cut = keep.low, keep.cut
+  W.class, W.uncached, W.sell = keep.class, keep.uncached, keep.sell
+  W.items[4496], W.items[2379], W.items[20823], W.items[999001] = keep.items4496, keep.items2379, keep.items20823, keep.items999001
 end
 
 print(("\n%d passed, %d failed"):format(pass, fail))

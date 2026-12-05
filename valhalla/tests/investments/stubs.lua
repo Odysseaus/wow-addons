@@ -196,7 +196,17 @@ C_Item = {
     if not id and type(x) == "string" then for i, v in pairs(W.items) do if v[1] == x then id = i end end end
     local v = id and W.items[id]
     if not v or W.uncached[id] then return nil end
-    return v[1], ("|cffffffff|Hitem:%d::::::::|h[%s]|h|r"):format(id, v[1]), 1, 1, 1, "Trade Goods", "Cloth", (W.stack or {})[id] or 20, "", v[2], (W.sell or {})[id] or 10, 7, 5, (W.bind or {})[id]   -- (max stack: W.stack[id]; sell price: W.sell[id]; classID, subclassID, bindType: W.bind[id], 1 = bind on pickup)
+    return v[1], ("|cffffffff|Hitem:%d::::::::|h[%s]|h|r"):format(id, v[1]), 1, 1, 1, "Trade Goods", "Cloth", (W.stack or {})[id] or 20, "", v[2], (W.sell or {})[id] or 10, (W.class and W.class[id]) or 7, 5, (W.bind or {})[id]   -- (max stack: W.stack[id]; sell price: W.sell[id]; classID: W.class[id] or 7 Trade Goods; subclassID, bindType: W.bind[id], 1 = bind on pickup)
+  end,
+  -- Instant works without a full cache (even if W.uncached[id]); class from W.class, else 7 if the item is known
+  GetItemInfoInstant = function(x)
+    local id = tonumber(x) or (type(x) == "string" and tonumber(x:match("item:(%d+)")))
+    if not id and type(x) == "string" then for i, v in pairs(W.items) do if v[1] == x then id = i end end end
+    if not id then return end
+    local class = (W.class and W.class[id])
+    local v = W.items[id]
+    if class == nil and not v then return end
+    return id, "Trade Goods", "Cloth", "", v and v[2] or 0, class or 7, 0
   end,
   GetItemIconByID = function(id) return W.items[id] and W.items[id][2] end,
   RequestLoadItemDataByID = function(id) Count("requestLoad") end,

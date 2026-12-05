@@ -838,26 +838,55 @@ function S.SellPrice(id)
 	return Value(got[12])
 end
 
+-- (1.2.74) item classID: GetItemInfoInstant first (works without a full cache; Forever C_Item / global),
+-- then GetItemInfo's classID (12th return) if the item is already cached.
+-- Weapon = 2, Armor = 4 (rings, trinkets, cloaks, shields, off-hands, armor-class misc). Bags are Container (1), not gear.
+-- Uncached: neither call has a class yet: not treated as gear (stays listed when Gear is off, so reagents aren't hidden).
+-- RequestLoadItemDataByID is asked so GET_ITEM_INFO_RECEIVED can refresh My items once the class arrives.
+function S.ItemClass(id)
+	if not id then return nil end
+	local instant = (C_Item and C_Item.GetItemInfoInstant) or _G.GetItemInfoInstant
+	if instant then
+		local got = { pcall(instant, id) }   -- ok, itemID, itemType, itemSubType, itemEquipLoc, icon, classID
+		if got[1] and type(got[7]) == "number" then return got[7] end
+	end
+	if GetItemInfo then
+		local got = { pcall(GetItemInfo, id) }
+		if got[1] and got[2] ~= nil and type(got[13]) == "number" then return got[13] end
+	end
+	if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+	return nil
+end
+function S.IsGear(id)
+	local c = S.ItemClass(id)
+	return c == 2 or c == 4
+end
+
 -- bags (+ bank): each item, vendor vs the AH's lowest after the cut, the better of the two
-function S.Mine(house, withBank)
+-- (1.2.74) withGear false/nil: weapons and armor omitted from the rows and the totals
+function S.Mine(house, withBank, withGear)
 	local counts = {}
 	for id, n in pairs(I.char.bags or {}) do counts[id] = (counts[id] or 0) + n end
 	if withBank then for id, n in pairs(I.char.bank or {}) do counts[id] = (counts[id] or 0) + n end end
-	local rows, totals = {}, { vendor = 0, ah = 0, best = 0 }
+	local rows, totals, hidden = {}, { vendor = 0, ah = 0, best = 0 }, 0
 	local cut = S.Cut(house)
 	for id, n in pairs(counts) do
-		local vendor = S.SellPrice(id)
-		local low = S.Lowest(house, id)
-		local net = low and math.floor(low * (1 - cut)) or nil
-		local best = (net and (not vendor or net > vendor)) and "ah" or (vendor and vendor > 0) and "vendor" or nil
-		local each = best == "ah" and net or best == "vendor" and vendor or 0
-		rows[#rows + 1] = { id = id, n = n, vendor = vendor, ah = net, best = best, total = each * n }
-		totals.vendor = totals.vendor + (vendor or 0) * n
-		totals.ah = totals.ah + (net or 0) * n
-		totals.best = totals.best + each * n
+		if not withGear and S.IsGear(id) then
+			hidden = hidden + 1
+		else
+			local vendor = S.SellPrice(id)
+			local low = S.Lowest(house, id)
+			local net = low and math.floor(low * (1 - cut)) or nil
+			local best = (net and (not vendor or net > vendor)) and "ah" or (vendor and vendor > 0) and "vendor" or nil
+			local each = best == "ah" and net or best == "vendor" and vendor or 0
+			rows[#rows + 1] = { id = id, n = n, vendor = vendor, ah = net, best = best, total = each * n }
+			totals.vendor = totals.vendor + (vendor or 0) * n
+			totals.ah = totals.ah + (net or 0) * n
+			totals.best = totals.best + each * n
+		end
 	end
 	table.sort(rows, function(a, b) if a.total ~= b.total then return a.total > b.total end return a.id < b.id end)
-	return rows, totals
+	return rows, totals, hidden
 end
 
 -- the last full scan's items (for Scan results), and its scan line

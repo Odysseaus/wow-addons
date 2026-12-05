@@ -1367,9 +1367,16 @@ end
 local function BuildMine(f, page)
 	f.offset = 0
 	f.scope = V.Radio(f, L["Count:"], { { false, L["Bags only"] }, { true, L["Bags + bank"] } },
-		function() return I.S.mineBank and true or false end, function(v) I.S.mineBank = v f.offset = 0 f.Refresh() end)
+		function() return I.S.mineBank and true or false end, function(v) I.S.mineBank = v f.offset, f.list = 0, nil f.Refresh() end)
 	f.scope:SetPoint("TOPLEFT", 8, -4)
 	V.Grid({ { frame = f.scope, title = f.scope.title, boxes = f.scope.boxes } }, M.FilterStart(f))   -- (Craft's filter columns)
+	-- (1.2.74) Gear tick next to Count (Bags only / Bags + bank). Off (default): hide weapons and armor, and leave them out of the totals.
+	f.gear = V.Check(f, L["Gear"], function() return I.S.mineGear and true or false end, function(v)
+		I.S.mineGear = v and true or false
+		f.offset, f.list = 0, nil
+		f.Refresh()
+	end)
+	f.gear:SetPoint("LEFT", f.scope, "LEFT", (f.scope.right or 0) + 8, 0)
 	-- (v0.4.2.6) the headers sort (M.COLS.mine: the rows' own columns)
 	f.head = M.Headers(f, -28, "mine", function() f.offset = 0 f.Refresh() end)
 	f.sortButtons = f.head.buttons
@@ -1396,9 +1403,9 @@ local function BuildMine(f, page)
 	function f.Refresh(keep)
 		local house = M.House()
 		if house ~= f.house then f.offset, f.house = 0, house end   -- (another house: page 1)
-		local tag = M.SortTag("mine")
+		local tag = M.SortTag("mine") .. "|" .. tostring(I.S.mineBank and true or false) .. "|" .. tostring(I.S.mineGear and true or false)
 		if not keep or not f.list or f.sortTag ~= tag then
-			f.list, f.sums = S().Mine(house, I.S.mineBank)
+			f.list, f.sums, f.hidden = S().Mine(house, I.S.mineBank, I.S.mineGear and true or false)
 			M.SortList(f.list, "mine")
 			local ids = {}
 			if M.NeedsData("mine") then for _, e in ipairs(f.list) do ids[#ids + 1] = e.id end end
@@ -1406,11 +1413,12 @@ local function BuildMine(f, page)
 			f.sortTag = tag
 		end
 		f.scope.Update()
+		f.gear.Update()
 		f.head.Update()
 		f.Clamp()
 		local list, shown = f.list, {}
 		f.empty:SetShown(#list == 0)
-		f.empty:SetText(L["Nothing in your bags yet."])
+		f.empty:SetText((f.hidden or 0) > 0 and L["Nothing in your bags yet (gear is hidden)."] or L["Nothing in your bags yet."])
 		for i, r in ipairs(f.rows) do
 			local e = i <= f.per and list[f.offset + i]
 			if e then
@@ -2190,6 +2198,7 @@ M.TIPS = {
 	search = { L["Search"], L["Show only names containing this text. Shift-click an item to fill it in."] },
 	bags = { L["Bags only"], L["Count only what's in your bags."] },
 	bank = { L["Bags + bank"], L["Count your bags and your bank (as you last saw it)."] },
+	gear = { L["Gear"], L["When ticked, weapons and armor (including rings, trinkets, cloaks, shields and off-hands) are included in the list and the totals at the bottom. Off (the default): they're hidden, and the totals leave them out. Bags are not gear."] },
 	day = { L["1 day"], L["Prices over the last 24 hours."] },
 	week = { L["7 days"], L["Prices over the last 7 days."] },
 	craftProf = { L["Profession"], L["Pick a profession. * = yours."] },
@@ -2216,7 +2225,7 @@ M.TIP_ON = {
 		Tip(f.prof, "topProf") Tip(f.level, "topLevel")
 	end,
 	results = function(f) Tip(f.search, "search") end,
-	mine = function(f) Tip(f.scope.boxes[1], "bags") Tip(f.scope.boxes[2], "bank") end,
+	mine = function(f) Tip(f.scope.boxes[1], "bags") Tip(f.scope.boxes[2], "bank") Tip(f.gear, "gear") end,
 	history = function(f) Tip(f.range.boxes[1], "day") Tip(f.range.boxes[2], "week") end,
 	craft = function(f)
 		Tip(f.drop, "craftProf") Tip(f.modeCrafts, "crafts") Tip(f.modeHarvest, "harvest") Tip(f.filter, "filter")
