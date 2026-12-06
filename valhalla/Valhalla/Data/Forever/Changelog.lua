@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.76", date = "2026-12-06", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aCraft: Can Make|r is Can make only by default (how many your reagents make), matching the profession window. Incl. owned (a tick next to Per stack, off by default, including for existing characters) makes the column Own + Can make, as before. The header is Can Make or Can Make/Own to match. Total and Best use the number the column shows (Best still uses one craft when that number is 0). Hover the number for Own N + Can make M either way.",
+	} },
 	{ version = "1.2.75", date = "2026-12-05", heads = { [1] = "Changed", }, items = {
 		"|cff6e2c0aObjectives: quests with something to do here show here again|r: a quest from another zone (for example Super Sticky, filed under Tanaris) that has a real objective marker on this zone's map is listed in Quests. Travel-this-way waypoints, map indicators and other maps' pins still don't count, and in-progress dungeon quests stay in their dungeon unless pinned. Ready to Turn In still lists a ready quest you can hand in here.",
 	} },
