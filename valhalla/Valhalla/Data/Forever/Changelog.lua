@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.75", date = "2026-12-05", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aObjectives: quests with something to do here show here again|r: a quest from another zone (for example Super Sticky, filed under Tanaris) that has a real objective marker on this zone's map is listed in Quests. Travel-this-way waypoints, map indicators and other maps' pins still don't count, and in-progress dungeon quests stay in their dungeon unless pinned. Ready to Turn In still lists a ready quest you can hand in here.",
+	} },
 	{ version = "1.2.74", date = "2026-12-04", heads = { [1] = "New", }, items = {
 		"|cff6e2c0aMy items: Gear|r is a tick next to Count (Bags only / Bags + bank). Off (the default, including for existing characters): weapons and armor are hidden, and the gold totals at the bottom leave them out. On: they're included in both. Bags are not gear. The list and the totals update as soon as you tick it.",
 	} },

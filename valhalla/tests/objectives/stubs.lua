@@ -92,6 +92,7 @@ W.MAPS = {
   [1414] = { name = "Kalimdor", mapType = 2, parentMapID = 13 },
   [1415] = { name = "Eastern Kingdoms", mapType = 2, parentMapID = 13 },
   [1446] = { name = "Tanaris", mapType = 3, parentMapID = 1414 },
+  [1449] = { name = "Un'Goro Crater", mapType = 3, parentMapID = 1414 },
   [1453] = { name = "Stormwind City", mapType = 3, parentMapID = 1415 },
   [1429] = { name = "Elwynn Forest", mapType = 3, parentMapID = 1415 },
   [1436] = { name = "Westfall", mapType = 3, parentMapID = 1415 },

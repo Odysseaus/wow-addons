@@ -10,7 +10,9 @@
 --    only inside their dungeon; Ready rows use the game's own quest icon button; /vh objectives why.
 --  * v0.2.2: another zone's quest with a real objective (or, ready, turn-in) marker here is listed too
 --    (O.Marker); pins in the game's quest log as well (QuestLogPins.lua), one store for all.
---    1.2.52: objective markers no longer count (only a ready quest's turn-in marker, for Ready to Turn In).
+--    1.2.52: objective markers were dropped (spillover into neighbouring zones). 1.2.75: they count again
+--    (as v0.2.2): an in-progress quest from another zone with a real marker here is listed; in-progress
+--    dungeon quests stay hidden outdoors unless pinned. A ready quest's turn-in marker here still counts.
 --
 -- How: Valhalla never edits, hooks or re-parents anything of the game's tracker. It only decides which
 -- quests are tracked (C_QuestLog.AddQuestWatch / RemoveQuestWatch) and in what order (re-tracking), and
@@ -686,12 +688,12 @@ function O.Classify(e, here, placeOnly)
 	end
 	-- "X: Zone" counts as that zone
 	local suffix = h and h:match("^[^:]+:%s*(.+)$")
-	-- (1.2.52) another zone's quest is never listed for an objective marker here (the game's quest areas reach
-	-- into other zones: Goretusk Liver Pie, Westfall Stew in Redridge): the panel is the zone's quests under
-	-- its header in the log, plus pinned ones. Only a READY quest's turn-in marker here still counts (Ready to
-	-- Turn In's rule: hand it in where you are)
+	-- (1.2.75) another zone's quest with a real marker here is listed again (an objective while in progress,
+	-- its turn-in once ready), as v0.2.2. In-progress dungeon quests stay out outdoors unless pinned; ready
+	-- dungeon quests still use the turn-in rule above. Waypoints, map indicators and other maps' pins don't
+	-- count (O.Marker).
 	local function Marked(text)
-		if not e.ready or here.inst or O.IsDungeonQuest(e) or not here.marker[e.id] then return false end
+		if here.inst or O.IsDungeonQuest(e) or not here.marker[e.id] then return false end
 		return true, ("%s, but it has %s here"):format(text, e.ready and "a turn-in marker" or "an objective marker")
 	end
 	if suffix and O.IsZoneName(suffix) then
