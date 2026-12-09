@@ -4,6 +4,11 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.79", date = "2026-12-09", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aMap: Collected books|r. With Show collected books ticked, a collected book now looks like every other book (no faded or grey look). Its tooltip still says Collected. Unticked, collected books stay hidden.",
+		"|cff6e2c0aMap: grouped Townsfolk|r. The darker copies stacked behind a group's icon are gone: a group is just the icon of the member that matters most, and hovering it lists every member. No number, and clicking does nothing.",
+		"|cff6e2c0aMap: close Townsfolk nudged apart|r. Townsfolk icons that are close but not on top of each other (Stormwind's Park and Mage Quarter class trainers) are moved apart a little on screen, to about 1.3 icon widths between centres, on the world map and the minimap. They stay near their true spots. Library books and rare mobs are never moved, and NPCs on exactly the same spot stay one group.",
+	} },
 	{ version = "1.2.78", date = "2026-12-08", heads = { [1] = "New", }, items = {
 		"|cff6e2c0aMap: Collected books|r. A library book you have turned in on this character, or that is in your bags or your bank, is hidden on the world map, the minimap and a dungeon's map (one book hides all its spots, like Rumi's two). Lose it and it comes back. A new tick, Show collected books (under Library books, off at first), shows them faded, with Collected in the tooltip.",
 		"|cff6e2c0aMap: crowded Townsfolk are grouped|r. Icons that sit on top of each other in a town (an inn, vendors, trainers, a mailbox) are now one icon: the one that matters most (inns first, then vendors, repair, stable, bank, auction, mail, trainers, professions, food, reagents, spirit healers), with two copies stacked behind it. Hover it to see every one with its title. Zoom in and they come apart, until each is on its own spot. The minimap does the same for Valhalla's own icons. Library books and rare mobs are never grouped.",

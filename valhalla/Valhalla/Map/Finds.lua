@@ -116,12 +116,11 @@ function mod.FindsReset() cache = {} end
 --------------------------------------------------------------------------------
 -- Collected books (1.2.78). A book is collected when this character has turned it in (its quest is flagged
 -- done), or has it: in the bags, or in the bank (the game's count with the bank, or what Valhalla last saw in it).
--- Collected books are hidden; "Show collected books" shows them faded. One book is one id: all its spots
+-- Collected books are hidden; "Show collected books" shows them, looking like the others (1.2.79). One book is one id: all its spots
 -- go together. Looked at again when the bags, a quest or the bank change: a book lost is back.
 --------------------------------------------------------------------------------
 
 local collected, stamp = nil, "|"       -- [book id] = "quest" / "bags" / "bank"; stamp: a string that changes when it does
-local FADE = 0.45
 
 local function QuestDone(quest)
 	local fn = (C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted) or _G.IsQuestFlaggedCompleted
@@ -181,7 +180,7 @@ function mod.BookStamp()
 	return stamp
 end
 
--- the tooltip's lines for a spot: its own, and "Collected" on a faded book
+-- the tooltip's lines for a spot: its own, and "Collected" on a collected book
 local function TipFor(p)
 	local tip = p.tip
 	if tip and p.layer == "books" and mod.BookCollected(p.id) then
@@ -209,7 +208,7 @@ local function PinEnter(pin)
 	ShowTip(pin, p and TipFor(p) or (pin.data and pin.data.tip))
 end
 
--- every book pin on the world map: hidden, faded, or as it was
+-- every book pin on the world map: hidden, or shown as it was
 local function ApplyBookPins()
 	local set = S and S.GetPinSet and S.GetPinSet("fd_books")
 	if not set then return end
@@ -220,9 +219,10 @@ local function ApplyBookPins()
 		if c and not show then
 			pin:Hide()
 		else
+			-- (1.2.79) a collected book that is shown looks like every other book: no fade, no grey. Its tooltip says Collected.
 			pin:Show()
-			pin:SetAlpha(c and FADE or 1)
-			pin.Icon:SetDesaturated(c and true or false)
+			pin:SetAlpha(1)
+			pin.Icon:SetDesaturated(false)
 		end
 	end
 end
@@ -312,9 +312,9 @@ function mod.PlaceDungeonFinds(view, pw, ph)
 						b:SetSize(p.look.size or 18, p.look.size or 18)
 						if S.Look then S.Look(b.icon, p.look) end
 						b.tip = TipFor(p)
-						local c = p.layer == "books" and mod.BookCollected(p.id)
-						b:SetAlpha(c and FADE or 1)
-						b.icon:SetDesaturated(c and true or false)
+						-- (1.2.79: shown collected books look like the others)
+						b:SetAlpha(1)
+						b.icon:SetDesaturated(false)
 						b:ClearAllPoints()
 						b:SetPoint("CENTER", view.page, "TOPLEFT", p.x / 100 * pw, -p.y / 100 * ph)
 						b:Show()

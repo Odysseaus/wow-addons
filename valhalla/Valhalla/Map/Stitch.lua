@@ -865,7 +865,7 @@ function S.AddPin(set, u, v, look, data)
 	pin.u, pin.v, pin.data, pin.look = u, v, data, look
 	-- (1.2.78) a pin made again starts on its own: not in a group (Map/TownsfolkGroup.lua)
 	pin.group, pin.grouped = nil, nil
-	if pin.stack then pin.stack[1]:Hide() pin.stack[2]:Hide() end
+	pin.nx, pin.ny = nil, nil     -- (1.2.79: and with no nudge: it is on its own spot again)
 	Look(pin.Icon, look)
 	Look(pin.Highlight, look)
 	pin.Icon:SetDesaturated(false)

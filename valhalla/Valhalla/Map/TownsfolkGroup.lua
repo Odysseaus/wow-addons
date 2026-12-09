@@ -1,9 +1,11 @@
 --------------------------------------------------------------------------------
--- Townsfolk that crowd (1.2.78). Icons that sit on top of each other (a town's inn, vendors, trainers, a
--- mailbox ...) are one: the member that matters most draws its own icon, with two copies stacked
--- behind it to show it is several; hover lists every member (name and title). Nothing happens on a
--- click. Zoom in and they come apart, until each is on its own spot (two at exactly the same spot stay one:
--- the hover lists both). Library books and rare mobs are never grouped.
+-- Townsfolk that crowd (1.2.78, 1.2.79). Icons that sit on top of each other (a town's inn, vendors, trainers, a
+-- mailbox ...) are one: the member that matters most draws its own icon; hover lists every member (name and title).
+-- Nothing happens on a click, and there is no number. (1.2.79: no stacked copies behind the icon any more.) Zoom in
+-- and they come apart, until each is on its own spot (two at exactly the same spot stay one: the hover lists both).
+-- (1.2.79) Icons that are close but not merged (Stormwind's Park and Mage Quarter class trainers) are nudged apart on
+-- screen, to about 1.3 icon widths between centres, with the smallest move. Library books and rare mobs are never
+-- grouped or moved.
 --
 -- The rule is one function (mod.GroupPoints), used by the world map's Townsfolk pins here, and by the
 -- minimap's buttons (TownsfolkMinimap.lua, Valhalla's own only: the game's tracking icons are the
@@ -102,38 +104,97 @@ function mod.AddGroupLines(tip, lines)
 end
 
 --------------------------------------------------------------------------------
--- The world map: the Townsfolk pin sets (tf_<kind>) that are showing now
+-- (1.2.79) Close but not merged: nudge apart on screen
 --------------------------------------------------------------------------------
 
--- two copies of the icon behind a group's, down and to the right, darkened: "this is several"
-local function StackShown(pin, on, size, step)
-	if not on then
-		if pin.stack then pin.stack[1]:Hide() pin.stack[2]:Hide() end
-		return
+-- icons whose centres are closer than this many icon widths (and are not one group) are pushed apart until they are
+-- this far apart. Only the smallest move: each of a pair takes half of what is missing.
+local SPREAD = 1.3
+mod.NUDGE_SPREAD = SPREAD
+local ROUNDS = 12
+
+-- items: { { x, y }, ... } the drawn townsfolk icons (a group's leader stands for its members), in screen units
+-- (x to the right, y up). `target`: the distance wanted between centres. Returns { { dx, dy }, ... }, one offset per
+-- item, in the same units: where to draw it instead of its own spot.
+function mod.NudgeApart(items, target)
+	local n = #items
+	local off = {}
+	for i = 1, n do off[i] = { 0, 0 } end
+	if n < 2 or not (target and target > 0) then return off end
+	local t2 = target * target
+	-- neighbours: only items within reach of each other can push (a grid of cells of `target`)
+	local grid = {}
+	for i, it in ipairs(items) do
+		local key = math.floor(it.x / target) * 100003 + math.floor(it.y / target)
+		local list = grid[key]
+		if not list then list = {} grid[key] = list end
+		list[#list + 1] = i
 	end
-	if not pin.stack then
-		pin.stack = {}
-		for i = 1, 2 do pin.stack[i] = pin:CreateTexture(nil, "BACKGROUND") end
+	local pairs_ = {}
+	for i, a in ipairs(items) do
+		local ci, cj = math.floor(a.x / target), math.floor(a.y / target)
+		for gi = ci - 1, ci + 1 do
+			for gj = cj - 1, cj + 1 do
+				for _, j in ipairs(grid[gi * 100003 + gj] or {}) do
+					if j > i then
+						local b = items[j]
+						if (a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 < t2 then pairs_[#pairs_ + 1] = { i, j } end
+					end
+				end
+			end
+		end
 	end
-	size, step = size or (pin.look and pin.look.size) or 22, step or 2.5
-	for i, t in ipairs(pin.stack) do
-		t:ClearAllPoints()
-		t:SetSize(size, size)
-		t:SetPoint("CENTER", pin, "CENTER", i * step, -i * step)
-		if S.Look and pin.look then S.Look(t, pin.look) end
-		t:SetVertexColor(0.45, 0.45, 0.45, 0.9)
-		t:Show()
+	for _ = 1, ROUNDS do
+		local moved = false
+		for _, pr in ipairs(pairs_) do
+			local i, j = pr[1], pr[2]
+			local dx = (items[j].x + off[j][1]) - (items[i].x + off[i][1])
+			local dy = (items[j].y + off[j][2]) - (items[i].y + off[i][2])
+			local d = math.sqrt(dx * dx + dy * dy)
+			if d < target - 0.01 then
+				local ux, uy
+				if d < 1e-6 then
+					-- (two drawn icons on one spot: a fixed direction, so it is the same every time)
+					ux, uy = 1, 0
+				else
+					ux, uy = dx / d, dy / d
+				end
+				local push = (target - d) / 2
+				off[i][1] = off[i][1] - ux * push
+				off[i][2] = off[i][2] - uy * push
+				off[j][1] = off[j][1] + ux * push
+				off[j][2] = off[j][2] + uy * push
+				moved = true
+			end
+		end
+		if not moved then break end
 	end
+	return off
 end
-mod.StackShown = StackShown
+
+--------------------------------------------------------------------------------
+-- The world map: the Townsfolk pin sets (tf_<kind>) that are showing now
+--------------------------------------------------------------------------------
 
 local function Release(pin)
 	if pin.grouped then pin.grouped = nil pin:Show() end
 	pin.group = nil
-	StackShown(pin, false)
 end
 
--- every showing Townsfolk pin, grouped again now
+-- (1.2.79) a pin's nudge, in screen units (x right, y up). The pin is anchored to a point on the art; the offset is in the
+-- pin's own units, and the pin is scaled by the icon sizes, so it is divided by that scale.
+local function PlaceNudged(pin, dx, dy)
+	if not pin.anchor then return end
+	dx, dy = dx or 0, dy or 0
+	if pin.nx == dx and pin.ny == dy then return end
+	pin.nx, pin.ny = dx, dy
+	local k = (pin.GetScale and pin:GetScale()) or 1
+	if not (k and k > 0) then k = 1 end
+	pin:ClearAllPoints()
+	pin:SetPoint("CENTER", pin.anchor, "TOPLEFT", dx / k, dy / k)
+end
+
+-- every showing Townsfolk pin, grouped again and nudged apart, now
 function mod.GroupTownsfolkNow()
 	if not (S and S.PinUnits and S.GetPinSet) then return end
 	local ux, vy = S.PinUnits()
@@ -151,28 +212,36 @@ function mod.GroupTownsfolkNow()
 			end
 		end
 	end
-	if not ux or #items < 2 or not size then return end
-	local groups = mod.GroupPoints(items, size * OVERLAP)
-	local made = 0
+	if not ux or not size then
+		for _, it in ipairs(items) do PlaceNudged(it.ref, 0, 0) end
+		return
+	end
+	local groups = {}
+	if #items >= 2 then groups = mod.GroupPoints(items, size * OVERLAP)
+	elseif #items == 1 then groups = { { leader = items[1], members = { items[1] } } } end
+	local made, drawn = 0, {}
 	for _, g in ipairs(groups) do
+		local lead = g.leader.ref
 		if #g.members > 1 then
-			local lead = g.leader.ref
 			local entries = {}
 			for _, m in ipairs(g.members) do
 				local d = m.ref.data or {}
 				entries[#entries + 1] = { name = d.name, sub = d.sub, rank = m.rank }
 				-- (the leader's own copies, the same NPC in two kinds, just vanish into it)
-				if m.ref ~= lead then m.ref.grouped = true m.ref:Hide() end
+				if m.ref ~= lead then m.ref.grouped = true m.ref:Hide() PlaceNudged(m.ref, 0, 0) end
 			end
 			local lines = mod.GroupLines(entries)
 			if #lines > 1 then
 				lead.group = lines
-				StackShown(lead, true)
 				made = made + 1
 			end
 		end
+		-- (screen units: x to the right, y up; the map's v grows south)
+		drawn[#drawn + 1] = { x = g.leader.x, y = -g.leader.y, ref = lead }
 	end
 	mod.townsfolkGroups = made
+	local off = mod.NudgeApart(drawn, size * SPREAD)
+	for i, it in ipairs(drawn) do PlaceNudged(it.ref, off[i][1], off[i][2]) end
 end
 
 -- when: the zoom settled at a new size or showed / hid a kind (S.zoomHooks), or the pins changed (RegroupTownsfolk)

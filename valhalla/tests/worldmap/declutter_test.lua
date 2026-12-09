@@ -27,6 +27,7 @@ S.GetPinSet = function(key) return sets[key] end
 S.iconScale = 1
 S.Look = function() end
 local mod = { TOWNSFOLK = {} }
+local groupMod = mod
 function ns:GetModule() return mod end
 ns.MapStitch = S
 assert(loadfile(root .. "Map/TownsfolkGroup.lua"))("Valhalla", ns)
@@ -90,7 +91,10 @@ ok(#bb >= 10 and #bbg < #bb, "Booty Bay: a dozen icons become fewer", #bb .. " -
 ---------------------------------------------------------------------------
 print("== 3. the world map: leader, badge, hover, zoom, hide")
 local function Pin(u, v, kindKey, name, sub, size)
-	local pin = { u = u, v = v, look = { size = size or 22 }, data = { name = name, sub = sub }, _shown = true, kids = {} }
+	local pin = { u = u, v = v, look = { size = size or 22 }, data = { name = name, sub = sub }, _shown = true, kids = {}, anchor = {} }
+	function pin:ClearAllPoints() end
+	function pin:SetPoint(_, anchor, _, x, y) self._ox, self._oy = x or 0, y or 0 end
+	function pin:GetScale() return self._scale or 1 end
 	function pin:Hide() self._shown = false end
 	function pin:Show() self._shown = true end
 	function pin:CreateTexture() local t = { _shown = false } function t:Hide() self._shown = false end function t:Show() self._shown = true end
@@ -109,11 +113,11 @@ ux, vy = 1000, 1000                  -- 0.0005 of the map is 0.5 px: on top of e
 mod.GroupTownsfolkNow()
 ok(inn.group and #inn.group == 2 and inn.group[1].name == "Innkeeper Bob" and inn.group[2].name == "Vendor Vi", "the innkeeper leads the group; its hover lists both (the same NPC once)")
 ok(ven._shown == false and ven.grouped and ven2._shown == false, "the other members are not drawn")
-ok(inn._shown and inn.stack and inn.stack[1]._shown and inn.stack[2]._shown, "the leader shows the stacked outline")
-ok(mail._shown and mail.group == nil and not (mail.stack and mail.stack[1]._shown), "a lone icon is just itself")
+ok(inn._shown and inn.stack == nil and #inn.kids == 0, "1.2.79: the leader is just its own icon, no stacked copies behind it")
+ok(mail._shown and mail.group == nil, "a lone icon is just itself")
 ux, vy = 100000, 100000              -- zoomed in: 50 px apart
 mod.GroupTownsfolkNow()
-ok(ven._shown and inn.group == nil and inn.stack[1]._shown == false and ven2._shown == false,
+ok(ven._shown and inn.group == nil and ven2._shown == false,
 	"zoomed in they come apart, each at its own spot (and the badge goes)")
 ven2.u = 0.5
 mod.GroupTownsfolkNow()
@@ -271,7 +275,7 @@ fmod.RefreshCollected(true)
 ok(fmod.BookStamp() ~= s1, "the stamp (the minimap's rebuild key) changes with the checkbox")
 local faded
 for _, p in ipairs(pins) do if p.data.point.id == luddite.id then faded = p end end
-ok(faded and not faded._hidden and faded._alpha < 1 and faded.Icon._desat == true, "Show collected books on: it shows faded and grey", faded and (tostring(faded._hidden) .. " " .. tostring(faded._alpha) .. " " .. tostring(faded.Icon._desat)))
+ok(faded and not faded._hidden and faded._alpha == 1 and faded.Icon._desat == false, "1.2.79: Show collected books on: it shows at full look, like the other books", faded and (tostring(faded._hidden) .. " " .. tostring(faded._alpha) .. " " .. tostring(faded.Icon._desat)))
 local other
 for _, p in ipairs(pins) do if p.data.point.id ~= luddite.id then other = p end end
 ok(other and other._alpha == 1 and other.Icon._desat == false and not other._hidden, "the others are as they were")
@@ -310,7 +314,7 @@ fmod.RefreshCollected(true)
 fmod.PlaceDungeonFinds(view, 1000, 500)
 local fb
 for _, b in ipairs(fmade) do if b._shown then fb = b end end
-ok(Vis() == 1 and fb._alpha < 1 and fb.icon._desat == true and fb.tip[#fb.tip] == "Collected", "with the checkbox: faded, with Collected")
+ok(Vis() == 1 and fb._alpha == 1 and not fb.icon._desat and fb.tip[#fb.tip] == "Collected", "1.2.79: with the checkbox: full look on the dungeon's map, tooltip says Collected")
 fmod.db.finds.showCollected = false
 done = {}
 fmod.RefreshCollected(true)
@@ -367,7 +371,7 @@ ok(#MiniOn() == 0, "turned in: gone from the minimap at once (the key changed)",
 fmod.db.finds.showCollected = true
 fmod.RefreshCollected(true)
 local mb = MiniOn()[1]
-ok(mb and mb._alpha < 1, "'Show collected books' on: faded on the minimap")
+ok(mb and mb._alpha == 1, "1.2.79: 'Show collected books' on: full look on the minimap")
 done[700] = nil
 fmod.RefreshCollected(true)
 ok(#MiniOn() == 1 and MiniOn()[1]._alpha == 1, "and not faded again once it is back")
@@ -387,7 +391,7 @@ local on = MiniOn()
 local lead
 for _, f in ipairs(on) do if f.members then lead = f end end
 ok(#on == 2 and lead and #lead.members == 2 and lead.members[1].name == "Inn" and lead.members[2].name == "Shop", "two crowding townsfolk are one button that lists both; the far one is its own", #on)
-ok(lead and lead.kids[2] and lead.kids[2]._shown, "the group's button shows the stacked outline")
+ok(lead and #lead.kids == 1, "1.2.79: the group's button is just its leader icon, no stacked copies", lead and #lead.kids)
 local lines2 = {}
 GameTooltip = { SetOwner = function() end, AddLine = function(_, t) lines2[#lines2 + 1] = t end, AddDoubleLine = function(_, a, b) lines2[#lines2 + 1] = a .. "|" .. b end, Show = function() end }
 lead._scripts.OnEnter(lead)
@@ -403,5 +407,130 @@ ms.onUpdate(nil, 0.6)
 ok(calls2 == 1, "a minimap size change groups again, once", calls2)
 fmod.GroupPoints = realGroup
 
+
+---------------------------------------------------------------------------
+print("== 7. (1.2.79) close but not merged: nudged apart on screen")
+local gmod = groupMod
+local function Off(p) return math.sqrt((p._ox or 0) ^ 2 + (p._oy or 0) ^ 2) end
+local function Dist(a, b)
+	-- the drawn distance: own spot plus nudge (screen units)
+	local ax, ay = a.u * ux, -a.v * vy
+	local bx, by = b.u * ux, -b.v * vy
+	return math.sqrt((ax + (a._ox or 0) - bx - (b._ox or 0)) ^ 2 + (ay + (a._oy or 0) - by - (b._oy or 0)) ^ 2)
+end
+-- two icons 1.0 icon widths apart (22 px): pushed to 1.3 widths (28.6 px), each moving half
+local a1 = Pin(0.5, 0.5, "vendor", "A", nil)
+local b1 = Pin(0.5 + 22 / 1000, 0.5, "vendor", "B", nil)
+SetOf("tf_innkeeper", {}) SetOf("tf_vendor", { a1, b1 }) SetOf("tf_mailbox", {}) SetOf("tf_spirit", {})
+ux, vy = 1000, 1000
+gmod.GroupTownsfolkNow()
+ok(a1.group == nil and b1.group == nil and a1._shown and b1._shown, "1.0 icon widths apart: not one group, both drawn")
+ok(math.abs(Dist(a1, b1) - 22 * 1.3) < 0.2, "and nudged to 1.3 icon widths apart", Dist(a1, b1))
+ok(math.abs(Off(a1) - Off(b1)) < 0.01 and Off(a1) > 3 and Off(a1) < 3.5, "each moves half of what was missing (3.3 px)", Off(a1))
+-- farther than 1.3 widths: left alone
+local a2 = Pin(0.5, 0.5, "vendor", "A", nil)
+local b2 = Pin(0.5 + 30 / 1000, 0.5, "vendor", "B", nil)
+SetOf("tf_vendor", { a2, b2 })
+gmod.GroupTownsfolkNow()
+ok(Off(a2) == 0 and Off(b2) == 0, "30 px apart (1.36 widths): not moved")
+-- exact same spot: one group, no nudge
+local a3 = Pin(0.5, 0.5, "innkeeper", "Inn", "Innkeeper")
+local b3 = Pin(0.5, 0.5, "vendor", "Shop", "Goods")
+SetOf("tf_innkeeper", { a3 }) SetOf("tf_vendor", { b3 })
+gmod.GroupTownsfolkNow()
+ok(a3.group and b3.grouped and Off(a3) == 0, "exactly the same spot: one group, and it is not nudged")
+-- a pin's own scale: the offset is in the pin's units
+local a4 = Pin(0.5, 0.5, "vendor", "A", nil) a4._scale = 2
+local b4 = Pin(0.5 + 22 / 1000, 0.5, "vendor", "B", nil) b4._scale = 2
+SetOf("tf_innkeeper", {}) SetOf("tf_vendor", { a4, b4 })
+gmod.GroupTownsfolkNow()
+ok(math.abs(Off(a4) - 3.3 / 2) < 0.1, "a pin at scale 2 gets half the offset in its own units", Off(a4))
+-- real data: Stormwind's Park and Mage Quarter class trainers
+local d = {}
+assert(loadfile(root .. "Data/Forever/Townsfolk.lua"))("V", d)
+local recs = d.TownsfolkData.records
+local WYD, HYD = 1737.5, 1158.34      -- Stormwind City, yards
+local want = { ["Maldryn"] = true, ["Nara Meideros"] = true, ["Sheldras Moontree"] = true, ["Theridran"] = true,
+	["Elsharin"] = true, ["Jennea Cannon"] = true, ["Larimaine Purdue"] = true }
+local pinsByName = {}
+local ct = {}
+for _, r in ipairs(recs) do
+	if r.map == 1453 and r.type == "classTrainer" then
+		local p = Pin(r.x / 100, r.y / 100, "classTrainer", r.name, r.title)
+		ct[#ct + 1] = p
+		pinsByName[r.name] = p
+	end
+end
+gmod.TOWNSFOLK = { { key = "classTrainer" } }
+SetOf("tf_classTrainer", ct)
+local function PairGap(n1, n2)
+	local a, b = pinsByName[n1], pinsByName[n2]
+	local dx = (a.u - b.u) * WYD * kpp
+	local dy = (a.v - b.v) * HYD * kpp
+	return math.sqrt(dx * dx + dy * dy)
+end
+-- screen units = normalized * units; yards: x * WYD. Choose units so that px per yard = kpp: units = kpp * WYD (x), kpp * HYD (y)
+local results = {}
+for _, kpp in ipairs({ 0.6, 0.75 }) do
+	ux, vy = kpp * WYD, kpp * HYD
+	gmod.GroupTownsfolkNow()
+	local shown = 0
+	for _, p in ipairs(ct) do if p._shown and not p.grouped then shown = shown + 1 end end
+	-- pair distances after nudging, in px
+	local function After(n1, n2)
+		local a, b = pinsByName[n1], pinsByName[n2]
+		local ax, ay = a.u * ux + (a._ox or 0), -a.v * vy + (a._oy or 0)
+		local bx, by = b.u * ux + (b._ox or 0), -b.v * vy + (b._oy or 0)
+		return math.sqrt((ax - bx) ^ 2 + (ay - by) ^ 2)
+	end
+	results[kpp] = { After("Larimaine Purdue", "Elsharin"), After("Maldryn", "Theridran"), shown }
+end
+for kpp, r in pairs(results) do
+	ok(r[1] >= 22 * 1.25 and r[2] >= 22 * 1.25, ("Stormwind at %.2f px/yard: Mage Quarter and Park class trainers are ~1.3 icon widths apart after the nudge"):format(kpp),
+		("%.1f px, %.1f px"):format(r[1], r[2]))
+end
+-- Goldshire exact-spot group stays one group
+local gs = {}
+for _, r in ipairs(recs) do
+	if r.map == 1429 and math.abs(r.x - 43.8) < 0.01 and math.abs(r.y - 65.8) < 0.01 then gs[#gs + 1] = Pin(r.x / 100, r.y / 100, r.type, r.name, r.title) end
+end
+gmod.TOWNSFOLK = { { key = "innkeeper" }, { key = "food" }, { key = "classTrainer" } }
+SetOf("tf_innkeeper", {}) SetOf("tf_food", {}) SetOf("tf_classTrainer", {})
+for _, p in ipairs(gs) do end
+-- put them in their kinds' sets
+local byset = { tf_innkeeper = {}, tf_food = {}, tf_classTrainer = {} }
+local idx = 1
+for _, r in ipairs(recs) do
+	if r.map == 1429 and math.abs(r.x - 43.8) < 0.01 and math.abs(r.y - 65.8) < 0.01 then
+		local key = "tf_" .. r.type
+		byset[key] = byset[key] or {}
+		table.insert(byset[key], gs[idx]) idx = idx + 1
+	end
+end
+for k, v in pairs(byset) do SetOf(k, v) end
+ux, vy = 1000, 1000
+gmod.GroupTownsfolkNow()
+local leaders, drawnN = 0, 0
+for _, p in ipairs(gs) do if p.group then leaders = leaders + 1 end if not p.grouped then drawnN = drawnN + 1 end end
+ok(#gs == 3 and leaders == 1 and drawnN == 1, "Goldshire 43.8, 65.8: the three NPCs on one spot stay one group (one drawn icon)", #gs .. " " .. leaders .. " " .. drawnN)
+-- books and rares are not moved: the group code only reads tf_ sets
+ok(not read("Map/TownsfolkGroup.lua"):find("fd_books", 1, true) and not read("Map/TownsfolkGroup.lua"):find("fd_rares", 1, true), "the grouping and nudge never touch the book or rare pin sets")
+
+---------------------------------------------------------------------------
+print("== 8. (1.2.79) the minimap: close townsfolk nudged apart")
+-- 280 px minimap, 200 yard radius: 0.7 px a yard. Two vendors 18 yards apart = 12.6 px (1.05 of the 12 px button):
+-- closer than 1.3 buttons (15.6 px) but farther than the grouping reach (9.6 px): nudged apart, not merged.
+ns2.TownsfolkData = { records = {
+	{ id = 11, name = "West", title = "Vendor", faction = "AH", type = "vendor", map = 1436, x = 49.0, y = 50 },
+	{ id = 12, name = "East", title = "Vendor", faction = "AH", type = "vendor", map = 1436, x = 50.8, y = 50 },
+} }
+fmod.db.townsfolkMaster, fmod.db.townsfolkMinimap, fmod.db.townsfolk = true, true, { vendor = true }
+fmod.db.finds = { books = false, rares = false }
+fmod:UpdateTownsfolkMinimap()
+local mn = MiniOn()
+local gap
+if #mn == 2 then gap = math.abs(mn[1]._x - mn[2]._x) end
+ok(#mn == 2 and gap and math.abs(gap - 12 * 1.3) < 0.3, "two vendors 18 yards apart are drawn 1.3 buttons apart on the minimap", gap)
+-- books are never moved
 print(("\n%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

@@ -294,12 +294,11 @@ local function Rebuild(finds)
 	for _, key in ipairs(finds or {}) do
 		for _, p in ipairs(mod.FindsPoints and mod.FindsPoints(key) or {}) do
 			local x, y = Norm(p.x, p.y)
-			-- (1.2.78) a collected book: not drawn, or faded when "Show collected books" is on
+			-- (1.2.78) a collected book: not drawn, unless "Show collected books" is on (1.2.79: then it looks like the others)
 			local book = p.layer == "books"
 			if x and not (book and mod.BookHidden and mod.BookHidden(p.id)) then
 				list[#list + 1] = { map = p.map, inst = p.inst, x = x, y = y, name = p.name,
-					tip = mod.FindsTipFor and mod.FindsTipFor(p) or p.tip, look = p.look,
-					faded = book and mod.BookCollected and mod.BookCollected(p.id) and true or nil }
+					tip = mod.FindsTipFor and mod.FindsTipFor(p) or p.tip, look = p.look }
 			end
 		end
 	end
@@ -344,6 +343,8 @@ local function Button(poolList)
 	return b
 end
 
+local rot, s, c = false, 0, 1   -- (1.2.79) the minimap's rotation this frame, for the nudge of close icons (Place)
+
 -- the buttons for a list of points (p.px, p.py: offsets from the minimap's centre). A button is set up
 -- (parent, level, picture) only when it gets a new point; every frame only its offset changes.
 local function Place(list, poolList, usedList, level)
@@ -358,18 +359,20 @@ local function Place(list, poolList, usedList, level)
 			if p.look and ns.MapStitch and ns.MapStitch.Look then ns.MapStitch.Look(b.icon, p.look) end
 			b.name, b.title, b.tip = p.name, p.title, p.tip
 			b.look = p.look
-			b:SetAlpha(p.faded and 0.45 or 1)
-			b.icon:SetDesaturated(p.faded and true or false)
+			-- (1.2.79) shown collected books look like the others; a group is only its leader's icon (no stacked copies)
+			b:SetAlpha(1)
+			b.icon:SetDesaturated(false)
 			b.members = nil
-			if mod.StackShown then mod.StackShown(b, false) end
 		end
-		-- (1.2.78) a group's icon, with the copies behind it: set when the group is (not every frame)
-		if b.members ~= p.members then
-			b.members = p.members
-			if mod.StackShown then mod.StackShown(b, p.members and true or false, 12, 1.5) end
-		end
+		if b.members ~= p.members then b.members = p.members end
 		b:ClearAllPoints()
-		b:SetPoint("CENTER", Minimap, "CENTER", p.px, p.py)
+		-- (1.2.79) the nudge of a close townsfolk icon, kept in un-rotated pixels (x east, y north) and turned with the minimap.
+		-- Books and rares have none. Read every frame, but worked out only when the grouping is (never here).
+		local ox, oy = 0, 0
+		if p.nx then
+			if rot then ox, oy = p.nx * c + p.ny * s, -p.nx * s + p.ny * c else ox, oy = p.nx, p.ny end
+		end
+		b:SetPoint("CENTER", Minimap, "CENTER", p.px + ox, p.py + oy)
 		b:Show()
 	end
 	for i = #list + 1, #usedList do
@@ -402,14 +405,17 @@ function mod.GroupMinimap()
 	local key = table.concat({ tostring(points), tostring(cur.map), radius, width, cur.w, cur.h, n, h }, ":")
 	if key == gkey then return end
 	gkey = key
-	for _, p in ipairs(points) do p.leader, p.members = nil, nil end
+	for _, p in ipairs(points) do p.leader, p.members, p.nx, p.ny = nil, nil, nil, nil end
 	local perYard = (width / 2) / radius
 	local items = {}
 	for _, p in ipairs(cur.pts) do
 		if p.fold then items[#items + 1] = { x = p.x * cur.w * perYard, y = p.y * cur.h * perYard, rank = p.rank or 99, ref = p } end
 	end
-	if #items < 2 then return end
-	for _, g in ipairs(mod.GroupPoints(items, 12 * (mod.GROUP_OVERLAP or 0.8))) do
+	local drawn = {}
+	local groups = {}
+	if #items >= 2 then groups = mod.GroupPoints(items, 12 * (mod.GROUP_OVERLAP or 0.8))
+	elseif #items == 1 then groups = { { leader = items[1], members = { items[1] } } } end
+	for _, g in ipairs(groups) do
 		if #g.members > 1 then
 			local entries = {}
 			for _, m in ipairs(g.members) do
@@ -419,6 +425,13 @@ function mod.GroupMinimap()
 			local lines = mod.GroupLines(entries)
 			if #lines > 1 then g.leader.ref.members = lines end
 		end
+		-- (1.2.79) the drawn icons (a group's leader stands for its members), screen units: x east, y north
+		drawn[#drawn + 1] = { x = g.leader.x, y = -g.leader.y, ref = g.leader.ref }
+	end
+	-- (1.2.79) close but not merged: nudged apart, in the un-rotated minimap's pixels (turned with the minimap when it is drawn)
+	if mod.NudgeApart and #drawn >= 2 then
+		local off = mod.NudgeApart(drawn, 12 * (mod.NUDGE_SPREAD or 1.3))
+		for i, it in ipairs(drawn) do it.ref.nx, it.ref.ny = off[i][1], off[i][2] end
 	end
 end
 
@@ -472,13 +485,13 @@ local function Position()
 	if Secret(rawX) or Secret(rawY) then HideAll() return end
 	local px, py = Norm(rawX, rawY)
 	if not px then HideAll() return end
-	local rot = GetCVar and GetCVar("rotateMinimap") == "1"
+	rot = GetCVar and GetCVar("rotateMinimap") == "1"
 	local face = 0
 	if rot and GetPlayerFacing then
 		local f = GetPlayerFacing()
 		if type(f) == "number" and not Secret(f) then face = f end
 	end
-	local s, c = math.sin(face), math.cos(face)
+	s, c = math.sin(face), math.cos(face)
 	local half = (Minimap:GetWidth() or 140) / 2
 	local perYard = half / radius   -- (= Minimap:GetWidth() / (2 * the view radius))
 	local near, inView = {}, {}
