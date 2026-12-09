@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.77", date = "2026-12-08", heads = { [1] = "New", }, items = {
+		"|cff6e2c0aMap: Library books and Rare mobs|r. Two new ticks in the map's menu (Books and rares), on at first, each one the world map's pins and the minimap's together, whatever the Townsfolk switch says. Library books: the 40 books you hand in to the librarian (Garion Wendell in Stormwind, Owen Thadd in Undercity), with the title, the zone and who takes it in. Secrets of the Dreamers is inside Wailing Caverns: it has a pin on the dungeon's own map and a pointer at the entrance on The Barrens. Rare mobs: about 350 rares and rare elites in the open world, with name, level and Rare / Rare Elite. They no longer need Questie, and the old Questie-only Rare mobs tick is this one now, so there are no doubles. Rares inside dungeons are not shown: Wowhead gives them no real spot. The minimap pins use the same radius as the townsfolk's and hide in combat.",
+	} },
 	{ version = "1.2.76", date = "2026-12-06", heads = { [1] = "Changed", }, items = {
 		"|cff6e2c0aCraft: Can Make|r is Can make only by default (how many your reagents make), matching the profession window. Incl. owned (a tick next to Per stack, off by default, including for existing characters) makes the column Own + Can make, as before. The header is Can Make or Can Make/Own to match. Total and Best use the number the column shows (Best still uses one craft when that number is 0). Hover the number for Own N + Can make M either way.",
 	} },

@@ -8,6 +8,9 @@
 -- minimap's radius in yards (C_Minimap.GetViewRadius, read again on MINIMAP_UPDATE_ZOOM), and moved
 -- every frame, so a pin stays on its spot as you walk. The list of pins near you is rebuilt every 0.5 s.
 --
+-- (1.2.77) Library books and Rare mobs (Map/Finds.lua) are drawn from the same pool, by their own two
+-- checkboxes: neither the Townsfolk switch nor its Minimap tick matters to them.
+--
 -- (1.2.46) the types the game's own minimap tracking already shows (food, reagents, repair, inns, banks,
 -- mailboxes, auctioneers, stable masters, class and profession trainers) are never drawn here: their
 -- checkboxes read and set the game's tracking (C_Minimap) instead. A client without that tracking keeps
@@ -47,6 +50,23 @@ local function Wanted(key)
 	return db.townsfolk and db.townsfolk[key] and true or false
 end
 
+-- the townsfolk's own switches (the master and the Minimap tick)
+local function TownOn()
+	local db = mod.db
+	return db and db.townsfolkMaster and db.townsfolkMinimap ~= false and true or false
+end
+
+-- the Library books / Rare mobs layers that are ticked (their own boxes)
+local function FindKeys()
+	local keys = {}
+	if mod.db and mod.FindsWanted and mod.FINDS then
+		for _, l in ipairs(mod.FINDS) do
+			if mod.FindsWanted(l.key) then keys[#keys + 1] = l.key end
+		end
+	end
+	return keys
+end
+
 -- the same people the world map draws: your faction, and every class
 local function Kept(r)
 	local fac = (UnitFactionGroup and UnitFactionGroup("player") == "Horde") and "H" or "A"
@@ -57,6 +77,13 @@ end
 
 local function Secret(v)
 	return Safe and Safe.IsSecret and Safe.IsSecret(v) or false
+end
+
+-- the instance you are in (its map ID), for a spot inside a dungeon
+local function InstanceID()
+	if not GetInstanceInfo then return end
+	local ok, _, _, _, _, _, _, _, id = pcall(GetInstanceInfo)
+	return ok and type(id) == "number" and not Secret(id) and id or nil
 end
 
 -- 0-100 records and 0-1 map positions, both as a fraction of the map
@@ -260,10 +287,19 @@ local function SyncFromGame()
 end
 mod.SyncGameTracking = SyncFromGame
 
-local function Rebuild()
+local function Rebuild(finds)
 	local data = ns.TownsfolkData
 	local list = {}
-	if type(data) == "table" and type(data.records) == "table" and mod.db and mod.db.townsfolkMaster and mod.db.townsfolkMinimap ~= false then
+	-- (1.2.77) books and rares: their own boxes, their tooltips (a spot inside a dungeon has `inst`, not `map`)
+	for _, key in ipairs(finds or {}) do
+		for _, p in ipairs(mod.FindsPoints and mod.FindsPoints(key) or {}) do
+			local x, y = Norm(p.x, p.y)
+			if x then
+				list[#list + 1] = { map = p.map, inst = p.inst, x = x, y = y, name = p.name, tip = p.tip, look = p.look }
+			end
+		end
+	end
+	if type(data) == "table" and type(data.records) == "table" and TownOn() then
 		for _, r in ipairs(data.records) do
 			if Wanted(r.type) and Kept(r) then
 				local x, y = Norm(r.x, r.y)
@@ -288,7 +324,9 @@ local function Button(poolList)
 		if Combat() or not GameTooltip or not self.name then return end
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:AddLine(self.name, 1, 0.82, 0)
-		if self.title and self.title ~= "" then GameTooltip:AddLine(self.title, 1, 1, 1) end
+		if self.tip then
+			for i = 2, #self.tip do GameTooltip:AddLine(self.tip[i], 0.8, 0.8, 0.8) end
+		elseif self.title and self.title ~= "" then GameTooltip:AddLine(self.title, 1, 1, 1) end
 		GameTooltip:Show()
 	end)
 	b:SetScript("OnLeave", function() if GameTooltip_Hide then GameTooltip_Hide() end end)
@@ -307,7 +345,7 @@ local function Place(list, poolList, usedList, level)
 			b:SetFrameLevel(level)
 			b:SetSize(12, 12)
 			if p.look and ns.MapStitch and ns.MapStitch.Look then ns.MapStitch.Look(b.icon, p.look) end
-			b.name, b.title = p.name, p.title
+			b.name, b.title, b.tip = p.name, p.title, p.tip
 		end
 		b:ClearAllPoints()
 		b:SetPoint("CENTER", Minimap, "CENTER", p.px, p.py)
@@ -331,15 +369,20 @@ end
 local cur                       -- { map, mapSource, w, h, pts }
 local function Refresh()
 	cur = nil
-	if not (mod.db and mod.db.townsfolkMaster and mod.db.townsfolkMinimap ~= false) then return end
+	local finds = FindKeys()
+	if not (TownOn() or #finds > 0) then
+		if stamp ~= "" then stamp = "" points = {} end
+		return
+	end
 	local want = {}
 	for _, k in ipairs(mod.TOWNSFOLK or {}) do if Wanted(k.key) then want[#want + 1] = k.key end end
-	local sig = table.concat(want, ",")
-	if sig ~= stamp then stamp = sig Rebuild() end
+	local sig = table.concat(want, ",") .. "|" .. table.concat(finds, ",")
+	if sig ~= stamp then stamp = sig Rebuild(finds) end
 	if not radius then ReadRadius() end
 	local mini = C_Minimap and C_Minimap.GetUiMapID and Call(C_Minimap.GetUiMapID)
 	local best = C_Map and C_Map.GetBestMapForUnit and Call(C_Map.GetBestMapForUnit, "player")
 	local fallback
+	local instID = InstanceID()
 	for _, c in ipairs({ { mini, "minimap" }, { best, "best" } }) do
 		local mapID = c[1]
 		if type(mapID) == "number" and not Secret(mapID) then
@@ -348,7 +391,9 @@ local function Refresh()
 				local pts = {}
 				for _, p in ipairs(points) do
 					-- (the game's minimap draws this type itself: never a second pin)
-					if p.map == mapID and not (p.game and mod.GameTracked(p.game)) then pts[#pts + 1] = p end
+					if p.map == mapID and not (p.game and mod.GameTracked(p.game)) then pts[#pts + 1] = p
+					-- (a spot inside a dungeon: on the map you stand in, when it is that dungeon and it has one floor)
+					elseif p.inst and p.inst == instID and #(ns.MapDungeonMaps and ns.MapDungeonMaps[p.inst] or {}) == 1 then pts[#pts + 1] = p end
 				end
 				local entry = { map = mapID, mapSource = c[2], w = w, h = h, pts = pts }
 				if #pts > 0 then cur = entry return end
@@ -400,7 +445,7 @@ end
 -- a full update now (a setting changed, the quest log changed)
 function mod:UpdateTownsfolkMinimap()
 	if not Minimap or Combat() then return end
-	if not (mod.db and mod.db.townsfolkMaster and mod.db.townsfolkMinimap ~= false) then cur = nil HideAll() return end
+	if not (TownOn() or #FindKeys() > 0) then cur = nil HideAll() return end
 	Refresh()
 	Position()
 end

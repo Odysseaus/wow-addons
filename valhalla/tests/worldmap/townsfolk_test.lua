@@ -121,12 +121,13 @@ mod:RefreshTownsfolk()
 ok(added == 1, "a record with no coordinates is omitted; the one with a spawn is kept", added)
 
 print("== 3. (1.2.40) size, profession migration, minimap cull, host-map quests")
-local innSize, rareSize
+local innSize, hasRare
 for _, k in ipairs(mod.TOWNSFOLK) do
 	if k.key == "innkeeper" then innSize = k.look.size end
-	if k.key == "rare" then rareSize = k.look.size end
+	if k.key == "rare" then hasRare = true end
 end
-ok(innSize == 22 and rareSize == 18, "townsfolk pins match the flight master (22); rares stay 18", tostring(innSize) .. " " .. tostring(rareSize))
+ok(innSize == 22 and not hasRare, "townsfolk pins match the flight master (22); 1.2.77: no Questie-only rare kind (Map/Finds.lua draws rares)", tostring(innSize) .. " " .. tostring(hasRare))
+ok(mod.defaults.townsfolk.rare == nil, "1.2.77: no townsfolk.rare default any more")
 mod.db = { townsfolk = { profTrainer = true }, townsfolkMaster = false }
 mod.MigrateTownsfolk()
 local migrated = true

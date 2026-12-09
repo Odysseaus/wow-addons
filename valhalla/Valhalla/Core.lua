@@ -159,7 +159,7 @@ local MAP_TOGGLE = {
 	flight = true, playerArrow = true, iconsFrom = true, iconScale = true, darkening = true,
 	darkenColor = true, routes = true, foundOnly = true, colorMatch = true, desaturate = true,
 	unexplored = true, gapFills = true, maxZoom = true, chart = true, padMap = true,
-	townsfolkMaster = true, townsfolkMinimap = true, townsfolk = true,
+	townsfolkMaster = true, townsfolkMinimap = true, townsfolk = true, finds = true,
 	townsfolkProfMigrated = true, townsfolkClassAll = true, townsfolkSize = true,
 	allQuests = true, coords = true, zoneLevels = true, moveFade = true, mapFpsCap = true,
 	zoomHidePins = true, questFly = true, questFlySpeed = true, questFlyLanding = true,

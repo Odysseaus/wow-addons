@@ -220,6 +220,14 @@ local function LayoutView()
 		t:SetTexCoord(0, tw / 256, 0, th / 256)
 	end
 	if PlaceMarks then PlaceMarks(pw, ph) end
+	if mod.PlaceDungeonFinds then mod.PlaceDungeonFinds(view, pw, ph) end   -- (1.2.77: books inside this dungeon)
+end
+
+-- (1.2.77) the Library books box ticked or cleared with a dungeon map open
+function mod.RefreshDungeonFinds()
+	if not view or not view:IsShown() then return end
+	local pw, ph = view.page:GetSize()
+	if pw and pw > 0 and mod.PlaceDungeonFinds then mod.PlaceDungeonFinds(view, pw, ph) end
 end
 
 local function ShowFloor(i, quiet)

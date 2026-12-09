@@ -1,0 +1,285 @@
+{
+ "source": "AzerothCompass library-books table (cites QuestieDB Forever, retrieved 2026-11-07); title/quest/item/object ids only. Spots come from the Wowhead Forever object tooltips, except the overrides in build_finds.py.",
+ "books": [
+  {
+   "title": "Nar'thalas Almanac, Vol. 74",
+   "zone": "Darkshore",
+   "quest": 78124,
+   "item": 209843,
+   "object": 409496
+  },
+  {
+   "title": "The Dalaran Digest, Vol. 23",
+   "zone": "Silverpine Forest",
+   "quest": 78127,
+   "item": 209844,
+   "object": 409501
+  },
+  {
+   "title": "Bewitchments and Glamours",
+   "zone": "Westfall",
+   "quest": 78142,
+   "item": 209845,
+   "object": 409562
+  },
+  {
+   "title": "Secrets of the Dreamers",
+   "zone": "The Barrens",
+   "quest": 78143,
+   "item": 209846,
+   "object": 409692
+  },
+  {
+   "title": "Arcanic Systems Manual",
+   "zone": "The Barrens",
+   "quest": 78145,
+   "item": 209847,
+   "object": 409700
+  },
+  {
+   "title": "Goaz Scrolls",
+   "zone": "Wetlands",
+   "quest": 78146,
+   "item": 209848,
+   "object": 409717
+  },
+  {
+   "title": "Crimes Against Anatomy",
+   "zone": "Duskwood",
+   "quest": 78147,
+   "item": 209849,
+   "object": 409735
+  },
+  {
+   "title": "Runes of the Sorcerer-Kings",
+   "zone": "Loch Modan",
+   "quest": 78148,
+   "item": 209850,
+   "object": 409731
+  },
+  {
+   "title": "Fury of the Land",
+   "zone": "Stonetalon Mountains",
+   "quest": 78149,
+   "item": 209851,
+   "object": 409711
+  },
+  {
+   "title": "Archmage Antonidas: The Unabridged Autobiography",
+   "zone": "Ironforge",
+   "quest": 79091,
+   "item": 203754,
+   "object": 386691
+  },
+  {
+   "title": "Archmage Theocritus' Research Journal",
+   "zone": "Elwynn Forest",
+   "quest": 79092,
+   "item": 203755,
+   "object": 386759
+  },
+  {
+   "title": "Rumi of Gnomeregan: The Collected Works",
+   "zone": "Westfall",
+   "quest": 79093,
+   "item": 208860,
+   "object": 408014
+  },
+  {
+   "title": "The Lessons of Ta'zo",
+   "zone": "Orgrimmar",
+   "quest": 79094,
+   "item": 207972,
+   "object": 405149
+  },
+  {
+   "title": "The Apothecary's Metaphysical Primer",
+   "zone": "Tirisfal Glades",
+   "quest": 79095,
+   "item": 208185,
+   "object": 405879
+  },
+  {
+   "title": "Ataeric: On Arcane Curiosities",
+   "zone": "Silverpine Forest",
+   "quest": 79096,
+   "item": 210177,
+   "object": 410299
+  },
+  {
+   "title": "Baxtan: On Destructive Magics",
+   "zone": "The Barrens",
+   "quest": 79097,
+   "item": 208800,
+   "object": 407566
+  },
+  {
+   "title": "Basilisks: Should Petrification be Feared?",
+   "zone": "Stranglethorn Vale",
+   "quest": 79535,
+   "item": 213165,
+   "object": 421526
+  },
+  {
+   "title": "Geomancy: The Stone-Cold Truth",
+   "zone": "Thousand Needles",
+   "quest": 79947,
+   "item": 215683,
+   "object": 423895
+  },
+  {
+   "title": "Defensive Magics 101",
+   "zone": "Alterac Mountains",
+   "quest": 79948,
+   "item": 215815,
+   "object": 423896
+  },
+  {
+   "title": "A Web of Lies: Debunking Myths and Legends",
+   "zone": "Arathi Highlands",
+   "quest": 79949,
+   "item": 215816,
+   "object": 423897
+  },
+  {
+   "title": "Demons and You",
+   "zone": "Desolace",
+   "quest": 79950,
+   "item": 215817,
+   "object": 423898
+  },
+  {
+   "title": "Mummies: A Guide to the Unsavory Undead",
+   "zone": "Badlands",
+   "quest": 79951,
+   "item": 215820,
+   "object": 423899
+  },
+  {
+   "title": "RwlRwlRwlRwl!",
+   "zone": "Dustwallow Marsh",
+   "quest": 79952,
+   "item": 215822,
+   "object": 423900
+  },
+  {
+   "title": "A Luddite's Guide to Caring for Your Demonic Pet",
+   "zone": "Swamp of Sorrows",
+   "quest": 79953,
+   "item": 215824,
+   "object": 423901
+  },
+  {
+   "title": "Sanguine Sorcery",
+   "zone": "Swamp of Sorrows",
+   "quest": 81947,
+   "item": 220345,
+   "object": 441247
+  },
+  {
+   "title": "Legends of the Tidesages",
+   "zone": "Tanaris",
+   "quest": 81949,
+   "item": 220346,
+   "object": 441248
+  },
+  {
+   "title": "The Liminal and the Arcane",
+   "zone": "Feralas",
+   "quest": 81951,
+   "item": 220347,
+   "object": 441249
+  },
+  {
+   "title": "Everyday Etiquette",
+   "zone": "Azshara",
+   "quest": 81952,
+   "item": 220348,
+   "object": 441250
+  },
+  {
+   "title": "Stonewrought Design",
+   "zone": "Burning Steppes",
+   "quest": 81953,
+   "item": 220349,
+   "object": 441251
+  },
+  {
+   "title": "Venomous Journeys",
+   "zone": "The Hinterlands",
+   "quest": 81954,
+   "item": 220350,
+   "object": 441252
+  },
+  {
+   "title": "A Mind of Metal",
+   "zone": "Searing Gorge",
+   "quest": 81955,
+   "item": 220352,
+   "object": 441253
+  },
+  {
+   "title": "Conjurer's Codex",
+   "zone": "Blasted Lands",
+   "quest": 81956,
+   "item": 220353,
+   "object": 441254
+  },
+  {
+   "title": "Undead Potatoes",
+   "zone": "Western Plaguelands",
+   "quest": 84395,
+   "item": 228132,
+   "object": 463213
+  },
+  {
+   "title": "Magma or Lava?",
+   "zone": "Burning Steppes",
+   "quest": 84396,
+   "item": 228133,
+   "object": 463206
+  },
+  {
+   "title": "Northern Kalimdor - A Comprehensive Guide",
+   "zone": "Felwood",
+   "quest": 84397,
+   "item": 228134,
+   "object": 463209
+  },
+  {
+   "title": "A Study of the Light",
+   "zone": "Eastern Plaguelands",
+   "quest": 84398,
+   "item": 228135,
+   "object": 463207
+  },
+  {
+   "title": "Ka-Boom!",
+   "zone": "Winterspring",
+   "quest": 84399,
+   "item": 228136,
+   "object": 463214
+  },
+  {
+   "title": "The Knight and the Lady",
+   "zone": "Eastern Plaguelands",
+   "quest": 84400,
+   "item": 228138,
+   "object": 463208
+  },
+  {
+   "title": "Scourge: Undead Menace or Misunderstood?",
+   "zone": "Eastern Plaguelands",
+   "quest": 84401,
+   "item": 228140,
+   "object": 463212
+  },
+  {
+   "title": "Necromancy 101",
+   "zone": "Western Plaguelands",
+   "quest": 84402,
+   "item": 228141,
+   "object": 463211
+  }
+ ]
+}

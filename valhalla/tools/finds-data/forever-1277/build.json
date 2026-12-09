@@ -1,0 +1,497 @@
+{
+ "book_notes": [],
+ "books": 40,
+ "books_pins": 46,
+ "rares_kept": 350,
+ "rares_pins": 824,
+ "rares_skipped": [
+  {
+   "id": 601,
+   "name": "Capo the Mean",
+   "raw": [],
+   "why": "no zone in the tooltip",
+   "zone": null
+  },
+  {
+   "id": 1361,
+   "name": "[UNUSED] Kern the Enforcer",
+   "raw": [],
+   "why": "unused NPC",
+   "zone": null
+  },
+  {
+   "id": 1720,
+   "name": "Bruegal Ironknuckle",
+   "raw": [],
+   "why": "no Valhalla map for The Stockade",
+   "zone": "The Stockade"
+  },
+  {
+   "id": 2609,
+   "name": "Geomancer Flintdagger",
+   "raw": [],
+   "why": "no zone in the tooltip",
+   "zone": null
+  },
+  {
+   "id": 3586,
+   "name": "Miner Johnson",
+   "raw": [],
+   "why": "no Valhalla map for The Deadmines",
+   "zone": "The Deadmines"
+  },
+  {
+   "id": 3651,
+   "name": "[UNUSED] Kolkar Observer",
+   "raw": [],
+   "why": "unused NPC",
+   "zone": null
+  },
+  {
+   "id": 3652,
+   "name": "Trigore the Lasher",
+   "raw": [],
+   "why": "no zone in the tooltip",
+   "zone": null
+  },
+  {
+   "id": 3672,
+   "name": "Boahn",
+   "raw": [],
+   "why": "no zone in the tooltip",
+   "zone": null
+  },
+  {
+   "id": 3718,
+   "name": "[UNUSED] Wrathtail Tide Princess",
+   "raw": [],
+   "why": "unused NPC",
+   "zone": null
+  },
+  {
+   "id": 3831,
+   "name": "[UNUSED] Ancient Guardian",
+   "raw": [],
+   "why": "unused NPC",
+   "zone": null
+  },
+  {
+   "id": 3872,
+   "name": "Deathsworn Captain",
+   "raw": [],
+   "why": "no Valhalla map for Shadowfang Keep",
+   "zone": "Shadowfang Keep"
+  },
+  {
+   "id": 4425,
+   "name": "Blind Hunter",
+   "raw": [],
+   "why": "no Valhalla map for Razorfen Kraul",
+   "zone": "Razorfen Kraul"
+  },
+  {
+   "id": 4842,
+   "name": "Earthcaller Halmgar",
+   "raw": [],
+   "why": "no Valhalla map for Razorfen Kraul",
+   "zone": "Razorfen Kraul"
+  },
+  {
+   "id": 5348,
+   "name": "Dreamwatcher Forktongue",
+   "raw": [],
+   "why": "no zone in the tooltip",
+   "zone": null
+  },
+  {
+   "id": 5367,
+   "name": "Scillia Daggerquil",
+   "raw": [],
+   "why": "no zone in the tooltip",
+   "zone": null
+  },
+  {
+   "id": 5789,
+   "name": "Serra Mountainhome",
+   "raw": [],
+   "why": "no zone in the tooltip",
+   "zone": null
+  },
+  {
+   "id": 5790,
+   "name": "Lizzle Sprysprocket",
+   "raw": [],
+   "why": "no zone in the tooltip",
+   "zone": null
+  },
+  {
+   "id": 5793,
+   "name": "Captain Armistice",
+   "raw": [],
+   "why": "no zone in the tooltip",
+   "zone": null
+  },
+  {
+   "id": 5794,
+   "name": "Thurmonde the Devout",
+   "raw": [],
+   "why": "no zone in the tooltip",
+   "zone": null
+  },
+  {
+   "id": 5795,
+   "name": "Grash Thunderbrew",
+   "raw": [],
+   "why": "no zone in the tooltip",
+   "zone": null
+  },
+  {
+   "id": 5796,
+   "name": "Ben",
+   "raw": [],
+   "why": "no zone in the tooltip",
+   "zone": null
+  },
+  {
+   "id": 5912,
+   "name": "Deviate Faerie Dragon",
+   "raw": [],
+   "why": "no Valhalla map for Wailing Caverns",
+   "zone": "Wailing Caverns"
+  },
+  {
+   "id": 6228,
+   "name": "Dark Iron Ambassador",
+   "raw": [],
+   "why": "no Valhalla map for Gnomeregan",
+   "zone": "Gnomeregan"
+  },
+  {
+   "id": 6488,
+   "name": "Fallen Champion",
+   "raw": [],
+   "why": "no Valhalla map for Scarlet Monastery",
+   "zone": "Scarlet Monastery"
+  },
+  {
+   "id": 6489,
+   "name": "Ironspine",
+   "raw": [],
+   "why": "no Valhalla map for Scarlet Monastery",
+   "zone": "Scarlet Monastery"
+  },
+  {
+   "id": 6490,
+   "name": "Azshir the Sleepless",
+   "raw": [],
+   "why": "no Valhalla map for Scarlet Monastery",
+   "zone": "Scarlet Monastery"
+  },
+  {
+   "id": 8923,
+   "name": "Panzor the Invincible",
+   "raw": [],
+   "why": "no Valhalla map for Blackrock Depths",
+   "zone": "Blackrock Depths"
+  },
+  {
+   "id": 9217,
+   "name": "Spirestone Lord Magus",
+   "raw": [
+    [
+     0,
+     0
+    ]
+   ],
+   "why": "no Valhalla map for Blackrock Spire",
+   "zone": "Blackrock Spire"
+  },
+  {
+   "id": 9218,
+   "name": "Spirestone Battle Lord",
+   "raw": [
+    [
+     0,
+     0
+    ]
+   ],
+   "why": "no Valhalla map for Blackrock Spire",
+   "zone": "Blackrock Spire"
+  },
+  {
+   "id": 9219,
+   "name": "Spirestone Butcher",
+   "raw": [
+    [
+     0,
+     0
+    ]
+   ],
+   "why": "no Valhalla map for Blackrock Spire",
+   "zone": "Blackrock Spire"
+  },
+  {
+   "id": 9596,
+   "name": "Bannok Grimaxe",
+   "raw": [
+    [
+     0,
+     0
+    ]
+   ],
+   "why": "no Valhalla map for Blackrock Spire",
+   "zone": "Blackrock Spire"
+  },
+  {
+   "id": 9718,
+   "name": "Ghok Bashguud",
+   "raw": [
+    [
+     0,
+     0
+    ]
+   ],
+   "why": "no Valhalla map for Blackrock Spire",
+   "zone": "Blackrock Spire"
+  },
+  {
+   "id": 10080,
+   "name": "Sandarr Dunereaver",
+   "raw": [],
+   "why": "no Valhalla map for Zul'Farrak",
+   "zone": "Zul'Farrak"
+  },
+  {
+   "id": 10081,
+   "name": "Dustwraith",
+   "raw": [],
+   "why": "no Valhalla map for Zul'Farrak",
+   "zone": "Zul'Farrak"
+  },
+  {
+   "id": 10082,
+   "name": "Zerillis",
+   "raw": [],
+   "why": "no Valhalla map for Zul'Farrak",
+   "zone": "Zul'Farrak"
+  },
+  {
+   "id": 10203,
+   "name": "Berylgos",
+   "raw": [],
+   "why": "no zone in the tooltip",
+   "zone": null
+  },
+  {
+   "id": 10236,
+   "name": "Wep",
+   "raw": [],
+   "why": "no zone in the tooltip",
+   "zone": null
+  },
+  {
+   "id": 10237,
+   "name": "Yor",
+   "raw": [],
+   "why": "no zone in the tooltip",
+   "zone": null
+  },
+  {
+   "id": 10238,
+   "name": "Staggon",
+   "raw": [],
+   "why": "no zone in the tooltip",
+   "zone": null
+  },
+  {
+   "id": 10239,
+   "name": "Tepolar",
+   "raw": [],
+   "why": "no zone in the tooltip",
+   "zone": null
+  },
+  {
+   "id": 10263,
+   "name": "Burning Felguard",
+   "raw": [
+    [
+     0,
+     0
+    ]
+   ],
+   "why": "no Valhalla map for Blackrock Spire",
+   "zone": "Blackrock Spire"
+  },
+  {
+   "id": 10376,
+   "name": "Crystal Fang",
+   "raw": [
+    [
+     0,
+     0
+    ]
+   ],
+   "why": "no Valhalla map for Blackrock Spire",
+   "zone": "Blackrock Spire"
+  },
+  {
+   "id": 10393,
+   "name": "Skul",
+   "raw": [],
+   "why": "no Valhalla map for Stratholme",
+   "zone": "Stratholme"
+  },
+  {
+   "id": 10509,
+   "name": "Jed Runewatcher",
+   "raw": [
+    [
+     0,
+     0
+    ]
+   ],
+   "why": "no Valhalla map for Blackrock Spire",
+   "zone": "Blackrock Spire"
+  },
+  {
+   "id": 10558,
+   "name": "Hearthsinger Forresten",
+   "raw": [],
+   "why": "no Valhalla map for Stratholme",
+   "zone": "Stratholme"
+  },
+  {
+   "id": 10584,
+   "name": "Urok Doomhowl",
+   "raw": [
+    [
+     0,
+     0
+    ]
+   ],
+   "why": "no Valhalla map for Blackrock Spire",
+   "zone": "Blackrock Spire"
+  },
+  {
+   "id": 10808,
+   "name": "Timmy the Cruel",
+   "raw": [],
+   "why": "no Valhalla map for Stratholme",
+   "zone": "Stratholme"
+  },
+  {
+   "id": 10809,
+   "name": "Stonespine",
+   "raw": [],
+   "why": "no Valhalla map for Stratholme",
+   "zone": "Stratholme"
+  },
+  {
+   "id": 10810,
+   "name": "[UNUSED] Deathcaller Majestis",
+   "raw": [],
+   "why": "unused NPC",
+   "zone": null
+  },
+  {
+   "id": 11580,
+   "name": "Kelemis the Lifeless",
+   "raw": [],
+   "why": "no zone in the tooltip",
+   "zone": null
+  },
+  {
+   "id": 12116,
+   "name": "Priestess of Elune",
+   "raw": [],
+   "why": "no zone in the tooltip",
+   "zone": null
+  },
+  {
+   "id": 12237,
+   "name": "Meshlok the Harvester",
+   "raw": [],
+   "why": "no Valhalla map for Maraudon",
+   "zone": "Maraudon"
+  },
+  {
+   "id": 13977,
+   "name": "Gash'nak the Cannibal",
+   "raw": [],
+   "why": "no zone in the tooltip",
+   "zone": null
+  },
+  {
+   "id": 14016,
+   "name": "Ushalac the Gloomdweller",
+   "raw": [],
+   "why": "no zone in the tooltip",
+   "zone": null
+  },
+  {
+   "id": 14018,
+   "name": "Rezrelek",
+   "raw": [],
+   "why": "no zone in the tooltip",
+   "zone": null
+  },
+  {
+   "id": 14019,
+   "name": "Tatterhide",
+   "raw": [],
+   "why": "no zone in the tooltip",
+   "zone": null
+  },
+  {
+   "id": 14341,
+   "name": "Felendor the Accuser",
+   "raw": [],
+   "why": "no zone in the tooltip",
+   "zone": null
+  },
+  {
+   "id": 17075,
+   "name": "Sandworm",
+   "raw": [],
+   "why": "no zone in the tooltip",
+   "zone": null
+  },
+  {
+   "id": 260468,
+   "name": "\"Pyromancer\" Braxton",
+   "raw": [],
+   "why": "no Valhalla map for The Drowned City",
+   "zone": "The Drowned City"
+  },
+  {
+   "id": 260823,
+   "name": "Overseer Myoleth",
+   "raw": [
+    [
+     51.4,
+     72.4
+    ],
+    [
+     51.4,
+     72.6
+    ]
+   ],
+   "why": "no Valhalla map for Mount Hyjal",
+   "zone": "Mount Hyjal"
+  },
+  {
+   "id": 261662,
+   "name": "Old Ironfang",
+   "raw": [],
+   "why": "no zone in the tooltip",
+   "zone": null
+  },
+  {
+   "id": 261993,
+   "name": "King Op",
+   "raw": [],
+   "why": "no Valhalla map for The Shaper's Terrace",
+   "zone": "The Shaper's Terrace"
+  }
+ ]
+}
