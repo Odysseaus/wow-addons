@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.80", date = "2026-12-09", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aMap: no pin covers another|r. Library books and rare mobs are now nudged apart from the other pins Valhalla draws, on the world map and the minimap. Dungeon and raid entrances, flight nodes, boats and zeppelins, quest objective icons, your pins, notes and waypoints stay on their spots; a book or rare close to one of them is pushed aside a little, and two books, rares or Townsfolk that are close share the move. A book that points at a dungeon's entrance (Secrets of the Dreamers, Wailing Caverns) now sits beside the entrance instead of on it. Books and rares are never grouped. Spacing is as before: about 1.3 icon widths between centres. It is worked out when the zoom settles or a layer is switched on or off, never every frame.",
+	} },
 	{ version = "1.2.79", date = "2026-12-09", heads = { [1] = "Changed", }, items = {
 		"|cff6e2c0aMap: Collected books|r. With Show collected books ticked, a collected book now looks like every other book (no faded or grey look). Its tooltip still says Collected. Unticked, collected books stay hidden.",
 		"|cff6e2c0aMap: grouped Townsfolk|r. The darker copies stacked behind a group's icon are gone: a group is just the icon of the member that matters most, and hovering it lists every member. No number, and clicking does nothing.",

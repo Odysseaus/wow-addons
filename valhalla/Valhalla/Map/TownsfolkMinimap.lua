@@ -401,6 +401,8 @@ function mod.GroupMinimap()
 	local n, h = 0, 0
 	for _, p in ipairs(cur.pts) do
 		if p.fold then n = n + 1 h = (h * 31 + (p.uid or 0)) % 2147483647 end
+		-- (1.2.80) books and rares are in the nudge too: a new set of them groups again
+		if p.look and not p.fold then n = n + 1 end
 	end
 	local key = table.concat({ tostring(points), tostring(cur.map), radius, width, cur.w, cur.h, n, h }, ":")
 	if key == gkey then return end
@@ -408,8 +410,11 @@ function mod.GroupMinimap()
 	for _, p in ipairs(points) do p.leader, p.members, p.nx, p.ny = nil, nil, nil, nil end
 	local perYard = (width / 2) / radius
 	local items = {}
+	local finds = {}
 	for _, p in ipairs(cur.pts) do
-		if p.fold then items[#items + 1] = { x = p.x * cur.w * perYard, y = p.y * cur.h * perYard, rank = p.rank or 99, ref = p } end
+		if p.fold then items[#items + 1] = { x = p.x * cur.w * perYard, y = p.y * cur.h * perYard, rank = p.rank or 99, ref = p }
+		else finds[#finds + 1] = p   -- (1.2.80) books and rares: movers, never grouped
+		end
 	end
 	local drawn = {}
 	local groups = {}
@@ -427,6 +432,11 @@ function mod.GroupMinimap()
 		end
 		-- (1.2.79) the drawn icons (a group's leader stands for its members), screen units: x east, y north
 		drawn[#drawn + 1] = { x = g.leader.x, y = -g.leader.y, ref = g.leader.ref }
+	end
+	-- (1.2.80) books and rares join the drawn Townsfolk in the nudge (all movers: they split the push). The minimap draws
+	-- none of the fixed layers (dungeon entrances, flight nodes, boats, quest icons, your pins), so there are no obstacles.
+	for _, p in ipairs(finds) do
+		drawn[#drawn + 1] = { x = p.x * cur.w * perYard, y = -p.y * cur.h * perYard, ref = p }
 	end
 	-- (1.2.79) close but not merged: nudged apart, in the un-rotated minimap's pixels (turned with the minimap when it is drawn)
 	if mod.NudgeApart and #drawn >= 2 then

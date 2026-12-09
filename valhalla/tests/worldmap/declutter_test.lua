@@ -97,6 +97,7 @@ local function Pin(u, v, kindKey, name, sub, size)
 	function pin:GetScale() return self._scale or 1 end
 	function pin:Hide() self._shown = false end
 	function pin:Show() self._shown = true end
+	function pin:IsShown() return self._shown end
 	function pin:CreateTexture() local t = { _shown = false } function t:Hide() self._shown = false end function t:Show() self._shown = true end
 		function t:ClearAllPoints() end function t:SetSize() end function t:SetPoint() end function t:SetVertexColor() end self.kids[#self.kids + 1] = t return t end
 	return pin
@@ -513,8 +514,9 @@ gmod.GroupTownsfolkNow()
 local leaders, drawnN = 0, 0
 for _, p in ipairs(gs) do if p.group then leaders = leaders + 1 end if not p.grouped then drawnN = drawnN + 1 end end
 ok(#gs == 3 and leaders == 1 and drawnN == 1, "Goldshire 43.8, 65.8: the three NPCs on one spot stay one group (one drawn icon)", #gs .. " " .. leaders .. " " .. drawnN)
--- books and rares are not moved: the group code only reads tf_ sets
-ok(not read("Map/TownsfolkGroup.lua"):find("fd_books", 1, true) and not read("Map/TownsfolkGroup.lua"):find("fd_rares", 1, true), "the grouping and nudge never touch the book or rare pin sets")
+-- (1.2.80) books and rares are movers in the collision pass now, but never grouped: grouping only reads tf_ sets
+ok(read("Map/TownsfolkGroup.lua"):find('local MOVERS = { "fd_books", "fd_rares" }', 1, true) ~= nil
+	and not read("Map/TownsfolkGroup.lua"):find("GroupPoints(drawn", 1, true), "1.2.80: books and rares are in the collision pass as movers, and are never grouped")
 
 ---------------------------------------------------------------------------
 print("== 8. (1.2.79) the minimap: close townsfolk nudged apart")
@@ -531,6 +533,122 @@ local mn = MiniOn()
 local gap
 if #mn == 2 then gap = math.abs(mn[1]._x - mn[2]._x) end
 ok(#mn == 2 and gap and math.abs(gap - 12 * 1.3) < 0.3, "two vendors 18 yards apart are drawn 1.3 buttons apart on the minimap", gap)
--- books are never moved
+---------------------------------------------------------------------------
+print("== 9. (1.2.80) one collision pass: books and rares move off fixed pins; books never grouped")
+-- zone percent -> screen px: ux = zone width in yards x px per yard
+local function ZP(key, pins) SetOf(key, pins) end
+local function POff(p) return math.sqrt((p._ox or 0) ^ 2 + (p._oy or 0) ^ 2) end
+local function PDist(a, b)
+	local ax, ay = a.u * ux + (a._ox or 0), -(a.v * vy) + (a._oy or 0)
+	local bx, by = b.u * ux + (b._ox or 0), -(b.v * vy) + (b._oy or 0)
+	return math.sqrt((ax - bx) ^ 2 + (ay - by) ^ 2)
+end
+for _, k in ipairs({ "tf_innkeeper", "tf_vendor", "tf_mailbox", "tf_spirit", "tf_classTrainer", "tf_food" }) do SetOf(k, {}) end
+gmod.TOWNSFOLK = {}
+-- Necromancy 101 (WPL 69.25, 72.4) on the Scholomance entrance (69.05, 72.97); WPL 4300 x 2866.67 yd; zone-fill 0.33 px/yd
+local WPLW, WPLH = 4300, 2866.67
+local book = Pin(0.6925, 0.724, "book", "Necromancy 101", nil, 18)
+local scholo = Pin(0.6905, 0.7297, "dungeon", "Scholomance", nil, 26)
+ZP("fd_books", { book }) ZP("fd_rares", {}) ZP("dungeons", { scholo })
+for _, k in ipairs({ "flight", "boats", "zeppelins", "quests", "userpins", "notes", "waypoint", "ping" }) do SetOf(k, {}) end
+ux, vy = 0.33 * WPLW, 0.33 * WPLH
+local before = PDist(book, scholo)
+gmod.GroupTownsfolkNow()
+local want = 1.3 * (18 + 26) / 2
+ok(before < want, "Necromancy 101 and the Scholomance entrance overlap before the pass", ("%.1f px, wanted %.1f"):format(before, want))
+ok(PDist(book, scholo) >= want - 0.05, "1.2.80: Necromancy 101 is moved off the Scholomance entrance (1.3 x mean size apart)", ("%.1f px"):format(PDist(book, scholo)))
+ok(POff(scholo) == 0, "and the Scholomance entrance stays put", POff(scholo))
+ok(POff(book) > 0, "the book is the one that moved", POff(book))
+-- the Wailing Caverns entrance pointer: a book pin exactly on the entrance (Barrens 47.69, 34.98)
+local BARW, BARH = 10133.34, 6756.25
+local ptr = Pin(0.47685, 0.34984, "book", "Secrets of the Dreamers", nil, 18)
+ptr.data = { point = { entrance = 43, inside = "Wailing Caverns" } }
+local wc = Pin(0.47685, 0.34984, "dungeon", "Wailing Caverns", nil, 26)
+ZP("fd_books", { ptr }) ZP("dungeons", { wc })
+ux, vy = 0.27 * BARW, 0.27 * BARH
+gmod.GroupTownsfolkNow()
+ok(POff(wc) == 0 and POff(ptr) > 0 and PDist(ptr, wc) >= want - 0.05, "1.2.80: the Wailing Caverns entrance pointer moves beside the entrance, which stays put",
+	("%.1f px apart, pointer moved %.1f"):format(PDist(ptr, wc), POff(ptr)))
+-- two books: The Lessons of Ta'zo, Orgrimmar 38.63, 77.33 and 38.3, 78.7 (1402.61 x 935.42 yd)
+local ORGW, ORGH = 1402.61, 935.42
+local t1 = Pin(0.3863, 0.7733, "book", "The Lessons of Ta'zo", nil, 18)
+local t2 = Pin(0.3830, 0.7870, "book", "The Lessons of Ta'zo", nil, 18)
+ZP("fd_books", { t1, t2 }) ZP("dungeons", {})
+ux, vy = 1400 / ORGW, 1400 / ORGH
+gmod.GroupTownsfolkNow()
+ok(PDist(t1, t2) >= 18 * 1.3 - 0.05, "1.2.80: the two Lessons of Ta'zo books are separated to 1.3 book widths", ("%.1f px"):format(PDist(t1, t2)))
+ok(math.abs(POff(t1) - POff(t2)) < 0.05, "two books split the push evenly", ("%.2f %.2f"):format(POff(t1), POff(t2)))
+ok(t1.group == nil and t2.group == nil and t1._shown and t2._shown, "books never merge into a group: both are drawn")
+-- a book exactly on another book: still two drawn books, pushed apart
+local e1 = Pin(0.5, 0.5, "book", "A", nil, 18)
+local e2 = Pin(0.5, 0.5, "book", "B", nil, 18)
+ZP("fd_books", { e1, e2 })
+ux, vy = 1000, 1000
+gmod.GroupTownsfolkNow()
+ok(e1._shown and e2._shown and not e1.grouped and not e2.grouped and math.abs(PDist(e1, e2) - 18 * 1.3) < 0.05,
+	"two books on one spot stay two books, nudged apart", PDist(e1, e2))
+-- books are pushed off other fixed layers too: a quest objective icon, one of your pins
+local qb = Pin(0.5, 0.5, "book", "Book", nil, 18)
+local qp = Pin(0.5 + 5 / 1000, 0.5, "quest", "Quest", nil, 20)
+local up = Pin(0.2, 0.2, "userpin", "My pin", nil, 24)
+ZP("fd_books", { qb }) ZP("quests", { qp }) ZP("userpins", { up })
+gmod.GroupTownsfolkNow()
+ok(POff(qp) == 0 and PDist(qb, qp) >= 1.3 * (18 + 20) / 2 - 0.05, "a book is pushed fully off a quest objective icon, which stays put", PDist(qb, qp))
+-- a book near a townsfolk icon: both movers, split
+local tb = Pin(0.5, 0.5, "book", "Book", nil, 18)
+local tv = Pin(0.5 + 10 / 1000, 0.5, "vendor", "Vendor", nil, 22)
+ZP("fd_books", { tb }) ZP("quests", {}) ZP("tf_vendor", { tv })
+gmod.TOWNSFOLK = { { key = "vendor" } }
+gmod.GroupTownsfolkNow()
+ok(POff(tb) > 0 and POff(tv) > 0 and math.abs(POff(tb) - POff(tv)) < 0.05 and PDist(tb, tv) >= 1.3 * (18 + 22) / 2 - 0.05,
+	"a book and a townsfolk icon are both movers: they split the push", ("%.2f %.2f %.1f"):format(POff(tb), POff(tv), PDist(tb, tv)))
+-- a hidden (collected) book is not in the pass
+local hb = Pin(0.5, 0.5, "book", "Collected", nil, 18) hb:Hide()
+local hd = Pin(0.5, 0.5, "dungeon", "Entrance", nil, 26)
+ZP("fd_books", { hb }) ZP("tf_vendor", {}) ZP("dungeons", { hd })
+gmod.TOWNSFOLK = {}
+gmod.GroupTownsfolkNow()
+ok(POff(hb) == 0 and POff(hd) == 0, "a hidden book takes no part in the pass")
+-- a layer switched off: its pins leave the pass, and a book it had pushed goes back
+local sb = Pin(0.5, 0.5, "book", "Book", nil, 18)
+local sd = Pin(0.5 + 2 / 1000, 0.5, "dungeon", "Entrance", nil, 26)
+ZP("fd_books", { sb }) ZP("dungeons", { sd })
+gmod.GroupTownsfolkNow()
+ok(POff(sb) > 0, "book pushed off the entrance")
+sets.dungeons.on = false
+gmod.GroupTownsfolkNow()
+ok(POff(sb) == 0, "dungeon layer switched off: the book goes back to its own spot", POff(sb))
+sets.dungeons.on = true
+-- no Townsfolk at all: the pass still runs for books
+---------------------------------------------------------------------------
+print("== 10. (1.2.80) the minimap: books and rares stay clear of townsfolk")
+-- 280 px minimap, 200 yard radius: 0.7 px a yard. Map 1000 x 1000 yd. A book and a vendor 8 yards apart (5.6 px):
+-- closer than 1.3 buttons (15.6 px): both move, half each.
+ns2.TownsfolkData = { records = {
+	{ id = 21, name = "Vendor", title = "Vendor", faction = "AH", type = "vendor", map = 1436, x = 50.8, y = 50 },
+} }
+fdata.FindsData.books = { { id = 7, item = 70, quest = 700, title = "Mini Book", zone = "Westfall", map = 1436, x = 50.0, y = 50 } }
+fmod.FindsReset()
+fmod.db.townsfolkMaster, fmod.db.townsfolkMinimap, fmod.db.townsfolk = true, true, { vendor = true }
+fmod.db.finds = { books = true, rares = false, showCollected = false }
+fmod:UpdateTownsfolkMinimap()
+mn = MiniOn()
+gap = nil
+if #mn == 2 then gap = math.sqrt((mn[1]._x - mn[2]._x) ^ 2 + (mn[1]._y - mn[2]._y) ^ 2) end
+ok(#mn == 2 and gap and math.abs(gap - 12 * 1.3) < 0.3, "1.2.80: a book 8 yards from a vendor is drawn 1.3 buttons away from it on the minimap", (#mn) .. " " .. tostring(gap))
+local moved = 0
+for _, b in ipairs(mn) do if math.abs(b._x - 0) > 0.5 or math.abs(b._y - 0) > 0.5 then moved = moved + 1 end end
+-- two books close together separate too, and stay two
+ns2.TownsfolkData = { records = {} }
+fdata.FindsData.books = {
+	{ id = 8, item = 80, quest = 800, title = "Book A", zone = "Westfall", map = 1436, x = 50.0, y = 50 },
+	{ id = 9, item = 90, quest = 900, title = "Book B", zone = "Westfall", map = 1436, x = 50.6, y = 50 },
+}
+fmod.FindsReset()
+fmod:UpdateTownsfolkMinimap()
+mn = MiniOn()
+gap = nil
+if #mn == 2 then gap = math.sqrt((mn[1]._x - mn[2]._x) ^ 2 + (mn[1]._y - mn[2]._y) ^ 2) end
+ok(#mn == 2 and gap and math.abs(gap - 12 * 1.3) < 0.3, "1.2.80: two books close together on the minimap are two buttons 1.3 apart", (#mn) .. " " .. tostring(gap))
 print(("\n%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

@@ -24,7 +24,7 @@ local function exists(rel)
 end
 
 local toc = read("Valhalla.toc")
-ok(toc:find("## Version: 1.2.79", 1, true) ~= nil, "TOC: version 1.2.79 (1.2.69 notes kept)")
+ok(toc:find("## Version: 1.2.80", 1, true) ~= nil, "TOC: version 1.2.80 (1.2.69 notes kept)")
 ok(toc:find("Data\\Forever\\Explore.lua", 1, true) ~= nil, "TOC lists Data/Forever/Explore.lua")
 ok(toc:find("Map\\Explore.lua", 1, true) ~= nil, "TOC lists Map/Explore.lua")
 ok(toc:find("Data\\Forever\\Fog.lua", 1, true) == nil, "TOC does not list Fog.lua")

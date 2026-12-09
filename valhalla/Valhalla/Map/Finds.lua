@@ -225,6 +225,8 @@ local function ApplyBookPins()
 			pin.Icon:SetDesaturated(false)
 		end
 	end
+	-- (1.2.80) a collected book hidden or shown changes what the collision pass sees
+	if mod.RegroupTownsfolk then mod.RegroupTownsfolk() end
 end
 
 -- looked at again: the world map, the minimap and the dungeon map follow when it changed

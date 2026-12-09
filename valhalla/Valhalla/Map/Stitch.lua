@@ -237,6 +237,10 @@ end
 S.stats = { zones = 0, tiles = 0, overlays = 0, pins = 0, cities = {} }
 S.viewHooks = {}                -- fn(u, v, hu, hv, zoom) on every pan / zoom (Close.lua's S.SetView calls them)
 S.zoomHooks = {}                -- fn(zoom, scale) when the zoom is set (S.SetZoom): icons' sizes on screen change with it
+S.pinHooks = {}                 -- (1.2.80) fn() when a pin set gets or loses pins, or is switched on / off (TownsfolkGroup.lua)
+function S.PinsChanged()
+	for _, fn in ipairs(S.pinHooks) do pcall(fn) end
+end
 S.exploredHooks = {}            -- fn() once pieces have been explored (S.RefreshExplored; Explore.lua)
 
 --------------------------------------------------------------------------------
@@ -876,6 +880,7 @@ function S.AddPin(set, u, v, look, data)
 	pin:EnableMouse(true)
 	pin:Show()
 	set.pins[#set.pins + 1] = pin
+	S.PinsChanged()
 	return pin
 end
 
@@ -946,6 +951,7 @@ function S.ClearPinSet(set)
 	end
 	for _, a in ipairs(set.anchors) do DropAnchor(a) end
 	wipe(set.pins) wipe(set.lines) wipe(set.anchors)
+	S.PinsChanged()
 end
 
 -- a set with `build` makes its pins the first time it shows
@@ -983,6 +989,7 @@ function S.SetIconScale(k)
 	for _, set in pairs(sets) do
 		for _, pin in ipairs(set.pins) do pin:SetScale(k * (set.iconScale or 1)) end
 	end
+	S.PinsChanged()   -- (1.2.80: icon sizes changed: the collision pass again)
 end
 -- (1.2.47) one set's icons at `k` times the menu's Icon size (Townsfolk's Icon size: Townsfolk.lua). Our own pins only.
 function S.SetPinSetScale(set, k)
@@ -990,12 +997,14 @@ function S.SetPinSetScale(set, k)
 	if not set or k == (set.iconScale or 1) then return end
 	set.iconScale = k
 	for _, pin in ipairs(set.pins) do pin:SetScale((S.iconScale or 1) * k) end
+	S.PinsChanged()
 end
 
 function S.SetPlacesFrom(zoom)
 	local z = tonumber(zoom) or 0
 	places.from = z > 0 and math.max(1, z) or nil
 	ShowSets()
+	S.PinsChanged()
 end
 
 -- the shown pin nearest a screen point (px, as GetCursorPosition) within `reach` px: for the
@@ -1061,6 +1070,7 @@ end
 function S.SetPinSetOn(set, on)
 	set.on = on and true or false
 	ShowSets()
+	S.PinsChanged()
 end
 
 --------------------------------------------------------------------------------
