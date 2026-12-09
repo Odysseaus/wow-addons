@@ -274,6 +274,16 @@ local function Rows()
 				db.finds[layer.key] = v and true or false
 				if mod.RefreshFinds then mod:RefreshFinds() end
 			end)
+		-- (1.2.78) right under Library books: the books you have turned in or hold are hidden; on, they show faded
+		if layer.key == "books" then
+			rows[#rows + 1] = row(L["Show collected books"], "finds.showCollected", Icon("INV_Misc_Book_11"),
+				function() return type(db.finds) == "table" and db.finds.showCollected == true end,
+				function(v)
+					db.finds = type(db.finds) == "table" and db.finds or {}
+					db.finds.showCollected = v and true or false
+					if mod.RefreshCollected then mod.RefreshCollected(true) elseif mod.RefreshFinds then mod:RefreshFinds() end
+				end)
+		end
 	end
 	-- (1.2.39) the checkboxes are always here. The master switch is account-wide, with the other map icons.
 	if client.townsfolk ~= false then

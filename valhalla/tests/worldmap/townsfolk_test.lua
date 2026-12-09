@@ -268,7 +268,8 @@ CreateFrame = function(kind, name, parent)
 	local f = { _scripts = {} }
 	function f:SetScript(n, fn) self._scripts[n] = fn if n == "OnUpdate" then mm.onUpdate = fn elseif n == "OnEvent" then mm.onEvent = fn end end
 	function f:RegisterEvent(e) mm.events[e] = true end
-	function f:CreateTexture() return { SetAllPoints = function() end, SetTexture = function() return true end } end
+	function f:CreateTexture() return { SetAllPoints = function() end, SetTexture = function() return true end, SetDesaturated = function() end } end
+	function f:SetAlpha() end
 	function f:SetParent(p) self._parent = p end
 	function f:SetFrameLevel(n) self._level = n end
 	function f:SetSize() end

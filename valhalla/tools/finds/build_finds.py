@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Valhalla 1.2.77: Data/Forever/Finds.lua (library books and rare mobs) from tools/finds-data/forever-1277.
+# Valhalla 1.2.77 (1.2.78: each book's item and turn-in quest too): Data/Forever/Finds.lua (library books and rare mobs) from tools/finds-data/forever-1277.
 # Source: Wowhead WoW Forever tooltips (scrape_finds.py). Rules, so nothing is made up:
 #  - a rare is kept when its tooltip says (Rare) / (Rare Elite), names a zone Valhalla draws, and has a
 #    real spawn. A spawn at 0,0 is Wowhead's placeholder, not a place: dropped. Dungeon rares have only
@@ -78,11 +78,11 @@ def main():
             for s in BOOK_SPOTS[oid]:
                 if s[0] == 'map':
                     ui = next(iter(maps[bt.norm(s[1])]))
-                    books.append({'id': oid, 'title': b['item_name'], 'zone': s[1], 'map': ui, 'x': s[2], 'y': s[3]})
+                    books.append({'id': oid, 'item': b['item'], 'quest': b['quest'], 'title': b['item_name'], 'zone': s[1], 'map': ui, 'x': s[2], 'y': s[3]})
                 else:
-                    books.append({'id': oid, 'title': b['item_name'], 'zone': 'Wailing Caverns', 'inst': s[1], 'floor': s[2], 'x': s[3], 'y': s[4]})
+                    books.append({'id': oid, 'item': b['item'], 'quest': b['quest'], 'title': b['item_name'], 'zone': 'Wailing Caverns', 'inst': s[1], 'floor': s[2], 'x': s[3], 'y': s[4]})
             if oid in BOOK_POINTERS:
-                books.append({'id': oid, 'title': b['item_name'], 'zone': 'The Barrens', 'map': next(iter(maps[bt.norm('The Barrens')])),
+                books.append({'id': oid, 'item': b['item'], 'quest': b['quest'], 'title': b['item_name'], 'zone': 'The Barrens', 'map': next(iter(maps[bt.norm('The Barrens')])),
                               'entrance': BOOK_POINTERS[oid], 'inside': 'Wailing Caverns'})
             continue
         uis = maps.get(bt.norm(b['zone']))
@@ -92,7 +92,7 @@ def main():
             continue
         ui = next(iter(uis))
         for x, y in bt.cluster(pts, 1.0):
-            books.append({'id': oid, 'title': b['item_name'], 'zone': b['zone'], 'map': ui, 'x': x, 'y': y})
+            books.append({'id': oid, 'item': b['item'], 'quest': b['quest'], 'title': b['item_name'], 'zone': b['zone'], 'map': ui, 'x': x, 'y': y})
     report['books_pins'] = len(books)
     lines = [
         '-- Library books and rare mobs for the map and the minimap (Map/Finds.lua).',
@@ -122,7 +122,7 @@ def main():
             pos = 'map = %d, entrance = %d, inside = %s' % (b['map'], b['entrance'], lua_str(b['inside']))
         else:
             pos = 'map = %d, x = %g, y = %g' % (b['map'], b['x'], b['y'])
-        lines.append('\t\t{ id = %d, title = %s, zone = %s, %s },' % (b['id'], lua_str(b['title']), lua_str(b['zone']), pos))
+        lines.append('\t\t{ id = %d, item = %d, quest = %d, title = %s, zone = %s, %s },' % (b['id'], b['item'], b['quest'], lua_str(b['title']), lua_str(b['zone']), pos))
     lines += ['\t},', '\trares = {']
     for r in sorted(rares, key=lambda r: (r['map'], r['id'], r['x'], r['y'])):
         lines.append('\t\t{ id = %d, name = %s, level = %s, elite = %s, map = %d, x = %g, y = %g },' % (

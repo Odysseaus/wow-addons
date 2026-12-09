@@ -294,8 +294,12 @@ local function Rebuild(finds)
 	for _, key in ipairs(finds or {}) do
 		for _, p in ipairs(mod.FindsPoints and mod.FindsPoints(key) or {}) do
 			local x, y = Norm(p.x, p.y)
-			if x then
-				list[#list + 1] = { map = p.map, inst = p.inst, x = x, y = y, name = p.name, tip = p.tip, look = p.look }
+			-- (1.2.78) a collected book: not drawn, or faded when "Show collected books" is on
+			local book = p.layer == "books"
+			if x and not (book and mod.BookHidden and mod.BookHidden(p.id)) then
+				list[#list + 1] = { map = p.map, inst = p.inst, x = x, y = y, name = p.name,
+					tip = mod.FindsTipFor and mod.FindsTipFor(p) or p.tip, look = p.look,
+					faded = book and mod.BookCollected and mod.BookCollected(p.id) and true or nil }
 			end
 		end
 	end
@@ -304,8 +308,10 @@ local function Rebuild(finds)
 			if Wanted(r.type) and Kept(r) then
 				local x, y = Norm(r.x, r.y)
 				if x and r.map then
+					-- (1.2.78: fold: Valhalla's own townsfolk pins are the ones that group when they crowd, best `rank` first)
 					list[#list + 1] = { map = r.map, x = x, y = y, name = r.name, title = r.title, look = LookFor(r.type, r.icon),
-						game = mod.TownsfolkGameKey(r) }
+						game = mod.TownsfolkGameKey(r), fold = true, uid = #list + 1,
+						rank = mod.TownsfolkRank and mod.TownsfolkRank(r.type) or 99 }
 				end
 			end
 		end
@@ -323,6 +329,11 @@ local function Button(poolList)
 	b:SetScript("OnEnter", function(self)
 		if Combat() or not GameTooltip or not self.name then return end
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		if self.members and mod.AddGroupLines then
+			mod.AddGroupLines(GameTooltip, self.members)
+			GameTooltip:Show()
+			return
+		end
 		GameTooltip:AddLine(self.name, 1, 0.82, 0)
 		if self.tip then
 			for i = 2, #self.tip do GameTooltip:AddLine(self.tip[i], 0.8, 0.8, 0.8) end
@@ -346,6 +357,16 @@ local function Place(list, poolList, usedList, level)
 			b:SetSize(12, 12)
 			if p.look and ns.MapStitch and ns.MapStitch.Look then ns.MapStitch.Look(b.icon, p.look) end
 			b.name, b.title, b.tip = p.name, p.title, p.tip
+			b.look = p.look
+			b:SetAlpha(p.faded and 0.45 or 1)
+			b.icon:SetDesaturated(p.faded and true or false)
+			b.members = nil
+			if mod.StackShown then mod.StackShown(b, false) end
+		end
+		-- (1.2.78) a group's icon, with the copies behind it: set when the group is (not every frame)
+		if b.members ~= p.members then
+			b.members = p.members
+			if mod.StackShown then mod.StackShown(b, p.members and true or false, 12, 1.5) end
 		end
 		b:ClearAllPoints()
 		b:SetPoint("CENTER", Minimap, "CENTER", p.px, p.py)
@@ -367,6 +388,40 @@ end
 -- the minimap's map and the pins on it, rebuilt every REBUILD seconds (and when a setting changes).
 -- The minimap's own map first; when no pin is on it, the map the game says you're on.
 local cur                       -- { map, mapSource, w, h, pts }
+
+-- (1.2.78) the townsfolk pins that crowd are one: p.members on the one that stands for them (its hover's lines), p.leader on
+-- the others (not drawn). Only when what is in view, or the minimap's size or zoom, is not what it was: never every frame.
+local gkey
+function mod.GroupMinimap()
+	if not (cur and radius and mod.GroupPoints and Minimap) then return end
+	local width = Minimap:GetWidth() or 140
+	local n, h = 0, 0
+	for _, p in ipairs(cur.pts) do
+		if p.fold then n = n + 1 h = (h * 31 + (p.uid or 0)) % 2147483647 end
+	end
+	local key = table.concat({ tostring(points), tostring(cur.map), radius, width, cur.w, cur.h, n, h }, ":")
+	if key == gkey then return end
+	gkey = key
+	for _, p in ipairs(points) do p.leader, p.members = nil, nil end
+	local perYard = (width / 2) / radius
+	local items = {}
+	for _, p in ipairs(cur.pts) do
+		if p.fold then items[#items + 1] = { x = p.x * cur.w * perYard, y = p.y * cur.h * perYard, rank = p.rank or 99, ref = p } end
+	end
+	if #items < 2 then return end
+	for _, g in ipairs(mod.GroupPoints(items, 12 * (mod.GROUP_OVERLAP or 0.8))) do
+		if #g.members > 1 then
+			local entries = {}
+			for _, m in ipairs(g.members) do
+				entries[#entries + 1] = { name = m.ref.name, sub = m.ref.title, rank = m.rank }
+				if m ~= g.leader then m.ref.leader = g.leader.ref end
+			end
+			local lines = mod.GroupLines(entries)
+			if #lines > 1 then g.leader.ref.members = lines end
+		end
+	end
+end
+
 local function Refresh()
 	cur = nil
 	local finds = FindKeys()
@@ -376,7 +431,7 @@ local function Refresh()
 	end
 	local want = {}
 	for _, k in ipairs(mod.TOWNSFOLK or {}) do if Wanted(k.key) then want[#want + 1] = k.key end end
-	local sig = table.concat(want, ",") .. "|" .. table.concat(finds, ",")
+	local sig = table.concat(want, ",") .. "|" .. table.concat(finds, ",") .. "|" .. (mod.BookStamp and mod.BookStamp() or "")
 	if sig ~= stamp then stamp = sig Rebuild(finds) end
 	if not radius then ReadRadius() end
 	local mini = C_Minimap and C_Minimap.GetUiMapID and Call(C_Minimap.GetUiMapID)
@@ -396,12 +451,13 @@ local function Refresh()
 					elseif p.inst and p.inst == instID and #(ns.MapDungeonMaps and ns.MapDungeonMaps[p.inst] or {}) == 1 then pts[#pts + 1] = p end
 				end
 				local entry = { map = mapID, mapSource = c[2], w = w, h = h, pts = pts }
-				if #pts > 0 then cur = entry return end
+				if #pts > 0 then cur = entry mod.GroupMinimap() return end
 				fallback = fallback or entry
 			end
 		end
 	end
 	cur = fallback
+	mod.GroupMinimap()
 end
 
 -- every frame: where you stand on that map, and each pin's offset from the arrow in minimap pixels
@@ -425,7 +481,7 @@ local function Position()
 	local s, c = math.sin(face), math.cos(face)
 	local half = (Minimap:GetWidth() or 140) / 2
 	local perYard = half / radius   -- (= Minimap:GetWidth() / (2 * the view radius))
-	local near = {}
+	local near, inView = {}, {}
 	for _, p in ipairs(cur.pts) do
 		-- map x grows east, map y grows south. Screen +y is up.
 		local dx, dy = (p.x - px) * cur.w, (py - p.y) * cur.h
@@ -434,12 +490,18 @@ local function Position()
 		if dx * dx + dy * dy <= radius * radius then
 			p.px, p.py = dx * perYard, dy * perYard
 			near[#near + 1] = p
+			inView[p] = true
 		end
 	end
-	Place(near, pool, used, 4)
+	-- (a grouped pin is drawn by the one that stands for the group: unless that one is off the edge)
+	local drawn = {}
+	for _, p in ipairs(near) do
+		if not (p.leader and inView[p.leader]) then drawn[#drawn + 1] = p end
+	end
+	Place(drawn, pool, used, 4)
 	-- in-progress quest question marks are not drawn here. The world map has those.
 	Place({}, qpool, qused, 6)
-	NoteDiag(cur, px, py, near[1])
+	NoteDiag(cur, px, py, drawn[1])
 end
 
 -- a full update now (a setting changed, the quest log changed)

@@ -88,7 +88,9 @@ local S = {
 	Rect = function(id) if known[id] then return 0, 1, 0, 1 end end,
 	EntranceAt = function(g) entranceCalls = entranceCalls + 1 return 0.46, 0.365 end,   -- (uiMap 1413: Rect 0..1)
 	AddPin = function(set, u, v, look, d)
-		local pin = { u = u, v = v, look = look, data = d, SetScript = function(self, n, fn) self[n] = fn end }
+		local pin = { u = u, v = v, look = look, data = d, SetScript = function(self, n, fn) self[n] = fn end,
+			Show = function(self) self._hidden = false end, Hide = function(self) self._hidden = true end, SetAlpha = function(self, a) self._alpha = a end,
+			Icon = { SetDesaturated = function(self, v) self._desat = v end } }
 		set.pins[#set.pins + 1] = pin
 		return pin
 	end,
@@ -97,6 +99,7 @@ local S = {
 local mod = { defaults = {}, db = { finds = { books = true, rares = true } } }
 function ns:GetModule() return mod end
 ns.MapStitch = S
+ns.RegisterEvent = function(owner, e, fn) ns.events = ns.events or {} ns.events[e] = fn return true end
 ns.L = setmetatable({}, { __index = function(_, k) return k end })
 ns.MapPlaces = { instances = { { 1, -751.1, -2209.2, { { 43, "Wailing Caverns", false, 15, 24 } } } } }
 ns.MapDungeonMaps = { [43] = { { tiles = {} } }, [33] = { { tiles = {} }, { tiles = {} } } }
@@ -188,7 +191,8 @@ CreateFrame = function()
 	local f = { _scripts = {} }
 	function f:SetScript(n, fn) self._scripts[n] = fn if n == "OnUpdate" then mm.onUpdate = fn elseif n == "OnEvent" then mm.onEvent = fn end end
 	function f:RegisterEvent(e) mm.events[e] = true end
-	function f:CreateTexture() return { SetAllPoints = function() end, SetTexture = function() return true end } end
+	function f:CreateTexture() return { SetAllPoints = function() end, SetTexture = function() return true end, SetDesaturated = function(t, v) t._desat = v end } end
+	function f:SetAlpha(a) self._alpha = a end
 	function f:SetParent() end
 	function f:SetFrameLevel() end
 	function f:SetSize() end
@@ -284,7 +288,8 @@ local function Btn()
 	function b:SetPoint(_, rel, _, x, y) self._x, self._y = x, y end
 	function b:Show() self._shown = true end
 	function b:Hide() self._shown = false end
-	function b:CreateTexture() return { SetAllPoints = function() end } end
+	function b:CreateTexture() return { SetAllPoints = function() end, SetDesaturated = function() end } end
+	function b:SetAlpha() end
 	function b:SetScript(n, fn) self[n] = fn end
 	made[#made + 1] = b
 	return b

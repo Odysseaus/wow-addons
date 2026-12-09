@@ -4,6 +4,10 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.78", date = "2026-12-08", heads = { [1] = "New", }, items = {
+		"|cff6e2c0aMap: Collected books|r. A library book you have turned in on this character, or that is in your bags or your bank, is hidden on the world map, the minimap and a dungeon's map (one book hides all its spots, like Rumi's two). Lose it and it comes back. A new tick, Show collected books (under Library books, off at first), shows them faded, with Collected in the tooltip.",
+		"|cff6e2c0aMap: crowded Townsfolk are grouped|r. Icons that sit on top of each other in a town (an inn, vendors, trainers, a mailbox) are now one icon: the one that matters most (inns first, then vendors, repair, stable, bank, auction, mail, trainers, professions, food, reagents, spirit healers), with two copies stacked behind it. Hover it to see every one with its title. Zoom in and they come apart, until each is on its own spot. The minimap does the same for Valhalla's own icons. Library books and rare mobs are never grouped.",
+	} },
 	{ version = "1.2.77", date = "2026-12-08", heads = { [1] = "New", }, items = {
 		"|cff6e2c0aMap: Library books and Rare mobs|r. Two new ticks in the map's menu (Books and rares), on at first, each one the world map's pins and the minimap's together, whatever the Townsfolk switch says. Library books: the 40 books you hand in to the librarian (Garion Wendell in Stormwind, Owen Thadd in Undercity), with the title, the zone and who takes it in. Secrets of the Dreamers is inside Wailing Caverns: it has a pin on the dungeon's own map and a pointer at the entrance on The Barrens. Rare mobs: about 350 rares and rare elites in the open world, with name, level and Rare / Rare Elite. They no longer need Questie, and the old Questie-only Rare mobs tick is this one now, so there are no doubles. Rares inside dungeons are not shown: Wowhead gives them no real spot. The minimap pins use the same radius as the townsfolk's and hide in combat.",
 	} },
@@ -137,7 +141,7 @@ ns.MapChangelog = {
 		"Profession icons take the shape of the thing they are (a spool, an anvil, food, the round seal) when the client can mask them. Otherwise they stay the square icon.",
 		"Quest icons on the map match the quest log. Minimap townsfolk stay on the spot in the world as you walk.",
 	} },
-	{ version = "1.2.40", date = "2026-11-23", heads = { [1] = "New", [2] = "Changed", }, items = {
+	{ version = "1.2.40", date = "2026-11-23", heads = { [1] = "New", }, items = {
 		"|cff6e2c0aProfession trainers|r: each profession has its own checkbox, trainers and suppliers together, with that profession's icon. Journeyman, Expert, Artisan and Master trainers are included, so the tailor in Ironforge and in Stormwind is on the map. Blacksmithing supplies use the repair icon and sit with Blacksmithing. Weapon and armor merchants stay under Vendors and use the repair icon too.",
 		"Townsfolk icons match the flight master's size. The same pins show on the minimap (its own checkbox, on at first). Quest icons on the map draw above townsfolk.",
 	} },

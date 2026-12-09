@@ -16,7 +16,7 @@
 ## AddonCompartmentFunc: Valhalla_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: Valhalla_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: Valhalla_OnAddonCompartmentLeave
-## Version: 1.2.77
+## Version: 1.2.78
 ## SavedVariables: ValhallaDB, ValhallaInvestDB
 ## SavedVariablesPerCharacter: ValhallaCharDB
 ## OptionalDeps: Questie, Leatrix_Maps, BetterMaps, HighFidelityWorldMap, HiddenMaps, Mapster, Magnify
@@ -94,6 +94,7 @@ Map\Extras.lua
 Map\Flights.lua
 Map\Routes.lua
 Map\Townsfolk.lua
+Map\TownsfolkGroup.lua
 Map\TownsfolkMinimap.lua
 Map\Finds.lua
 Map\Quests.lua

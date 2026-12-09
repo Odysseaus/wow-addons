@@ -790,6 +790,17 @@ Slash("list", "")
 ok(Printed("None chosen"), "/valhalla list: says None is chosen")
 local d4 = I.Diag("")
 ok(d4.list.none == true and I.DiagSummary(d4)[3]:find("active None %(chosen%)"), "the diagnostic: None (chosen)", I.DiagSummary(d4)[3])
+-- (1.2.78) the library books' collected check, saved with the diagnostic
+do
+local lb = d4.libraryBooks
+ok(lb and type(lb.apis) == "table" and lb.apis["C_QuestLog.IsQuestFlaggedCompleted"] ~= nil and lb.apis["GetItemCount"] ~= nil
+	and #lb.books == 2 and lb.books[1].quest == 79953 and lb.books[1].item == 215824 and lb.books[2].quest == 81951 and lb.books[2].item == 220347
+	and lb.books[1].bagsSeen == 0 and lb.books[2].bankSeen == 0 and lb.bankOpen == false, "the diagnostic has libraryBooks: both quests and items, the APIs, the bags and bank counts")
+I.char.bank[220347] = 2
+local lb2 = I.Diag("").libraryBooks
+ok(lb2.books[2].bankSeen == 2 and type(lb2.getItemCountSeesClosedBank) == "boolean", "with a book last seen in the bank: it says whether GetItemCount(includeBank) sees the closed bank", tostring(lb2.getItemCountSeesClosedBank))
+I.char.bank[220347] = nil
+end
 I.char.lists = {}
 W.Fire("AUCTION_HOUSE_SHOW")
 ok(not I.NoneChosen() and A.Panel().picker.text._text == "No shopping list: build one" and A.Panel().empty._text:find("No shopping list yet"), "no lists at all: says build one (not None)")

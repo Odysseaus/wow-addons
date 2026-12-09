@@ -1665,6 +1665,42 @@ function I.Diag(arg)
 	d.bankInfo = { open = I.bankOpen or false, via = I.bankVia, events = Copy(I.bankEvents), seen = I.char.bankSeen,
 		read = Copy(I.char.bankInfo), bags = Copy(I.char.bankBags), account = Copy(I.db.account.bankInfo), accountSeen = I.db.account.bankSeen,
 		playerBagsInBank = C_Bank and Call(C_Bank.ShouldUsePlayerBagsInBank) }
+	-- (1.2.78) the library books' collected check, for the two books on this account that were reported: the
+	-- quest's API and flag, the bags' and bank's counts, and whether GetItemCount(includeBank) sees the bank
+	-- while it's closed (a book that sits in the bank: with the bank closed, "withBank" above "bagsOnly")
+	do
+		local QuestFn = (C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted) or _G.IsQuestFlaggedCompleted
+		local lb = { apis = { ["C_QuestLog.IsQuestFlaggedCompleted"] = Has("C_QuestLog.IsQuestFlaggedCompleted"),
+			["IsQuestFlaggedCompleted"] = Has("IsQuestFlaggedCompleted"), ["C_Item.GetItemCount"] = Has("C_Item.GetItemCount"),
+			["GetItemCount"] = Has("GetItemCount") }, bankOpen = I.bankOpen or false, bankSeenAt = I.char.bankSeen, books = {} }
+		local seesBank
+		for _, b in ipairs({ { quest = 79953, item = 215824 }, { quest = 81951, item = 220347 } }) do
+			local e = { quest = b.quest, item = b.item, questFlagged = Call(QuestFn, b.quest),
+				bagsOnly = Call(GetCount, b.item, false), withBank = Call(GetCount, b.item, true),
+				bagsSeen = I.char.bags[b.item] or 0, bankSeen = I.char.bank[b.item] or 0 }
+			local ok, why = pcall(function() local W = ns:GetModule("worldmap") return W and W.BookHeld and W.BookHeld(b) end)
+			e.held = ok and why or nil
+			lb.books[#lb.books + 1] = e
+			if not I.bankOpen and type(e.bagsOnly) == "number" and type(e.withBank) == "number" and e.bankSeen > 0 then
+				seesBank = (e.withBank >= e.bagsOnly + e.bankSeen) or (seesBank == true)
+			end
+		end
+		-- (nothing of the two in the bank: any one thing Valhalla last saw there tells it just as well)
+		local sample
+		if not I.bankOpen and seesBank == nil then
+			for id, n in pairs(I.char.bank or {}) do
+				local bags, with = Call(GetCount, id, false), Call(GetCount, id, true)
+				if type(bags) == "number" and type(with) == "number" and with - bags > 0 or sample == nil then
+					sample = { item = id, bankSeen = n, bagsOnly = bags, withBank = with }
+					if type(bags) == "number" and type(with) == "number" and with > bags then break end
+				end
+			end
+			if sample then seesBank = (type(sample.bagsOnly) == "number" and type(sample.withBank) == "number" and sample.withBank > sample.bagsOnly) end
+		end
+		lb.getItemCountSeesClosedBank = seesBank
+		lb.bankSample = sample
+		d.libraryBooks = lb
+	end
 	local list = I.ShoppingList()
 	local merchants = 0
 	for _ in pairs(I.realm.merchants) do merchants = merchants + 1 end

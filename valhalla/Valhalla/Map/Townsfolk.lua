@@ -91,6 +91,7 @@ function mod.ApplyTownsfolkSize()
 		local set = S.GetPinSet and S.GetPinSet("tf_" .. kind.key)
 		if set and S.SetPinSetScale then S.SetPinSetScale(set, k) end
 	end
+	if mod.RegroupTownsfolk then mod.RegroupTownsfolk() end   -- (1.2.78: their size, or which are on, changed: crowds again)
 end
 function mod.SetTownsfolkSize(v)
 	if not SIZE_SCALE[v] or not mod.db then return end
@@ -175,6 +176,12 @@ local function PinEnter(pin)
 	local n = pin.data
 	if not (GameTooltip and GameTooltip.SetOwner) then return end
 	GameTooltip:SetOwner(pin, "ANCHOR_RIGHT")
+	-- (1.2.78) several here: every member, best first (TownsfolkGroup.lua)
+	if pin.group and mod.AddGroupLines then
+		mod.AddGroupLines(GameTooltip, pin.group)
+		GameTooltip:Show()
+		return
+	end
 	GameTooltip:AddLine(n.name, 1, 0.82, 0)
 	if n.sub then GameTooltip:AddLine(n.sub, 1, 1, 1) end
 	local lv = n.min and (n.min == n.max and tostring(n.min) or (n.min .. "-" .. (n.max or n.min)))

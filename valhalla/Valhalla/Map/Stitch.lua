@@ -236,6 +236,7 @@ local function ApplyDetail()
 end
 S.stats = { zones = 0, tiles = 0, overlays = 0, pins = 0, cities = {} }
 S.viewHooks = {}                -- fn(u, v, hu, hv, zoom) on every pan / zoom (Close.lua's S.SetView calls them)
+S.zoomHooks = {}                -- fn(zoom, scale) when the zoom is set (S.SetZoom): icons' sizes on screen change with it
 S.exploredHooks = {}            -- fn() once pieces have been explored (S.RefreshExplored; Explore.lua)
 
 --------------------------------------------------------------------------------
@@ -276,6 +277,13 @@ function S.Rect(mapID)
 end
 
 function S.Size() return W, H end
+
+-- (1.2.78) the icons' units (pinRoot's, their size's) a step of 1 in u and in v is, at this zoom
+function S.PinUnits()
+	if not (W and H and scaleNow and scaleNow > 0) then return end
+	local k = scaleNow * host.k
+	return W * k, H * k
+end
 
 -- whether a map is stitched into the world, and as what (1: a zone, 2: a city, 3: a continent): a
 -- client with a world of its own lists its maps (ns.MapWorld, tools/map-data/world.py); else every
@@ -855,6 +863,9 @@ function S.AddPin(set, u, v, look, data)
 	pin:ClearAllPoints()
 	pin:SetPoint("CENTER", pin.anchor, "TOPLEFT")
 	pin.u, pin.v, pin.data, pin.look = u, v, data, look
+	-- (1.2.78) a pin made again starts on its own: not in a group (Map/TownsfolkGroup.lua)
+	pin.group, pin.grouped = nil, nil
+	if pin.stack then pin.stack[1]:Hide() pin.stack[2]:Hide() end
 	Look(pin.Icon, look)
 	Look(pin.Highlight, look)
 	pin.Icon:SetDesaturated(false)
@@ -1969,6 +1980,8 @@ function S.SetZoom(zoom, scale)
 	-- (the icons keep their size on screen by themselves: pinRoot is on the view, PlacePlayer's units)
 	scaleNow = scale
 	ShowSets()
+	-- (1.2.78) the zoom changed: icons that crowd are grouped again (TownsfolkGroup.lua; it waits for the zoom to settle)
+	for _, fn in ipairs(S.zoomHooks) do pcall(fn, zoom, scale) end
 	Step("icon sets")
 	S.PlacePlayer()
 	Step("player")
