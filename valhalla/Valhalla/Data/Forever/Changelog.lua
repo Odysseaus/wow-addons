@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.81", date = "2026-12-10", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aObjectives: tracker sections stay as you leave them|r. Minimizing or expanding a section of the game's objective side panel (Professions, Quests, Campaign and the others) is now remembered for this character after /reload or logging in again. The game itself always starts every section expanded. Valhalla's own Ready to Turn In sections and the quest log's zone headers keep working as before.",
+	} },
 	{ version = "1.2.80", date = "2026-12-09", heads = { [1] = "Changed", }, items = {
 		"|cff6e2c0aMap: no pin covers another|r. Library books and rare mobs are now nudged apart from the other pins Valhalla draws, on the world map and the minimap. Dungeon and raid entrances, flight nodes, boats and zeppelins, quest objective icons, your pins, notes and waypoints stay on their spots; a book or rare close to one of them is pushed aside a little, and two books, rares or Townsfolk that are close share the move. A book that points at a dungeon's entrance (Secrets of the Dreamers, Wailing Caverns) now sits beside the entrance instead of on it. Books and rares are never grouped. Spacing is as before: about 1.3 icon widths between centres. It is worked out when the zoom settles or a layer is switched on or off, never every frame.",
 	} },
