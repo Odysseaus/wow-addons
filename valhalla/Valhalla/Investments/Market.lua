@@ -1706,6 +1706,21 @@ function M.ResultChange(C, e)
 end
 
 -- the job (a coroutine body): read the rows, then each column asked for. Check() yields when the time is spent.
+-- (1.2.83) an item's name for Scan results: C_Item.GetItemNameByID (no link string made per row), else GetItemInfo
+-- (V.ItemData), else the name the scans remembered (I.KnownName)
+function M.RowName(id)
+	local NameOf = C_Item and C_Item.GetItemNameByID
+	if NameOf then
+		local okn, nm = pcall(NameOf, id)
+		if okn and type(nm) == "string" and nm ~= "" then return nm end
+	end
+	local n = V.ItemData(id)
+	if n then return n end
+	n = I.KnownName and I.KnownName(id)
+	if type(n) == "string" and n ~= "" then return n end
+	return nil
+end
+
 local function ReadRows(C, Check)
 	local m = S().Market(C.house)
 	local cur = m and m.cur or {}
@@ -1713,21 +1728,16 @@ local function ReadRows(C, Check)
 	for id in pairs(cur) do ids[#ids + 1] = id end
 	C.phase, C.n, C.total = "read", 0, #ids
 	local all, byId, every = C.all, C.byId, M.RESULTS_CHECK
-	-- the name alone (C_Item.GetItemNameByID: no link string made per row), else V.ItemData's
-	local NameOf = C_Item and C_Item.GetItemNameByID
+	local RowName = M.RowName
 	for i = 1, #ids do
 		local id = ids[i]
 		local s = cur[id]
 		if type(s) == "string" then
-			-- (S.Cur's line, read straight into the row: no table for it)
-			local min, units, auctions = s:match("^(%d+),(%d+),([%dq]+),%-?%d+$")
-			if min and auctions ~= "q" then
-				local name
-				if NameOf then
-					local okn, nm = pcall(NameOf, id)
-					if okn and nm then name = nm end
-				else name = (V.ItemData(id)) end
-				local e = { id = id, name = name, min = tonumber(min), units = tonumber(units), auctions = tonumber(auctions) or 0 }
+			-- (S.Cur's line, read straight into the row: no table for it). (1.2.83) a quick-only line ("q") is left out;
+			-- a full-scan member a quick scan updated (",q") is in, with the quick min and units
+			local min, units, auctions, _, kind = S().ParseCur(s)
+			if min and kind ~= "quick" then
+				local e = { id = id, name = RowName(id), min = min, units = units, auctions = tonumber(auctions) or 0 }
 				all[#all + 1] = e
 				byId[id] = e
 			end
@@ -1923,7 +1933,7 @@ end
 function M.ResultsName(C, id)
 	local e = C.byId[id]
 	if not e then return end
-	e.name, e.lname = V.ItemData(id), nil
+	e.name, e.lname = M.RowName(id), nil
 	C.nameGen = (C.nameGen or 0) + 1
 	C.nameStale = true
 end

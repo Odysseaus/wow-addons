@@ -2884,6 +2884,10 @@ print("== 36. v0.4.2.7: Harvest's Known only, titles that fit, one lit header, o
   Item = { CreateFromItemID = function(_, id) return { ContinueOnItemLoad = function(_, fn) loads[#loads + 1] = { id = id, fn = fn } end } end }
   V.loading, V.loadingCount = {}, 0   -- (the items earlier tests left unanswered)
   W.uncached[2589] = true W.uncached[765] = true
+  -- (1.2.83) a name the scans remembered (account.names) is a name now: for "missing" here, forget those two
+  local namesT = I.db.account.names
+  local keptNames = { [2589] = namesT[2589], [765] = namesT[765] }
+  namesT[2589], namesT[765] = nil, nil
   mp:ShowSub("results")
   rf.cache = nil Mk.ResultsDrop()   -- (1.2.0: a scan's rows are read once; a cold game cache, as at login, read afresh)
   I.S.sortResults = "name:asc" rf.dirty = true mp:Refresh()
@@ -2891,6 +2895,7 @@ print("== 36. v0.4.2.7: Harvest's Known only, titles that fit, one lit header, o
   ok(#loads == 2 and rf.loadNote:IsShown() and rf.loadNote._text:find("2 items", 1, true) and rf.list[#rf.list].name == nil and rf.list[#rf.list - 1].name == nil,
     "sorted by name with 2 names missing: both asked for (not only the page's), sorted last meanwhile, said", table.concat(lastIds, ",") .. " loads " .. #loads .. " note " .. tostring(rf.loadNote and rf.loadNote._text) .. " lc " .. V.loadingCount)
   W.uncached[2589] = nil W.uncached[765] = nil
+  namesT[2589], namesT[765] = keptNames[2589], keptNames[765]
   for _, l in ipairs(loads) do l.fn() end
   local names = {} for _, e in ipairs(rf.list) do names[#names + 1] = e.name or "?" end
   local sorted = true

@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.83", date = "2026-12-10", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aInvestments: Scan results search finds items a quick scan checked|r. A quick scan rewrote the saved \"now\" price of the items it checked and marked them quick-only, so Scan results (and its search) left them out even though they were in the last full scan (Gromsblood, Dreamfoil). Now a quick scan keeps such an item as a full-scan member and shows its newer quick-scan price and units, with the full scan's auctions count. Items seen only by quick scans stay out, as before. Lines already saved that way are put right when the addon loads, using the item's full-scan history point. Names for the search now come from GetItemNameByID, then GetItemInfo, then the name the scans remembered.",
+	} },
 	{ version = "1.2.82", date = "2026-12-10", heads = { [1] = "Fixed", }, items = {
 		"|cff6e2c0aInvestments: Scan results no longer freezes the game|r. Selecting Scan results used to read and sort the whole last scan (about 7,000 items) in one go before showing the first page. Now the list is prepared a few milliseconds a frame: the earlier list stays on screen (or the list is empty with a note, Preparing Scan results, N of M) until the new one is ready, and it is drawn again by itself. After a full scan, and after a login when Scan results was the tab you used last, the list is prepared in the background, so opening it is instant. Choosing 7-day change is spread over frames too. The order, paging, search and prices are exactly as before, and your scan history is kept as it was (7 days, 3 MB).",
 	} },

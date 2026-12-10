@@ -94,12 +94,28 @@ local function Min(m, t) return math.floor(t / 60) - m.base end
 function S.AbsTime(m, tmin) return (m.base + tmin) * 60 end
 
 -- a stored line back as numbers
+-- (1.2.83) a "now" line: min,units,auctions,t  (full scan)  |  min,units,q,t  (quick scan only: not in the last full
+-- scan)  |  min,units,<full auctions>,t,q  (a quick scan updated an item that was in the last full scan: the quick
+-- min and units, the full scan's auctions count, and the trailing ,q says the price is a quick scan's).
+-- Returns min, units, auctions (the text), t (minutes), kind: "full" | "quick" | "fullq"
+function S.ParseCur(s)
+	if type(s) ~= "string" then return nil end
+	local min, units, auctions, t, tail = s:match("^(%d+),(%d+),([%dq]+),(%-?%d+)(,?q?)$")
+	if not min then return nil end
+	local kind
+	if auctions == "q" then kind = "quick"
+	elseif tail == ",q" then kind = "fullq"
+	else kind = "full" end
+	return tonumber(min), tonumber(units), auctions, tonumber(t), kind
+end
 function S.Cur(house, id)
 	local m = S.Market(house)
 	local s = m and m.cur[id]
 	if not s then return nil end
-	local min, units, auctions, t = s:match("^(%d+),(%d+),([%dq]+),(%-?%d+)$")
-	return { min = tonumber(min), units = tonumber(units), auctions = tonumber(auctions), quick = auctions == "q", t = S.AbsTime(m, tonumber(t)) }
+	local min, units, auctions, t, kind = S.ParseCur(s)
+	if not min then return nil end
+	return { min = min, units = units, auctions = tonumber(auctions), quick = kind ~= "full", quickOnly = kind == "quick",
+		fullMember = kind ~= "quick", t = S.AbsTime(m, t) }
 end
 
 function S.Points(house, id)
@@ -134,11 +150,60 @@ local function AddPoint(m, id, tmin, min, units, auctions)
 	m.hist[id] = WithPoint(m.hist[id], tmin, min, units, auctions)
 end
 S.AddPoint = AddPoint
+
 -- (1.2.20) an item's "now" line
-local function CurLine(min, units, auctions, tmin)
-	return N(min) .. "," .. N(units) .. "," .. (auctions == "q" and "q" or N(auctions)) .. "," .. N(tmin)
+local function CurLine(min, units, auctions, tmin, quickPrice)
+	return N(min) .. "," .. N(units) .. "," .. (auctions == "q" and "q" or N(auctions)) .. "," .. N(tmin) .. (quickPrice and ",q" or "")
 end
 S.CurLine = CurLine
+-- (1.2.83) the full-scan auctions count of an item's full-scan point at time t (nil: it has none there)
+local function FullAuctionsAt(m, id, t)
+	local s = m.hist and m.hist[id]
+	if type(s) ~= "string" or not t then return nil end
+	for pt, _, _, auctions in s:gmatch("(%-?%d+):(%d+):(%d+):([%dq]+)") do
+		if pt == tostring(t) and auctions ~= "q" then return auctions end
+	end
+	return nil
+end
+-- (1.2.83) the time (minutes) of the house's last full scan
+local function LastFullT(m)
+	for k = #m.scans, 1, -1 do if m.scans[k].kind == "full" then return m.scans[k].t end end
+end
+S.LastFullT = LastFullT
+-- (1.2.83) the "now" line a quick scan writes for an item: if the item's current line is a full-scan member (a full
+-- line, or one a quick scan already updated), it stays one: the quick min and units, the full-scan auctions count,
+-- marked as a quick price. Otherwise it is quick-only, as before.
+function S.QuickCurLine(m, id, min, units, tmin)
+	local old = m.cur and m.cur[id]
+	local _, _, a, _, kind = S.ParseCur(old)
+	if kind == "full" or kind == "fullq" then return CurLine(min, units, a, tmin, true) end
+	-- a quick-only line (saved before 1.2.83) whose item was in the last full scan: its full point is in the history
+	if kind == "quick" then
+		local fa = FullAuctionsAt(m, id, LastFullT(m))
+		if fa then return CurLine(min, units, fa, tmin, true) end
+	end
+	return CurLine(min, units, "q", tmin)
+end
+-- (1.2.83) at load: quick-only lines saved before 1.2.83 whose item was in the house's last full scan (its full-scan
+-- point is in the history) become full-scan members with the quick price. Returns how many were changed.
+function S.MigrateQuickCur()
+	local changed = 0
+	for _, m in pairs(S.Houses()) do
+		if type(m) == "table" and type(m.cur) == "table" then
+			local ft = LastFullT(m)
+			if ft then
+				for id, s in pairs(m.cur) do
+					local min, units, _, t, kind = S.ParseCur(s)
+					if kind == "quick" then
+						local fa = FullAuctionsAt(m, id, ft)
+						if fa then m.cur[id] = CurLine(min, units, fa, t, true) changed = changed + 1 end
+					end
+				end
+			end
+		end
+	end
+	return changed
+end
 
 -- (1.2.29) another saved market of the same house into m (a realm 1.2.28 saved under a blank name): its scans, and
 -- every item's points, in time order on m's base (a point in an hour another has: the later-saved one, as a scan
@@ -175,11 +240,12 @@ function S.MergeMarket(m, o)
 		items = items + 1
 	end
 	for id, line in pairs(o.cur or {}) do
-		local min, units, auctions, t = tostring(line):match("^(%d+),(%d+),([%dq]+),(%-?%d+)$")
+		local min, units, auctions, t, kind = S.ParseCur(tostring(line))
 		if min then
-			t = tonumber(t) + shift
-			local old = m.cur[id] and tonumber(m.cur[id]:match(",(%-?%d+)$"))
-			if not old or t >= old then m.cur[id] = CurLine(min, units, auctions, t) end
+			t = t + shift
+			local old
+			if m.cur[id] then local _, _, _, ot = S.ParseCur(m.cur[id]) old = ot end
+			if not old or t >= old then m.cur[id] = CurLine(min, units, auctions, t, kind == "fullq") end
 		end
 	end
 	return brought, items
@@ -515,7 +581,9 @@ local function Quick(r)
 	local cur, hist, skipped = {}, {}, {}   -- (1.2.20: built aside, saved in one go)
 	for _, id in ipairs(ids) do
 		local e = got[id] or { 0, 0 }
-		local ok, c, h = pcall(function() return S.Store(id, e[1], e[2], "q", tmin), WithPoint(m.hist[id], tmin, e[1], e[2], "q") end)
+		-- (1.2.83) an item that was in the last full scan keeps being one: its full-scan auctions count stays, and the
+		-- line is marked as a quick price (trailing ,q); an item seen only by quick scans is written quick-only as before
+		local ok, c, h = pcall(function() return S.QuickCurLine(m, id, e[1], e[2], tmin), WithPoint(m.hist[id], tmin, e[1], e[2], "q") end)
 		if ok then
 			cur[id], hist[id] = c, h
 			if e[1] > 0 then priced = priced + 1 end
