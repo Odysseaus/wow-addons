@@ -224,11 +224,9 @@ function M.Flip(sorted, list, key)
 	for k = last + 1, #sorted do out[#out + 1] = sorted[k] end
 	return out
 end
-function M.SortBy(rows, list, key, desc)
-	local cols = M.COLS[list]
-	local c = ColOf(cols, key)
-	local v = {}
-	for _, e in ipairs(rows) do v[e] = c.value(e) end
+-- (1.2.82) the comparator of M.SortBy, over the values v[row] (empty values last either way; ties by id): one
+-- order for the full sort and for Scan results' sliced sort, so both give the same list
+function M.SortLess(v, desc)
 	local function Cmp(x, y, down)
 		if x == y then return nil end
 		if x == nil then return false end
@@ -236,14 +234,21 @@ function M.SortBy(rows, list, key, desc)
 		if down then return x > y end
 		return x < y
 	end
-	table.sort(rows, function(a, b)
+	return function(a, b)
 		local r = Cmp(v[a], v[b], desc)
 		if r ~= nil then return r end
 		-- (v0.4.2.7) equal values: no other column decides; a fixed hidden order, the item's ID number (then the recipe's)
 		local ia, ib = a.out or a.id or 0, b.out or b.id or 0
 		if ia ~= ib then return ia < ib end
 		return (a.id or 0) < (b.id or 0)
-	end)
+	end
+end
+function M.SortBy(rows, list, key, desc)
+	local cols = M.COLS[list]
+	local c = ColOf(cols, key)
+	local v = {}
+	for _, e in ipairs(rows) do v[e] = c.value(e) end
+	table.sort(rows, M.SortLess(v, desc))
 	return rows
 end
 
@@ -1646,55 +1651,297 @@ end
 -- Scan results: every item of the last full scan, searchable and sortable
 --------------------------------------------------------------------------------
 
--- (1.2.0) a house's last scan read once: { key, house, all, byId, orders, desc } (a new scan: read again)
-function M.ResultsCache(f, house)
+-- (1.2.82) A house's last full scan, prepared a little each frame (about M.RESULTS_BUDGET ms) instead of all at once
+-- when Scan results is opened: the scan's rows read, then the column asked for sorted (and the other way flipped
+-- from it). One cache per house, kept for the session (M.resultCaches[house]); a new scan makes a new one, and
+-- the older one's list stays on screen until the new one is ready. The work runs as a coroutine that yields
+-- when the frame's time is spent, so it resumes where it stopped; after a full scan, and at login when Scan
+-- results was the tab last used, it is prepared before anyone opens the view.
+M.RESULTS_BUDGET = 4     -- ms of work a frame
+M.RESULTS_CHUNK = 512    -- rows sorted at a time (table.sort), then merged
+M.RESULTS_CHECK = 64     -- rows between two looks at the clock
+M.RESULTS_SYNC = false   -- true: all work at once (the box's tests; also what a job that failed twice falls back to)
+M.resultCaches = {}      -- [house] = cache
+M.resultsBuilds = 0      -- caches made (the tests count them)
+local RQ, rframe = {}, nil
+local function MS() return ns.Util.MS() end
+local function LName(e)
+	local l = e.lname
+	if l == nil and e.name then l = e.name:lower() e.lname = l end
+	return l
+end
+M.LName = LName
+
+-- the house's cache for its last full scan: made (empty) when there is a new scan; { key, house, all, byId, orders,
+-- desc, want, wanted, on, prev }. prev: the older scan's cache while this one is not ready (its list stays shown)
+function M.ResultsFor(house)
 	local m = S().Market(house)
 	local _, at = S().LastScan(house, "full")
 	local key = ("%s:%d:%s"):format(house, m and m.scans and #m.scans or 0, tostring(at or ""))
-	local C = f.cache
-	if C and C.key == key then return C end
-	C = { key = key, house = house, all = {}, byId = {}, orders = {}, desc = {} }
-	for id in pairs(m and m.cur or {}) do
-		local c = S().Cur(house, id)
-		if c and not c.quick then
-			local name = V.ItemData(id)
-			local e = { id = id, name = name, lname = name and name:lower(), min = c.min, units = c.units, auctions = c.auctions or 0 }
-			C.all[#C.all + 1] = e
-			C.byId[id] = e
-		end
+	local old = M.resultCaches[house]
+	if old and old.key == key then return old end
+	local prev
+	if old then
+		old.dead = true
+		prev = next(old.orders) and old or old.prev
+		old.prev = nil
 	end
-	f.cache = C
-	f.cacheBuilds = (f.cacheBuilds or 0) + 1
+	local C = { key = key, house = house, all = {}, byId = {}, orders = {}, desc = {}, want = {}, wanted = {}, on = {}, prev = prev }
+	M.resultCaches[house] = C
+	M.resultsBuilds = M.resultsBuilds + 1
 	return C
 end
+-- every house's cache dropped (a cold start: the tests; the caches are made again when asked for)
+function M.ResultsDrop()
+	for h, C in pairs(M.resultCaches) do C.dead = true M.resultCaches[h] = nil end
+	RQ = {}
+	if rframe then rframe:Hide() end
+end
+
 -- a row's 7-day change, worked out once a scan (nil: none)
 function M.ResultChange(C, e)
 	if not e then return nil end
 	if not e.changed then e.change, e.changed = M.Change(C and C.house or M.House(), e.id), true end
 	return e.change
 end
--- a column's order: sorted once (low to high), flipped for high to low
-function M.ResultsOrder(C, key, desc)
-	local asc = C.orders[key]
-	if not asc then
-		if key == "change" then for _, e in ipairs(C.all) do M.ResultChange(C, e) end end
-		asc = {}
-		for i, e in ipairs(C.all) do asc[i] = e end
-		M.SortBy(asc, "results", key, false)
-		C.orders[key], C.desc[key] = asc, nil
-		C.sorts = (C.sorts or 0) + 1
+
+-- the job (a coroutine body): read the rows, then each column asked for. Check() yields when the time is spent.
+local function ReadRows(C, Check)
+	local m = S().Market(C.house)
+	local cur = m and m.cur or {}
+	local ids = {}
+	for id in pairs(cur) do ids[#ids + 1] = id end
+	C.phase, C.n, C.total = "read", 0, #ids
+	local all, byId, every = C.all, C.byId, M.RESULTS_CHECK
+	-- the name alone (C_Item.GetItemNameByID: no link string made per row), else V.ItemData's
+	local NameOf = C_Item and C_Item.GetItemNameByID
+	for i = 1, #ids do
+		local id = ids[i]
+		local s = cur[id]
+		if type(s) == "string" then
+			-- (S.Cur's line, read straight into the row: no table for it)
+			local min, units, auctions = s:match("^(%d+),(%d+),([%dq]+),%-?%d+$")
+			if min and auctions ~= "q" then
+				local name
+				if NameOf then
+					local okn, nm = pcall(NameOf, id)
+					if okn and nm then name = nm end
+				else name = (V.ItemData(id)) end
+				local e = { id = id, name = name, min = tonumber(min), units = tonumber(units), auctions = tonumber(auctions) or 0 }
+				all[#all + 1] = e
+				byId[id] = e
+			end
+		end
+		if i % every == 0 then C.n = i Check() end
 	end
-	if not desc then return asc end
-	if not C.desc[key] then C.desc[key] = M.Flip(asc, "results", key) end
-	return C.desc[key]
+	C.n = #ids
+	C.read = true
+end
+local function SortColumn(C, key, Check)
+	local col = ColOf(M.COLS.results, key)
+	if not col then return end
+	local gen = C.nameGen
+	local all, n, every = C.all, #C.all, M.RESULTS_CHECK
+	-- the column's value of every row (7-day change: worked out here, a little each frame)
+	C.phase, C.n, C.total = "values", 0, n
+	local v = {}
+	for i = 1, n do
+		local e = all[i]
+		if key == "change" then M.ResultChange(C, e) end
+		v[e] = col.value(e)
+		if i % every == 0 then C.n = i Check() end
+	end
+	-- runs sorted by table.sort, then merged
+	C.phase, C.n = "sort", 0
+	local less = M.SortLess(v, false)
+	local runs, size = {}, M.RESULTS_CHUNK
+	local i = 1
+	while i <= n do
+		local part, k = {}, 0
+		for j = i, math.min(n, i + size - 1) do k = k + 1 part[k] = all[j] end
+		table.sort(part, less)
+		runs[#runs + 1] = part
+		i = i + size
+		C.n = math.min(n, i - 1)
+		Check()
+	end
+	while #runs > 1 do
+		local nxt = {}
+		for r = 1, #runs, 2 do
+			local a, b = runs[r], runs[r + 1]
+			if not b then nxt[#nxt + 1] = a
+			else
+				local out, ia, ib, na, nb, k = {}, 1, 1, #a, #b, 0
+				while ia <= na and ib <= nb do
+					local x, y = a[ia], b[ib]
+					k = k + 1
+					if less(y, x) then out[k] = y ib = ib + 1 else out[k] = x ia = ia + 1 end
+					if k % 256 == 0 then Check() end
+				end
+				while ia <= na do k = k + 1 out[k] = a[ia] ia = ia + 1 end
+				while ib <= nb do k = k + 1 out[k] = b[ib] ib = ib + 1 end
+				nxt[#nxt + 1] = out
+				Check()
+			end
+		end
+		runs = nxt
+	end
+	local asc = runs[1] or {}
+	-- the other way: the groups of equal values in reverse, each group's own order kept, empty last (M.Flip's)
+	local vals, last = {}, 0
+	for k = 1, n do vals[k] = v[asc[k]] if vals[k] ~= nil then last = k end if k % every == 0 then Check() end end
+	local flip, k = {}, last
+	while k >= 1 do
+		local j = k
+		while j > 1 and vals[j - 1] == vals[k] do j = j - 1 end
+		for q = j, k do flip[#flip + 1] = asc[q] end
+		k = j - 1
+		Check()
+	end
+	for q = last + 1, n do flip[#flip + 1] = asc[q] end
+	C.orders[key], C.desc[key] = asc, flip
+	C.sorts = (C.sorts or 0) + 1
+	-- (names that came in while it ran: sorted again when next asked for; this order serves meanwhile)
+	if key == "name" and C.nameGen ~= gen then C.nameStale = true end
+end
+local function Job(C)
+	local function Check() if MS() >= C.deadline then coroutine.yield() end end
+	if not C.read then ReadRows(C, Check) end
+	while C.want[1] do
+		local key = table.remove(C.want, 1)
+		SortColumn(C, key, Check)
+		C.wanted[key] = nil
+	end
+	C.phase = nil
+end
+
+local function Fire(C, done)
+	for f, fn in pairs(C.on) do
+		local ok, err = pcall(fn, C, done)
+		if not ok and geterrorhandler then geterrorhandler()(err) end
+	end
+end
+local function Dequeue(C)
+	for i = #RQ, 1, -1 do if RQ[i] == C then table.remove(RQ, i) end end
+	C.queued = nil
+end
+-- one resume of C's job; true when it has finished all it was asked for
+local function Step(C)
+	if not C.co or coroutine.status(C.co) == "dead" then C.co = coroutine.create(function() Job(C) end) end
+	local ok, err = coroutine.resume(C.co)
+	if not ok then
+		C.co, C.failures = nil, (C.failures or 0) + 1
+		C.want, C.wanted = {}, {}
+		if C.failures >= 2 then C.broken = true end
+		Dequeue(C)
+		if geterrorhandler then geterrorhandler()(err) end
+		return true, err
+	end
+	if coroutine.status(C.co) == "dead" then
+		C.co, C.prev = nil, nil
+		Dequeue(C)
+		return true
+	end
+	return false
+end
+
+-- the frames' share: runs from an OnUpdate on a frame that is shown only while there is work
+function M.ResultsPump(budget)
+	local deadline = MS() + (budget or M.RESULTS_BUDGET)
+	while RQ[1] do
+		local C = RQ[1]
+		if C.dead or M.resultCaches[C.house] ~= C then Dequeue(C)
+		else
+			C.deadline = deadline
+			local finished, err = Step(C)
+			if not err then Fire(C, finished) end   -- (a failed job is reported once; the view is drawn again by its next ask)
+			if not finished and MS() >= deadline then break end
+		end
+		if MS() >= deadline then break end
+	end
+	if not RQ[1] and rframe then rframe:Hide() end
+end
+local function Enqueue(C)
+	if C.queued then return end
+	C.queued = true
+	RQ[#RQ + 1] = C
+	if not rframe then
+		rframe = CreateFrame("Frame")
+		rframe:SetScript("OnUpdate", function() M.ResultsPump() end)
+	end
+	rframe:Show()
+end
+function M.ResultsDriver() return rframe end   -- (the tests)
+-- C's work all done now (the tests; a job that failed twice)
+function M.ResultsFinish(C)
+	C.deadline = math.huge
+	local guard = 0
+	while C.want[1] or (C.co and coroutine.status(C.co) ~= "dead") or not C.read do
+		guard = guard + 1
+		if guard > 100 then break end
+		local finished, err = Step(C)
+		if err then error(err, 0) end
+		if finished and not C.want[1] and C.read then break end
+	end
+	Dequeue(C)
+	C.prev = nil
+	if not RQ[1] and rframe then rframe:Hide() end
+	Fire(C, true)
+end
+-- ask for column key's order (and the other way's); queued, or done now when M.RESULTS_SYNC
+function M.ResultsWant(C, key, force)
+	if C.dead then return end
+	if C.orders[key] and not force then return end
+	if not C.wanted[key] then
+		C.wanted[key] = true
+		C.want[#C.want + 1] = key
+	end
+	if M.RESULTS_SYNC or C.broken then M.ResultsFinish(C) else Enqueue(C) end
+end
+-- the order for column key, either way, if it is ready (else nil: asked for, a callback fires when it is in)
+function M.ResultsGet(C, key, desc)
+	if key == "name" and C.nameStale and C.orders.name then
+		C.nameStale = nil
+		if M.RESULTS_SYNC or C.broken then C.orders.name, C.desc.name = nil, nil end
+		M.ResultsWant(C, key, true)
+	end
+	if not C.orders[key] then M.ResultsWant(C, key) end
+	if not C.orders[key] then return nil end
+	return desc and C.desc[key] or C.orders[key]
+end
+-- (the box's tests, and any caller that needs it now) a column's order, made now if need be
+function M.ResultsOrder(C, key, desc)
+	if not C.orders[key] then M.ResultsWant(C, key) if not C.orders[key] then M.ResultsFinish(C) end end
+	return desc and C.desc[key] or C.orders[key]
+end
+-- the older scan's list for column key, while the new one is prepared (nil: there is none)
+function M.ResultsStale(C, key, desc)
+	local p = C.prev
+	if p and p.orders[key] then return desc and p.desc[key] or p.orders[key] end
 end
 -- a name arrived: on its row; the name order made again when next asked
 function M.ResultsName(C, id)
 	local e = C.byId[id]
 	if not e then return end
-	local name = V.ItemData(id)
-	e.name, e.lname = name, name and name:lower()
-	C.orders.name, C.desc.name = nil, nil
+	e.name, e.lname = V.ItemData(id), nil
+	C.nameGen = (C.nameGen or 0) + 1
+	C.nameStale = true
+end
+-- prepared before anyone opens the view: after a full scan (and a quick one, once the view has been used this
+-- session), and at login when Scan results was the tab last used
+function M.ResultsPrepare(house)
+	house = house or M.House()
+	local m = S().Market(house)
+	if not (m and next(m.cur or {})) then return end
+	local C = M.ResultsFor(house)
+	M.ResultsWant(C, (M.GetSort("results")))
+	return C
+end
+function M.ResultsAfterScan(house, kind)
+	if kind == "full" or M.resultCaches[house] then return M.ResultsPrepare(house) end
+end
+function M.ResultsAtLogin()
+	if I.S and I.S.marketSub == "results" then return M.ResultsPrepare() end
 end
 
 local function BuildResults(f, page)
@@ -1725,27 +1972,58 @@ local function BuildResults(f, page)
 	end)
 	f.count = Text(f, 11, GREY)
 	f.count:SetPoint("BOTTOMLEFT", 8, 6)
-	-- (1.2.0) one scan read once (M.ResultsCache), each column's order sorted once, the other way flipped from it;
-	-- a search filters that order; names asked for once a scan, each arrival taken into the cache alone
+	-- (1.2.0 / 1.2.82) one scan read once into the house's cache (M.ResultsFor), each column's order sorted once, the
+	-- other way flipped from it; a search filters that order; names asked for once a scan, each arrival taken into
+	-- the cache alone. (1.2.82) The cache and the order are prepared a little each frame (M.ResultsGet): until the
+	-- order is ready the view keeps the list it had (the older scan's, or the one before the sort changed), or is empty;
+	-- a note says how far it is, and the view is drawn again when it is in.
+	f.prepNote = Text(f, 11, GREY)
+	f.prepNote:SetPoint("TOPRIGHT", -8, -6)
+	f.prepNote:SetJustifyH("RIGHT")
+	f.prepNote:Hide()
+	local function Prep(C)
+		if f.preparing and C == f.cache then
+			if f.loadNote and f.loadNote:IsShown() then f.prepNote:Hide() return end   -- (the names' note has this place)
+			f.prepNote:SetText((C.total and C.total > 0) and L["Preparing Scan results... %d of %d"]:format(C.n or 0, C.total) or L["Preparing Scan results..."])
+			f.prepNote:Show()
+		end
+	end
+	function f.OnJob(C, done)
+		if C ~= f.cache or f.inBuild then return end   -- (a job finished inside Build: Build goes on itself)
+		if not done then Prep(C) return end
+		f.dirty = true
+		if f:IsVisible() and page.current == f.view then f.Redraw() end
+	end
 	function f.Build()
+		f.inBuild = true
 		local house = M.House()
-		local C = M.ResultsCache(f, house)
+		local C = M.ResultsFor(house)
+		if f.cache ~= C then f.cache = C f.cacheBuilds = (f.cacheBuilds or 0) + 1 end
+		C.on[f] = f.OnJob
 		local key, desc = M.GetSort("results")
-		local order = M.ResultsOrder(C, key, desc)
+		local order = M.ResultsGet(C, key, desc)
+		f.preparing = order == nil
+		local base = order
+		if order then f.order, f.orderHouse = order, house
+		else base = (f.orderHouse == house and f.order) or M.ResultsStale(C, key, desc) end
 		local q = (f.search:GetText() or ""):lower()
 		local list
-		if q == "" then list = order
+		if q == "" then list = base or {}
 		else
 			list = {}
-			for _, e in ipairs(order) do if e.lname and e.lname:find(q, 1, true) then list[#list + 1] = e end end
+			for _, e in ipairs(base or {}) do
+				local ln = M.LName(e)
+				if ln and ln:find(q, 1, true) then list[#list + 1] = e end
+			end
 		end
-		if (M.NeedsData("results") or q ~= "") and not C.fetched then
+		if (M.NeedsData("results") or q ~= "") and C.read and not C.fetched then
 			C.fetched = true
 			local ids = {}
 			for _, e in ipairs(C.all) do if not e.name then ids[#ids + 1] = e.id end end
 			M.Fetch(f, ids, function() f.dirty = true f.Refresh(true) end, -6, function(id) M.ResultsName(C, id) end)
 		end
 		f.list, f.house = list, house
+		f.inBuild = nil
 	end
 	function f.Refresh(keep)
 		local house = M.House()
@@ -1777,7 +2055,9 @@ local function BuildResults(f, page)
 			end
 		end
 		local sc, at = S().LastScan(f.house, "full")
-		f.count:SetText(#list == 0 and L["No full scan of this house yet."]
+		f.prepNote:SetShown(f.preparing and true or false)
+		if f.preparing then Prep(f.cache) end
+		f.count:SetText(#list == 0 and f.preparing and "" or #list == 0 and L["No full scan of this house yet."]
 			or L["%d items (showing %d-%d). Full scan %s, %d auctions."]:format(#list, f.offset + 1, math.min(#list, f.offset + f.per), S().Age(at), sc and sc.n or 0))
 		f.UpdatePager()
 		return shown

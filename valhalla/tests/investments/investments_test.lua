@@ -22,6 +22,7 @@ end
 local mod = ns:GetModule("invest")
 local I = mod.I
 local T, M, A = I.Tabs, I.Merchant, I.AH
+I.Market.RESULTS_SYNC = true   -- (1.2.82: Scan results' list is prepared a little each frame in the game; these older tests read it at once. results_test.lua drives the frames)
 
 local pass, fail = 0, 0
 local function ok(cond, name, detail)
@@ -2884,7 +2885,7 @@ print("== 36. v0.4.2.7: Harvest's Known only, titles that fit, one lit header, o
   V.loading, V.loadingCount = {}, 0   -- (the items earlier tests left unanswered)
   W.uncached[2589] = true W.uncached[765] = true
   mp:ShowSub("results")
-  rf.cache = nil   -- (1.2.0: a scan's rows are read once; a cold game cache, as at login, read afresh)
+  rf.cache = nil Mk.ResultsDrop()   -- (1.2.0: a scan's rows are read once; a cold game cache, as at login, read afresh)
   I.S.sortResults = "name:asc" rf.dirty = true mp:Refresh()
   local lastIds = {} for _, e in ipairs(rf.list) do lastIds[#lastIds + 1] = e.name or "?" end
   ok(#loads == 2 and rf.loadNote:IsShown() and rf.loadNote._text:find("2 items", 1, true) and rf.list[#rf.list].name == nil and rf.list[#rf.list - 1].name == nil,
@@ -3516,7 +3517,7 @@ print("== 40. 1.2.0: AH price on item tooltips, Scan results' caches, Top 10's b
   local mp = T.Views().invest.page.pages.market
   mp:ShowSub("results")
   local rf = mp.subs.results
-  rf.cache = nil
+  rf.cache = nil Mk.ResultsDrop()
   I.S.sortResults = "min:asc" rf.dirty = true mp:Refresh()
   local C = rf.cache
   local builds, sorts = rf.cacheBuilds, C.sorts
@@ -3549,7 +3550,7 @@ print("== 40. 1.2.0: AH price on item tooltips, Scan results' caches, Top 10's b
   Item = { CreateFromItemID = function(_, id) return { ContinueOnItemLoad = function(_, fn) loads[#loads + 1] = { id = id, fn = fn } end } end }
   V.loading, V.loadingCount = {}, 0
   for i = 1, 5 do W.uncached[810000 + i] = true end
-  rf.cache = nil
+  rf.cache = nil Mk.ResultsDrop()
   I.S.sortResults = "name:asc" rf.dirty = true mp:Refresh()
   C = rf.cache
   local r0, ck0 = rf.redraws or 0, rf.checked or 0

@@ -1582,6 +1582,8 @@ function I.Start()
 	if I.AH then I.AH.Enable() end
 	if I.Tooltip then pcall(I.Tooltip.Hook) end
 	if C_Timer and C_Timer.After then C_Timer.After(2, I.ClaimKey) end   -- (v0.4.2.8: the I key, once)
+	-- (1.2.82) Scan results was the tab last used: its list prepared a little each frame once the login's rush is over
+	if C_Timer and C_Timer.After then C_Timer.After(8, function() if I.Market and I.Market.ResultsAtLogin and mod.enabled then pcall(I.Market.ResultsAtLogin) end end) end
 	pcall(I.DavesSack.Apply)   -- (1.2.9: Dave's Sack's own AH scans off, when it's loaded)
 end
 

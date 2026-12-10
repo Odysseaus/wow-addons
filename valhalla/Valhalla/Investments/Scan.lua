@@ -542,6 +542,8 @@ local function Finish(r, state, text, reason)
 	if I.db and I.db.account then I.db.account.scanLast = S.last end
 	-- (1.2.20) AH Market follows the house you scanned at
 	if r.saved and S.IsHouse(r.house) then S.Follow(r.house) end
+	-- (1.2.82) Scan results' list for the new scan prepared now, a little each frame, so opening it later is instant
+	if r.saved and I.Market and I.Market.ResultsAfterScan then pcall(I.Market.ResultsAfterScan, r.house, r.kind) end
 	if text then ns:Print("%s", text) end
 	-- (1.2.14) a scan done (full or quick): the Watchlist's targets checked against what it saw
 	if state == "done" and I.Watch and I.Watch.OnScanDone then

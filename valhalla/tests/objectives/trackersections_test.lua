@@ -155,7 +155,7 @@ print("== 7. Valhalla's Ready sections and the quest log's zone headers are not 
 local src = assert(io.open(root .. "Objectives/TrackerSections.lua")):read("*a")
 ok(not src:find("readyCollapsed", 1, true) and not src:find("logZones", 1, true), "the new file never reads or writes readyCollapsed or logZones")
 local toc = assert(io.open(root .. "Valhalla.toc")):read("*a")
-ok(toc:find("## Version: 1.2.81", 1, true) ~= nil, "TOC: version 1.2.81")
+ok(toc:find("## Version: 1.2.82", 1, true) ~= nil, "TOC: version 1.2.82")
 ok(toc:find("Objectives\\TrackerSections.lua", 1, true) ~= nil, "TOC loads Objectives\\TrackerSections.lua")
 
 print(("\n%d passed, %d failed"):format(pass, fail))

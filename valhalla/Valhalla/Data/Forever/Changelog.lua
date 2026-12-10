@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.82", date = "2026-12-10", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aInvestments: Scan results no longer freezes the game|r. Selecting Scan results used to read and sort the whole last scan (about 7,000 items) in one go before showing the first page. Now the list is prepared a few milliseconds a frame: the earlier list stays on screen (or the list is empty with a note, Preparing Scan results, N of M) until the new one is ready, and it is drawn again by itself. After a full scan, and after a login when Scan results was the tab you used last, the list is prepared in the background, so opening it is instant. Choosing 7-day change is spread over frames too. The order, paging, search and prices are exactly as before, and your scan history is kept as it was (7 days, 3 MB).",
+	} },
 	{ version = "1.2.81", date = "2026-12-10", heads = { [1] = "Fixed", }, items = {
 		"|cff6e2c0aObjectives: tracker sections stay as you leave them|r. Minimizing or expanding a section of the game's objective side panel (Professions, Quests, Campaign and the others) is now remembered for this character after /reload or logging in again. The game itself always starts every section expanded. Valhalla's own Ready to Turn In sections and the quest log's zone headers keep working as before.",
 	} },
