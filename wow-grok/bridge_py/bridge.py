@@ -1150,43 +1150,36 @@ def main(argv: list[str] | None = None) -> int:
                 pass
 
     def _kill_sibling_wowgrok_pids() -> None:
-        """Best-effort: terminate other frozen WoWGrok PIDs (orphaned capture).
+        """Stop other frozen WoWGrok PIDs (helpers, orphans with PPID 1).
 
-        Only targets processes whose command line contains ``sys.executable``.
-        Skips this process and its parent (live supervisor) so Quit can exit
-        cleanly; never touches unrelated apps.
+        Uses ``ps`` via proc_cleanup: macOS ``pgrep`` hides the caller and its
+        ancestors, and the old code never escalated past SIGTERM.
         """
         if sys.platform != "darwin" or not getattr(sys, "frozen", False):
             return
-        exe = sys.executable
-        skip = {os.getpid(), os.getppid()}
         try:
-            out = subprocess.check_output(
-                ["pgrep", "-f", exe],
-                text=True,
-                stderr=subprocess.DEVNULL,
-            )
-        except (subprocess.CalledProcessError, FileNotFoundError, OSError):
-            return
-        for line in out.splitlines():
-            line = line.strip()
-            if not line.isdigit():
-                continue
-            pid = int(line)
-            if pid in skip:
-                continue
-            try:
-                os.kill(pid, signal.SIGTERM)
-            except (ProcessLookupError, PermissionError, OSError):
-                pass
+            from . import proc_cleanup
+
+            proc_cleanup.stop_other_app_processes("bridge exit", log=log)
+        except Exception as e:  # noqa: BLE001
+            log("sibling cleanup failed:", e)
 
     def on_sig(*_a: object) -> None:
         stop_event.set()
         stop_capture()
 
     def on_quit() -> None:
+        # Menu-bar Quit: rumps.quit_application() calls NSApplication.terminate_,
+        # which ends this process inside AppKit, so cleanup placed after the
+        # menu loop never ran. Do all helper cleanup here, before terminate.
         stop_event.set()
         stop_capture()
+        try:
+            from . import proc_cleanup
+
+            proc_cleanup.stop_other_app_processes("menu Quit", log=log)
+        except Exception as e:  # noqa: BLE001
+            log("quit cleanup failed:", e)
 
     signal.signal(signal.SIGINT, on_sig)
     signal.signal(signal.SIGTERM, on_sig)

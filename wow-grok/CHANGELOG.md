@@ -8,6 +8,11 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 - Removed the /r-to-Grok chat-box integration. It replaced `ProcessChatType`, `SendMessage` and `SendText` on the game's chat edit boxes, so every Enter in the game chat ran add-on code and tainted the protected `/target` command (and other secure slash commands). `HookReplyCommand`, the `grokTarget` state, the "To Grok [chat]:" header, the /r help line and the whisper tracking used only by that feature are gone. `/r` is now always the normal whisper reply. `/ai`, `/ask`, `/grok` and `/wow-grok` are unchanged.
 - Tests load the add-on in Lua 5.1 and check that the chat edit boxes' `ProcessChatType`, `SendMessage` and `SendText` are still the original functions after login.
+- Quit from the menu bar now stops every WoWGrok process, including the `--run-capture-mac` capture helper and helpers orphaned to PID 1. On 2026-12-11 a capture helper started on Dec 3 survived Quit; macOS treated it as the running WoWGrok and only brought it to the front, so reopening the app did nothing.
+  - Cause: menu Quit calls `rumps.quit_application()`, which ends the process inside AppKit (`NSApplication.terminate_`), so the helper cleanup placed after the menu loop never ran. That cleanup also searched with `pgrep -f`, which on macOS never lists the calling process or its ancestors, and it sent SIGTERM only.
+  - The cleanup now runs inside the Quit handler before the app terminates, and again when the supervisor exits. It lists processes with `ps`, matches only this app's own `WoWGrok` binary, sends SIGTERM, and sends SIGKILL to anything still alive after about 3 seconds.
+  - On launch, leftover capture helpers and any other WoWGrok process orphaned to PID 1 are ended first, so the menu-bar app starts. A capture helper also exits by itself when its parent bridge is gone.
+  - The version stays 0.1.40. The add-on files are unchanged from the earlier 0.1.40 build.
 - The in-game add-on is now version 0.1.40. The app copies it into AddOns on start (with a backup of the old files); type `/reload` in game to load it.
 
 ## [0.1.39] - 2026-12-03 (Mac)

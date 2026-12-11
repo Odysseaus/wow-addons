@@ -1260,7 +1260,14 @@ def live_loop(args: argparse.Namespace) -> int:
         }
     )
 
+    parent_pid = os.getppid()
     while True:
+        # Orphan guard: when the bridge that spawned this helper is gone, macOS
+        # reparents us to launchd (PID 1). Exit instead of capturing forever;
+        # a leftover helper made macOS treat WoWGrok as still running.
+        if sys.platform == "darwin" and parent_pid != 1 and os.getppid() == 1:
+            emit({"info": "capture: parent bridge exited; capture helper stopping"})
+            return 0
         try:
             win = find_wow_window(args.process_name)
             if not win:

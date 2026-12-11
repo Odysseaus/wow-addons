@@ -182,7 +182,8 @@ def run_status_item(
         @rumps.timer(0.2)
         def _tick(self, _sender: Any) -> None:
             if stop_event.is_set():
-                rumps.quit_application()
+                # Same cleanup as menu Quit (helpers / orphaned capture).
+                _do_quit()
                 return
             self._poll_setup()
             if not screen_ui.get("pending"):
