@@ -4,6 +4,12 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.1.40] - 2026-12-11 (Mac)
+
+- Removed the /r-to-Grok chat-box integration. It replaced `ProcessChatType`, `SendMessage` and `SendText` on the game's chat edit boxes, so every Enter in the game chat ran add-on code and tainted the protected `/target` command (and other secure slash commands). `HookReplyCommand`, the `grokTarget` state, the "To Grok [chat]:" header, the /r help line and the whisper tracking used only by that feature are gone. `/r` is now always the normal whisper reply. `/ai`, `/ask`, `/grok` and `/wow-grok` are unchanged.
+- Tests load the add-on in Lua 5.1 and check that the chat edit boxes' `ProcessChatType`, `SendMessage` and `SendText` are still the original functions after login.
+- The in-game add-on is now version 0.1.40. The app copies it into AddOns on start (with a backup of the old files); type `/reload` in game to load it.
+
 ## [0.1.39] - 2026-12-03 (Mac)
 
 - Live replies work again when an ack or sig `.wav` from an earlier message is still sitting on the reused slot. The add-on snapshots whether that file is already playable at send (and hello / resend) and only treats a missing-to-valid edge as a new ack or “reply ready” signal, so a leftover file can no longer hide the pixel strip before the bridge reads it.

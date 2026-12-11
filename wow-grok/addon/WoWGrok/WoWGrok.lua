@@ -1574,7 +1574,7 @@ function WoWGrok.Render()
 			elseif not WoWGrok.IsConnected() then
 				Place("system", "Not connected to the bridge. Keep WoWGrok.app running (menu bar icon), then click Connect below.", "", true)
 			else
-				Place("system", "Click the box below and type to start. /wow-grok help lists the commands; /ai <text> and /r work from the game chat too.", "", true)
+				Place("system", "Click the box below and type to start. /wow-grok help lists the commands; /ai <text> works from the game chat too.", "", true)
 			end
 		end
 		for i = n + 1, #ui.bubbles do
@@ -1729,104 +1729,10 @@ end
 function WoWGrok.Notify(chat, text)
 	pcall(PlaySound, 3081)
 	WoWGrok.UpdateMini()
-	-- Until a real whisper arrives, /r replies to this chat.
-	run.lastMessenger = "grok"
-	run.lastReplyChat = chat.id
 	EchoToChat(chat, text)
 	if ui.frame and ui.frame:IsShown() and db.activeChat == chat.id then return end
 	if UIErrorsFrame then
 		UIErrorsFrame:AddMessage("Grok replied in " .. Display(chat.name), 0.5, 0.8, 1, 1)
-	end
-end
-
--- /r goes to Grok when Grok was the last one to message you, exactly like
--- whisper reply, and the box shows a "To Grok [chat]:" header while you type.
---
--- The chat type underneath is left alone (a custom type would leak into chat
--- settings); instead the box remembers a Grok target, the header is repainted
--- over the game's own, and the send entry points are intercepted. Any other chat
--- type, Tab, Esc or a cleared box drops the target again.
-local GROK_R, GROK_G, GROK_B = 0.49, 0.78, 1.0
-
-local function PaintGrokHeader(eb, chat)
-	local header = _G[eb:GetName() .. "Header"]
-	local suffix = _G[eb:GetName() .. "HeaderSuffix"]
-	if not header then return end
-	eb.grokPainting = true
-	eb:UpdateHeader() -- lay out normally first, then repaint
-	eb.grokPainting = nil
-	header:SetWidth(0)
-	header:SetText("To Grok [" .. Display(chat.name) .. "]: ")
-	header:SetTextColor(GROK_R, GROK_G, GROK_B)
-	if suffix then suffix:Hide() end
-	eb:SetTextInsets(15 + header:GetWidth(), 13, 0, 0)
-	eb:SetTextColor(GROK_R, GROK_G, GROK_B)
-end
-
-local function SendBoxToGrok(eb)
-	local chat = FindChat(eb.grokTarget)
-	local text = Trim(eb:GetText() or "")
-	eb.grokTarget = nil
-	eb:ClearChat()
-	if chat and db.activeChat ~= chat.id then WoWGrok.SwitchChat(chat.id) end
-	if text ~= "" then
-		WoWGrok.Send(text)
-	else
-		WoWGrok.Toggle(true)
-		if ui.input then ui.input:SetFocus() end
-	end
-end
-
-local function HookReplyCommand()
-	for i = 1, (NUM_CHAT_WINDOWS or 10) do
-		local eb = _G["ChatFrame" .. i .. "EditBox"]
-		if eb and eb.ProcessChatType and not eb.grokReplyHooked then
-			eb.grokReplyHooked = true
-
-			local origProcess = eb.ProcessChatType
-			eb.ProcessChatType = function(self, msg, index, send, ...)
-				if index ~= "REPLY" then
-					self.grokTarget = nil
-					return origProcess(self, msg, index, send, ...)
-				end
-				if not (db and run.lastMessenger == "grok") then
-					return origProcess(self, msg, index, send, ...)
-				end
-				local chat = FindChat(run.lastReplyChat) or ActiveChat()
-				if send == 1 then
-					self:SetText(msg or "")
-					self.grokTarget = chat and chat.id
-					SendBoxToGrok(self)
-					return true
-				end
-				self.grokTarget = chat and chat.id
-				self:SetText(msg or "")
-				if chat then PaintGrokHeader(self, chat) end
-				return true
-			end
-
-			-- Enter arrives here; nothing below us ever sees a Grok-targeted box.
-			for _, name in ipairs({ "SendMessage", "SendText" }) do
-				local orig = eb[name]
-				if orig then
-					eb[name] = function(self, ...)
-						if self.grokTarget then
-							SendBoxToGrok(self)
-							return
-						end
-						return orig(self, ...)
-					end
-				end
-			end
-
-			-- Anything that repaints the header normally (Tab, /s, sticky reset) ends Grok mode.
-			hooksecurefunc(eb, "UpdateHeader", function(self)
-				if not self.grokPainting then self.grokTarget = nil end
-			end)
-			hooksecurefunc(eb, "ClearChat", function(self)
-				self.grokTarget = nil
-			end)
-		end
 	end
 end
 
@@ -2394,7 +2300,6 @@ local HELP = table.concat({
 	"/wow-grok mini                   collapse to the small bar (click the bar to expand)",
 	"/wow-grok hide                   hide the window completely",
 	"/ai <text>                         send <text> to the current chat straight from the game chat box",
-	"/r <text>                          replies to Grok when Grok was the last to message you (else normal whisper reply)",
 	"/wow-grok <text>                 same as /ai",
 	"/wow-grok echo full|short|off|<chars>   how much of each reply to print in the game chat",
 	"/wow-grok longchat on|off        let the game chat box take 4000 characters (for long /ai messages)",
@@ -2611,8 +2516,6 @@ local ev = CreateFrame("Frame")
 ev:RegisterEvent("ADDON_LOADED")
 ev:RegisterEvent("PLAYER_LOGIN")
 ev:RegisterEvent("PLAYER_REGEN_ENABLED")
-ev:RegisterEvent("CHAT_MSG_WHISPER")
-ev:RegisterEvent("CHAT_MSG_BN_WHISPER")
 pcall(function() ev:RegisterEvent("DISPLAY_SIZE_CHANGED") end)
 pcall(function() ev:RegisterEvent("UI_SCALE_CHANGED") end)
 ev:SetScript("OnEvent", function(self, event, arg1)
@@ -2620,9 +2523,6 @@ ev:SetScript("OnEvent", function(self, event, arg1)
 		if arg1 == ADDON_NAME then
 			InitDB()
 		end
-	elseif event == "CHAT_MSG_WHISPER" or event == "CHAT_MSG_BN_WHISPER" then
-		-- A real person whispered: /r belongs to them again.
-		run.lastMessenger = "player"
 	elseif event == "PLAYER_LOGIN" then
 		if not db then InitDB() end
 		BuildUI()
@@ -2658,7 +2558,6 @@ ev:SetScript("OnEvent", function(self, event, arg1)
 		WoWGrok.ArmAutoRefresh()
 		WoWGrok.UpdateDot()
 		if db.settings.longchat then ApplyLongChat() end
-		HookReplyCommand()
 		C_Timer.NewTicker(TICK_SECONDS, Tick)
 		C_Timer.After(3, WoWGrok.SayHello)
 	elseif event == "DISPLAY_SIZE_CHANGED" or event == "UI_SCALE_CHANGED" then
