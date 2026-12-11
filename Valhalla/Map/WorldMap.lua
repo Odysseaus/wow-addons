@@ -1583,6 +1583,7 @@ function mod:Refresh()
 	ApplyZoom()
 	if self.RefreshExtras then self.RefreshExtras() end
 	if self.RefreshTownsfolk then self:RefreshTownsfolk() end
+	if self.RefreshFinds then self:RefreshFinds() end
 	if self.RefreshQuests then self:RefreshQuests() end
 	if self.RefreshDungeonCard then self.RefreshDungeonCard() end
 	if self.RefreshSketch then self.RefreshSketch() end

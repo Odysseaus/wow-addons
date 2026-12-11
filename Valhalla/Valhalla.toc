@@ -16,7 +16,7 @@
 ## AddonCompartmentFunc: Valhalla_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: Valhalla_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: Valhalla_OnAddonCompartmentLeave
-## Version: 1.2.72
+## Version: 1.2.84
 ## SavedVariables: ValhallaDB, ValhallaInvestDB
 ## SavedVariablesPerCharacter: ValhallaCharDB
 ## OptionalDeps: Questie, Leatrix_Maps, BetterMaps, HighFidelityWorldMap, HiddenMaps, Mapster, Magnify
@@ -65,6 +65,7 @@ Data\Forever\Levels.lua
 Data\Forever\Fishing.lua
 Data\Forever\FlightData.lua
 Data\Forever\Townsfolk.lua
+Data\Forever\Finds.lua
 Data\Forever\Minimap.lua
 Data\Forever\MinimapLOD.lua
 Data\Forever\Caves.lua
@@ -93,7 +94,9 @@ Map\Extras.lua
 Map\Flights.lua
 Map\Routes.lua
 Map\Townsfolk.lua
+Map\TownsfolkGroup.lua
 Map\TownsfolkMinimap.lua
+Map\Finds.lua
 Map\Quests.lua
 Map\QuestFly.lua
 Map\Dungeons.lua
@@ -120,6 +123,7 @@ Objectives\ItemTooltip.lua
 Objectives\QuestLogPins.lua
 Data\Forever\QuestChains.lua
 Objectives\QuestChains.lua
+Objectives\TrackerSections.lua
 
 # The window's tabs (Map & Quest Log, Investments, Talents, Professions, Settings) and Investments: Smart Vendor,
 # Shopping List, the merchant's highlights, the Auction House's list (v0.3.0-v0.3.5; ValhallaInvestDB);

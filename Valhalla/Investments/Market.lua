@@ -163,9 +163,10 @@ M.COLS = {
 		{ key = "each", label = L["Profit/item"], x = 334, w = 80, value = function(e) return e.each end },
 		{ key = "margin", label = L["Margin"], x = 418, w = 46, value = function(e) return e.margin end },
 		{ key = "listed", label = L["Listed"], x = 468, w = 42, value = function(e) return e.listed end },
-		{ key = "can", label = L["Can Make/Own"], x = 554, w = 56, value = function(e) return M.CanOwn(e) end },   -- (1.2.6: Own + Can make)
-		{ key = "total", label = L["Total"], alt = L["Total (stack)"], x = 614, w = 90, value = function(e) if M.PerStack() then return M.CraftStackTotal(e) end return M.CraftCountTotal(e) end },   -- (1.2.72: off = Can Make/Own count; on = 20 items)
-		{ key = "addsl", label = L["Add SL"], x = 708, w = 34, button = true },   -- (1.2.7: a + per row, no sort)
+		{ key = "can", label = L["Can Make"], alt = L["Can Make/Own"], x = 554, w = 56, value = function(e) return M.CanOwn(e) end },   -- (1.2.76: Can make only; Incl. owned: Own + Can make)
+		{ key = "total", label = L["Total"], alt = L["Total (stack)"], x = 614, w = 90, value = function(e) if M.PerStack() then return M.CraftStackTotal(e) end return M.CraftCountTotal(e) end },   -- (1.2.72 / 1.2.76: off = the Can Make column's count; on = 20 items)
+		{ key = "best", label = L["Best"], x = 708, w = 120, first = "desc", value = function(e) return M.CraftBestGap(e) end },   -- (1.2.73: craft net vs mats net, same quantity as Total)
+		{ key = "addsl", label = L["Add SL"], x = 832, w = 34, button = true },   -- (1.2.7: a + per row, no sort)
 	},
 	-- (Crafts' columns for a gathered item, no Cost: Sell at the AH's lowest, Profit/item after the cut, Have, Total)
 	harvest = {
@@ -223,11 +224,9 @@ function M.Flip(sorted, list, key)
 	for k = last + 1, #sorted do out[#out + 1] = sorted[k] end
 	return out
 end
-function M.SortBy(rows, list, key, desc)
-	local cols = M.COLS[list]
-	local c = ColOf(cols, key)
-	local v = {}
-	for _, e in ipairs(rows) do v[e] = c.value(e) end
+-- (1.2.82) the comparator of M.SortBy, over the values v[row] (empty values last either way; ties by id): one
+-- order for the full sort and for Scan results' sliced sort, so both give the same list
+function M.SortLess(v, desc)
 	local function Cmp(x, y, down)
 		if x == y then return nil end
 		if x == nil then return false end
@@ -235,14 +234,21 @@ function M.SortBy(rows, list, key, desc)
 		if down then return x > y end
 		return x < y
 	end
-	table.sort(rows, function(a, b)
+	return function(a, b)
 		local r = Cmp(v[a], v[b], desc)
 		if r ~= nil then return r end
 		-- (v0.4.2.7) equal values: no other column decides; a fixed hidden order, the item's ID number (then the recipe's)
 		local ia, ib = a.out or a.id or 0, b.out or b.id or 0
 		if ia ~= ib then return ia < ib end
 		return (a.id or 0) < (b.id or 0)
-	end)
+	end
+end
+function M.SortBy(rows, list, key, desc)
+	local cols = M.COLS[list]
+	local c = ColOf(cols, key)
+	local v = {}
+	for _, e in ipairs(rows) do v[e] = c.value(e) end
+	table.sort(rows, M.SortLess(v, desc))
 	return rows
 end
 
@@ -257,7 +263,7 @@ local function Arrow(tex, dir)
 end
 -- (v0.4.2.7) the widths measured with the game's own font: a column as wide as the wider of its title (one line, or two
 -- when the row's too narrow for all on one) plus the arrow, and its widest value; the name column takes what's left
-M.ROW_W = { results = 700, mine = 700, craft = 800, harvest = 800 }
+M.ROW_W = { results = 700, mine = 700, craft = 920, harvest = 800 }   -- (1.2.73: craft +120 for Best)
 M.NAME_MIN = 190
 M.ARROW_W, M.HEAD_PAD, M.CELL_PAD, M.COL_GAP = 12, 9, 8, 4
 M.ADD_W = 20   -- (1.2.7: Add SL's + button)
@@ -400,7 +406,9 @@ function M.Samples(rows, list)
 				end
 			end
 			if max then
-				if M.MONEY_KEYS[c.key] then out[c.key] = (neg and "-" or "") .. I.Scan.Money(max)
+				if c.key == "best" and list == "craft" then
+					out[c.key] = (neg and "Mats +" or "Craft +") .. I.Scan.Money(max)
+				elseif M.MONEY_KEYS[c.key] then out[c.key] = (neg and "-" or "") .. I.Scan.Money(max)
 				elseif c.key == "margin" then out[c.key] = ("%d%%"):format(math.floor(max * 100 + 0.5))
 				elseif c.key == "known" then out[c.key] = "*"
 				else out[c.key] = tostring(math.floor(max)) end
@@ -761,8 +769,9 @@ M.HEAD_TIPS = {
 		each = function() return "Per item made: Sell at less the AH's " .. CutPct() .. " cut, less Cost/item." end,
 		margin = "Profit as a share of the cost to make (per item or per craft: the same). \"-\": the reagents cost nothing.",
 		listed = "Units of it on the AH now.",
-		can = "Own + Can make. Own: how many of the item you already have (per Count: None 0, Bags only, Bags + bank). Can make: with Owned, how many crafts your reagents make; with Market, how many the Invest Amount buys (0 without one). Hover a number for its split: Own N + Can make M. Total uses this count (Own + Can make).",
-		total = function() return "Profit/item x the Can Make/Own count (the number in that column). Market: Profit/item x that count. Owned: Sell at x that count, less the AH's " .. CutPct() .. " cut. \"-\": the count is 0, or there's no price. Per stack on: Total is for 20 of the item." end,
+		can = function() local col = M.CanLabel(); local how = M.InclOwned() and "Own + Can make." or "Can make only (Incl. owned off: the profession window's count)." return col .. ": " .. how .. " Own: how many of the item you already have (per Count: None 0, Bags only, Bags + bank). Can make: with Owned, how many crafts your reagents make; with Market, how many the Invest Amount buys (0 without one). Hover a number for its split: Own N + Can make M. Total and Best use the number in this column." end,
+		total = function() return "Profit/item x the number in the Can Make (or Can Make/Own) column. Market: Profit/item x that count. Owned: Sell at x that count, less the AH's " .. CutPct() .. " cut. \"-\": the count is 0, or there's no price. Per stack on: Total is for 20 of the item." end,
+		best = function() return "Crafting the item vs selling its materials, after the AH's " .. CutPct() .. " cut, for the same quantity as Total (Per stack: 20 of the item; off: the Can Make or Can Make/Own count, or one craft if that is 0). Craft +: the crafted item sells for more. Mats +: the materials do. Even: the same. \"-\": no sell price, or a material has no price. Deposits and sell speed aren't counted." end,
 		addsl = "Add SL: the + adds the item this craft makes to a shopping list. Pick which list (the active one is first), or New list... It adds 1; the chat says so, and Undo takes it back.",
 	},
 	harvest = {
@@ -981,7 +990,7 @@ function M.CraftStackLine(e)
 	end
 	return L["Per stack: 20 items, sale after the AH's cut = %s"]:format(v)
 end
--- (1.2.72) Craft with Per stack off: Total uses the Can Make/Own count shown in that column.
+-- (1.2.72 / 1.2.76) Craft with Per stack off: Total uses the Can Make column's count (Can make only, or Own + Can make with Incl. owned).
 -- Market: Profit/item (e.each) x count. Owned: Sell at x count, less the house's AH cut (S.Cut).
 -- nil ("-") when the count is 0 or there's no price. Per stack on stays CraftStackTotal (20 items).
 function M.CraftCountTotal(e)
@@ -993,6 +1002,93 @@ function M.CraftCountTotal(e)
 	end
 	if not e.sell then return nil end
 	return e.sell * n * (1 - S().Cut(M.House()))
+end
+-- (1.2.73) Best: craft the item vs sell the materials, after the house's AH cut (S.Cut), for the same
+-- quantity as Total. Craft net = Sell x items x (1-cut). Mats net = the materials' market prices (the
+-- same unit prices the Cost column uses: AH or vendor, for every reagent, not Owned-free cost) x (1-cut).
+-- Gap = craft net - mats net. Per stack on: 20 items. Off: the Can Make column's count, or one craft if that is 0
+-- (so the decision still shows). nil ("-") when the sell price or any material price is missing.
+function M.CraftMatsMarket(e)
+	if not e or not e.parts or #e.parts == 0 then return nil end
+	local sum = 0
+	for _, p in ipairs(e.parts) do
+		if not p.unit then return nil end
+		sum = sum + p.n * p.unit
+	end
+	return sum
+end
+function M.CraftBestItems(e)
+	if M.PerStack() then return M.CRAFT_STACK_N, "stack" end
+	local n = (e and M.CanOwn(e)) or 0
+	if n > 0 then return n, "count" end
+	local q = tonumber(e and e.qty) or 1
+	if q <= 0 then q = 1 end
+	return q, "craft"
+end
+function M.CraftBest(e)
+	if not e or not e.sell then return nil end
+	local matsCraft = M.CraftMatsMarket(e)
+	if not matsCraft then return nil end
+	local q = tonumber(e.qty) or 1
+	if q <= 0 then q = 1 end
+	local items, basis = M.CraftBestItems(e)
+	local cut = S().Cut(M.House())
+	local craftNet = e.sell * items * (1 - cut)
+	local matsNet = matsCraft * (items / q) * (1 - cut)
+	return craftNet, matsNet, craftNet - matsNet, items, basis, cut
+end
+function M.CraftBestGap(e)
+	local _, _, gap = M.CraftBest(e)
+	return gap
+end
+function M.CraftBestText(e)
+	local _, _, gap = M.CraftBest(e)
+	if gap == nil then return nil end
+	local c = math.floor(gap + 0.5)
+	if c == 0 then return L["Even"] end
+	if c > 0 then return L["Craft +%s"]:format(S().Money(c)) end
+	return L["Mats +%s"]:format(S().Money(-c))
+end
+function M.CraftBestCell(fs, e)
+	local text = M.CraftBestText(e)
+	if not text then fs:SetText("-") fs._loss = nil fs:SetTextColor(unpack(GREY)) return end
+	local _, _, gap = M.CraftBest(e)
+	local c = math.floor((gap or 0) + 0.5)
+	fs:SetText(text)
+	if c > 0 then fs._loss = nil fs:SetTextColor(unpack(GREEN))
+	elseif c < 0 then fs._loss = true fs:SetTextColor(unpack(RED))
+	else fs._loss = nil fs:SetTextColor(1, 1, 1) end
+end
+function M.CraftBestLines(e)
+	local craftNet, matsNet, gap, items, basis, cut = M.CraftBest(e)
+	if not craftNet then return { L["Best: - (no sell price, or a material has no price)."] } end
+	local Money = S().Money
+	local qty
+	if basis == "stack" then qty = L["for 20 of the item"]
+	elseif basis == "count" then qty = L["for %s %d"]:format(M.CanLabel(), items)
+	else qty = L["for one craft (%s is 0)"]:format(M.CanLabel()) end
+	local pct = math.floor(cut * 100 + 0.5)
+	local c = math.floor(gap + 0.5)
+	local which
+	if c > 0 then which = L["Craft +%s"]:format(Money(c))
+	elseif c < 0 then which = L["Mats +%s"]:format(Money(-c))
+	else which = L["Even"] end
+	local out = {
+		L["Best %s, after the %d%% AH cut: %s"]:format(qty, pct, which),
+		L["  Craft net: %s"]:format(Money(craftNet)),
+		L["  Mats net: %s"]:format(Money(matsNet)),
+	}
+	local q = tonumber(e.qty) or 1
+	if q <= 0 then q = 1 end
+	local crafts = items / q
+	for _, p in ipairs(e.parts or {}) do
+		local name = (I.ItemName and I.ItemName(p.id)) or (I.Views and I.Views.ItemData(p.id)) or L["Item #%d"]:format(p.id)
+		local n = p.n * crafts
+		local raw = n * p.unit
+		out[#out + 1] = L["    %s: %s x %s = %s"]:format(name, tostring(n == math.floor(n) and math.floor(n) or n), Money(p.unit), Money(raw))
+	end
+	out[#out + 1] = L["Deposits and sell speed aren't counted."]
+	return out
 end
 -- (1.2.26) Harvest's tooltip with Per stack: the AH lines (unless the tooltip already has them) and the stack line
 function M.StackTip(id, each)
@@ -1027,9 +1123,16 @@ function M.StackLine(id, each)
 	return L["Per stack: %d x Profit/item = %s"]:format(n, v)
 end
 
--- (1.2.6) Can Make/Own: how many of the crafted item you have (per Count as shown: None, or Reagents: Market, 0;
--- Bags only; Bags + bank) plus Can make (M.Shown's, the Invest Amount's with one). Sorted by the sum. Total stays
--- Can make's (the profit of crafting them; what you own is already made), and Per stack stays one full stack.
+-- (1.2.6 / 1.2.76) Own: how many of the crafted item you have (per Count as shown: None, or Reagents: Market, 0;
+-- Bags only; Bags + bank). Can make: M.Shown's (the Invest Amount's with one).
+-- Incl. owned off (default): the column, Total and Best use Can make only. On: Own + Can make (as before 1.2.76).
+-- Hover and the row tip still say Own N + Can make M either way. Sorted by the number shown.
+function M.InclOwned()
+	return I.S and I.S.craftInclOwned and true or false
+end
+function M.CanLabel()
+	return M.InclOwned() and L["Can Make/Own"] or L["Can Make"]
+end
 function M.Own(id)
 	local c = M.CountNow()
 	if c == "none" or not id or not I.char then return 0 end
@@ -1038,8 +1141,9 @@ function M.Own(id)
 	return n
 end
 function M.CanOwn(e)
-	local own, can = M.Own(e.out), (M.Shown(e)) or 0
-	return own + can, own, can
+	local own, can = M.Own(e and e.out), (e and M.Shown(e)) or 0
+	local n = (M.InclOwned() and own or 0) + can
+	return n, own, can
 end
 function M.CanOwnLine(e)
 	local _, own, can = M.CanOwn(e)
@@ -1276,9 +1380,16 @@ end
 local function BuildMine(f, page)
 	f.offset = 0
 	f.scope = V.Radio(f, L["Count:"], { { false, L["Bags only"] }, { true, L["Bags + bank"] } },
-		function() return I.S.mineBank and true or false end, function(v) I.S.mineBank = v f.offset = 0 f.Refresh() end)
+		function() return I.S.mineBank and true or false end, function(v) I.S.mineBank = v f.offset, f.list = 0, nil f.Refresh() end)
 	f.scope:SetPoint("TOPLEFT", 8, -4)
 	V.Grid({ { frame = f.scope, title = f.scope.title, boxes = f.scope.boxes } }, M.FilterStart(f))   -- (Craft's filter columns)
+	-- (1.2.74) Gear tick next to Count (Bags only / Bags + bank). Off (default): hide weapons and armor, and leave them out of the totals.
+	f.gear = V.Check(f, L["Gear"], function() return I.S.mineGear and true or false end, function(v)
+		I.S.mineGear = v and true or false
+		f.offset, f.list = 0, nil
+		f.Refresh()
+	end)
+	f.gear:SetPoint("LEFT", f.scope, "LEFT", (f.scope.right or 0) + 8, 0)
 	-- (v0.4.2.6) the headers sort (M.COLS.mine: the rows' own columns)
 	f.head = M.Headers(f, -28, "mine", function() f.offset = 0 f.Refresh() end)
 	f.sortButtons = f.head.buttons
@@ -1305,9 +1416,9 @@ local function BuildMine(f, page)
 	function f.Refresh(keep)
 		local house = M.House()
 		if house ~= f.house then f.offset, f.house = 0, house end   -- (another house: page 1)
-		local tag = M.SortTag("mine")
+		local tag = M.SortTag("mine") .. "|" .. tostring(I.S.mineBank and true or false) .. "|" .. tostring(I.S.mineGear and true or false)
 		if not keep or not f.list or f.sortTag ~= tag then
-			f.list, f.sums = S().Mine(house, I.S.mineBank)
+			f.list, f.sums, f.hidden = S().Mine(house, I.S.mineBank, I.S.mineGear and true or false)
 			M.SortList(f.list, "mine")
 			local ids = {}
 			if M.NeedsData("mine") then for _, e in ipairs(f.list) do ids[#ids + 1] = e.id end end
@@ -1315,11 +1426,12 @@ local function BuildMine(f, page)
 			f.sortTag = tag
 		end
 		f.scope.Update()
+		f.gear.Update()
 		f.head.Update()
 		f.Clamp()
 		local list, shown = f.list, {}
 		f.empty:SetShown(#list == 0)
-		f.empty:SetText(L["Nothing in your bags yet."])
+		f.empty:SetText((f.hidden or 0) > 0 and L["Nothing in your bags yet (gear is hidden)."] or L["Nothing in your bags yet."])
 		for i, r in ipairs(f.rows) do
 			local e = i <= f.per and list[f.offset + i]
 			if e then
@@ -1539,55 +1651,307 @@ end
 -- Scan results: every item of the last full scan, searchable and sortable
 --------------------------------------------------------------------------------
 
--- (1.2.0) a house's last scan read once: { key, house, all, byId, orders, desc } (a new scan: read again)
-function M.ResultsCache(f, house)
+-- (1.2.82) A house's last full scan, prepared a little each frame (about M.RESULTS_BUDGET ms) instead of all at once
+-- when Scan results is opened: the scan's rows read, then the column asked for sorted (and the other way flipped
+-- from it). One cache per house, kept for the session (M.resultCaches[house]); a new scan makes a new one, and
+-- the older one's list stays on screen until the new one is ready. The work runs as a coroutine that yields
+-- when the frame's time is spent, so it resumes where it stopped; after a full scan, and at login when Scan
+-- results was the tab last used, it is prepared before anyone opens the view.
+M.RESULTS_BUDGET = 4     -- ms of work a frame
+M.RESULTS_CHUNK = 512    -- rows sorted at a time (table.sort), then merged
+M.RESULTS_CHECK = 64     -- rows between two looks at the clock
+M.RESULTS_SYNC = false   -- true: all work at once (the box's tests; also what a job that failed twice falls back to)
+M.resultCaches = {}      -- [house] = cache
+M.resultsBuilds = 0      -- caches made (the tests count them)
+local RQ, rframe = {}, nil
+local function MS() return ns.Util.MS() end
+local function LName(e)
+	local l = e.lname
+	if l == nil and e.name then l = e.name:lower() e.lname = l end
+	return l
+end
+M.LName = LName
+
+-- the house's cache for its last full scan: made (empty) when there is a new scan; { key, house, all, byId, orders,
+-- desc, want, wanted, on, prev }. prev: the older scan's cache while this one is not ready (its list stays shown)
+function M.ResultsFor(house)
 	local m = S().Market(house)
 	local _, at = S().LastScan(house, "full")
 	local key = ("%s:%d:%s"):format(house, m and m.scans and #m.scans or 0, tostring(at or ""))
-	local C = f.cache
-	if C and C.key == key then return C end
-	C = { key = key, house = house, all = {}, byId = {}, orders = {}, desc = {} }
-	for id in pairs(m and m.cur or {}) do
-		local c = S().Cur(house, id)
-		if c and not c.quick then
-			local name = V.ItemData(id)
-			local e = { id = id, name = name, lname = name and name:lower(), min = c.min, units = c.units, auctions = c.auctions or 0 }
-			C.all[#C.all + 1] = e
-			C.byId[id] = e
-		end
+	local old = M.resultCaches[house]
+	if old and old.key == key then return old end
+	local prev
+	if old then
+		old.dead = true
+		prev = next(old.orders) and old or old.prev
+		old.prev = nil
 	end
-	f.cache = C
-	f.cacheBuilds = (f.cacheBuilds or 0) + 1
+	local C = { key = key, house = house, all = {}, byId = {}, orders = {}, desc = {}, want = {}, wanted = {}, on = {}, prev = prev }
+	M.resultCaches[house] = C
+	M.resultsBuilds = M.resultsBuilds + 1
 	return C
 end
+-- every house's cache dropped (a cold start: the tests; the caches are made again when asked for)
+function M.ResultsDrop()
+	for h, C in pairs(M.resultCaches) do C.dead = true M.resultCaches[h] = nil end
+	RQ = {}
+	if rframe then rframe:Hide() end
+end
+
 -- a row's 7-day change, worked out once a scan (nil: none)
 function M.ResultChange(C, e)
 	if not e then return nil end
 	if not e.changed then e.change, e.changed = M.Change(C and C.house or M.House(), e.id), true end
 	return e.change
 end
--- a column's order: sorted once (low to high), flipped for high to low
-function M.ResultsOrder(C, key, desc)
-	local asc = C.orders[key]
-	if not asc then
-		if key == "change" then for _, e in ipairs(C.all) do M.ResultChange(C, e) end end
-		asc = {}
-		for i, e in ipairs(C.all) do asc[i] = e end
-		M.SortBy(asc, "results", key, false)
-		C.orders[key], C.desc[key] = asc, nil
-		C.sorts = (C.sorts or 0) + 1
+
+-- the job (a coroutine body): read the rows, then each column asked for. Check() yields when the time is spent.
+-- (1.2.83) an item's name for Scan results: C_Item.GetItemNameByID (no link string made per row), else GetItemInfo
+-- (V.ItemData), else the name the scans remembered (I.KnownName)
+function M.RowName(id)
+	local NameOf = C_Item and C_Item.GetItemNameByID
+	if NameOf then
+		local okn, nm = pcall(NameOf, id)
+		if okn and type(nm) == "string" and nm ~= "" then return nm end
 	end
-	if not desc then return asc end
-	if not C.desc[key] then C.desc[key] = M.Flip(asc, "results", key) end
-	return C.desc[key]
+	local n = V.ItemData(id)
+	if n then return n end
+	n = I.KnownName and I.KnownName(id)
+	if type(n) == "string" and n ~= "" then return n end
+	return nil
+end
+
+local function ReadRows(C, Check)
+	local m = S().Market(C.house)
+	local cur = m and m.cur or {}
+	local ids = {}
+	for id in pairs(cur) do ids[#ids + 1] = id end
+	C.phase, C.n, C.total = "read", 0, #ids
+	local all, byId, every = C.all, C.byId, M.RESULTS_CHECK
+	local RowName = M.RowName
+	for i = 1, #ids do
+		local id = ids[i]
+		local s = cur[id]
+		if type(s) == "string" then
+			-- (S.Cur's line, read straight into the row: no table for it). (1.2.83) a quick-only line ("q") is left out;
+			-- a full-scan member a quick scan updated (",q") is in, with the quick min and units
+			local min, units, auctions, _, kind = S().ParseCur(s)
+			if min and kind ~= "quick" then
+				local e = { id = id, name = RowName(id), min = min, units = units, auctions = tonumber(auctions) or 0 }
+				all[#all + 1] = e
+				byId[id] = e
+			end
+		end
+		if i % every == 0 then C.n = i Check() end
+	end
+	C.n = #ids
+	C.read = true
+end
+local function SortColumn(C, key, Check)
+	local col = ColOf(M.COLS.results, key)
+	if not col then return end
+	local gen = C.nameGen
+	local all, n, every = C.all, #C.all, M.RESULTS_CHECK
+	-- the column's value of every row (7-day change: worked out here, a little each frame)
+	C.phase, C.n, C.total = "values", 0, n
+	local v = {}
+	for i = 1, n do
+		local e = all[i]
+		if key == "change" then M.ResultChange(C, e) end
+		v[e] = col.value(e)
+		if i % every == 0 then C.n = i Check() end
+	end
+	-- runs sorted by table.sort, then merged
+	C.phase, C.n = "sort", 0
+	local less = M.SortLess(v, false)
+	local runs, size = {}, M.RESULTS_CHUNK
+	local i = 1
+	while i <= n do
+		local part, k = {}, 0
+		for j = i, math.min(n, i + size - 1) do k = k + 1 part[k] = all[j] end
+		table.sort(part, less)
+		runs[#runs + 1] = part
+		i = i + size
+		C.n = math.min(n, i - 1)
+		Check()
+	end
+	while #runs > 1 do
+		local nxt = {}
+		for r = 1, #runs, 2 do
+			local a, b = runs[r], runs[r + 1]
+			if not b then nxt[#nxt + 1] = a
+			else
+				local out, ia, ib, na, nb, k = {}, 1, 1, #a, #b, 0
+				while ia <= na and ib <= nb do
+					local x, y = a[ia], b[ib]
+					k = k + 1
+					if less(y, x) then out[k] = y ib = ib + 1 else out[k] = x ia = ia + 1 end
+					if k % 256 == 0 then Check() end
+				end
+				while ia <= na do k = k + 1 out[k] = a[ia] ia = ia + 1 end
+				while ib <= nb do k = k + 1 out[k] = b[ib] ib = ib + 1 end
+				nxt[#nxt + 1] = out
+				Check()
+			end
+		end
+		runs = nxt
+	end
+	local asc = runs[1] or {}
+	-- the other way: the groups of equal values in reverse, each group's own order kept, empty last (M.Flip's)
+	local vals, last = {}, 0
+	for k = 1, n do vals[k] = v[asc[k]] if vals[k] ~= nil then last = k end if k % every == 0 then Check() end end
+	local flip, k = {}, last
+	while k >= 1 do
+		local j = k
+		while j > 1 and vals[j - 1] == vals[k] do j = j - 1 end
+		for q = j, k do flip[#flip + 1] = asc[q] end
+		k = j - 1
+		Check()
+	end
+	for q = last + 1, n do flip[#flip + 1] = asc[q] end
+	C.orders[key], C.desc[key] = asc, flip
+	C.sorts = (C.sorts or 0) + 1
+	-- (names that came in while it ran: sorted again when next asked for; this order serves meanwhile)
+	if key == "name" and C.nameGen ~= gen then C.nameStale = true end
+end
+local function Job(C)
+	local function Check() if MS() >= C.deadline then coroutine.yield() end end
+	if not C.read then ReadRows(C, Check) end
+	while C.want[1] do
+		local key = table.remove(C.want, 1)
+		SortColumn(C, key, Check)
+		C.wanted[key] = nil
+	end
+	C.phase = nil
+end
+
+local function Fire(C, done)
+	for f, fn in pairs(C.on) do
+		local ok, err = pcall(fn, C, done)
+		if not ok and geterrorhandler then geterrorhandler()(err) end
+	end
+end
+local function Dequeue(C)
+	for i = #RQ, 1, -1 do if RQ[i] == C then table.remove(RQ, i) end end
+	C.queued = nil
+end
+-- one resume of C's job; true when it has finished all it was asked for
+local function Step(C)
+	if not C.co or coroutine.status(C.co) == "dead" then C.co = coroutine.create(function() Job(C) end) end
+	local ok, err = coroutine.resume(C.co)
+	if not ok then
+		C.co, C.failures = nil, (C.failures or 0) + 1
+		C.want, C.wanted = {}, {}
+		if C.failures >= 2 then C.broken = true end
+		Dequeue(C)
+		if geterrorhandler then geterrorhandler()(err) end
+		return true, err
+	end
+	if coroutine.status(C.co) == "dead" then
+		C.co, C.prev = nil, nil
+		Dequeue(C)
+		return true
+	end
+	return false
+end
+
+-- the frames' share: runs from an OnUpdate on a frame that is shown only while there is work
+function M.ResultsPump(budget)
+	local deadline = MS() + (budget or M.RESULTS_BUDGET)
+	while RQ[1] do
+		local C = RQ[1]
+		if C.dead or M.resultCaches[C.house] ~= C then Dequeue(C)
+		else
+			C.deadline = deadline
+			local finished, err = Step(C)
+			if not err then Fire(C, finished) end   -- (a failed job is reported once; the view is drawn again by its next ask)
+			if not finished and MS() >= deadline then break end
+		end
+		if MS() >= deadline then break end
+	end
+	if not RQ[1] and rframe then rframe:Hide() end
+end
+local function Enqueue(C)
+	if C.queued then return end
+	C.queued = true
+	RQ[#RQ + 1] = C
+	if not rframe then
+		rframe = CreateFrame("Frame")
+		rframe:SetScript("OnUpdate", function() M.ResultsPump() end)
+	end
+	rframe:Show()
+end
+function M.ResultsDriver() return rframe end   -- (the tests)
+-- C's work all done now (the tests; a job that failed twice)
+function M.ResultsFinish(C)
+	C.deadline = math.huge
+	local guard = 0
+	while C.want[1] or (C.co and coroutine.status(C.co) ~= "dead") or not C.read do
+		guard = guard + 1
+		if guard > 100 then break end
+		local finished, err = Step(C)
+		if err then error(err, 0) end
+		if finished and not C.want[1] and C.read then break end
+	end
+	Dequeue(C)
+	C.prev = nil
+	if not RQ[1] and rframe then rframe:Hide() end
+	Fire(C, true)
+end
+-- ask for column key's order (and the other way's); queued, or done now when M.RESULTS_SYNC
+function M.ResultsWant(C, key, force)
+	if C.dead then return end
+	if C.orders[key] and not force then return end
+	if not C.wanted[key] then
+		C.wanted[key] = true
+		C.want[#C.want + 1] = key
+	end
+	if M.RESULTS_SYNC or C.broken then M.ResultsFinish(C) else Enqueue(C) end
+end
+-- the order for column key, either way, if it is ready (else nil: asked for, a callback fires when it is in)
+function M.ResultsGet(C, key, desc)
+	if key == "name" and C.nameStale and C.orders.name then
+		C.nameStale = nil
+		if M.RESULTS_SYNC or C.broken then C.orders.name, C.desc.name = nil, nil end
+		M.ResultsWant(C, key, true)
+	end
+	if not C.orders[key] then M.ResultsWant(C, key) end
+	if not C.orders[key] then return nil end
+	return desc and C.desc[key] or C.orders[key]
+end
+-- (the box's tests, and any caller that needs it now) a column's order, made now if need be
+function M.ResultsOrder(C, key, desc)
+	if not C.orders[key] then M.ResultsWant(C, key) if not C.orders[key] then M.ResultsFinish(C) end end
+	return desc and C.desc[key] or C.orders[key]
+end
+-- the older scan's list for column key, while the new one is prepared (nil: there is none)
+function M.ResultsStale(C, key, desc)
+	local p = C.prev
+	if p and p.orders[key] then return desc and p.desc[key] or p.orders[key] end
 end
 -- a name arrived: on its row; the name order made again when next asked
 function M.ResultsName(C, id)
 	local e = C.byId[id]
 	if not e then return end
-	local name = V.ItemData(id)
-	e.name, e.lname = name, name and name:lower()
-	C.orders.name, C.desc.name = nil, nil
+	e.name, e.lname = M.RowName(id), nil
+	C.nameGen = (C.nameGen or 0) + 1
+	C.nameStale = true
+end
+-- prepared before anyone opens the view: after a full scan (and a quick one, once the view has been used this
+-- session), and at login when Scan results was the tab last used
+function M.ResultsPrepare(house)
+	house = house or M.House()
+	local m = S().Market(house)
+	if not (m and next(m.cur or {})) then return end
+	local C = M.ResultsFor(house)
+	M.ResultsWant(C, (M.GetSort("results")))
+	return C
+end
+function M.ResultsAfterScan(house, kind)
+	if kind == "full" or M.resultCaches[house] then return M.ResultsPrepare(house) end
+end
+function M.ResultsAtLogin()
+	if I.S and I.S.marketSub == "results" then return M.ResultsPrepare() end
 end
 
 local function BuildResults(f, page)
@@ -1618,27 +1982,58 @@ local function BuildResults(f, page)
 	end)
 	f.count = Text(f, 11, GREY)
 	f.count:SetPoint("BOTTOMLEFT", 8, 6)
-	-- (1.2.0) one scan read once (M.ResultsCache), each column's order sorted once, the other way flipped from it;
-	-- a search filters that order; names asked for once a scan, each arrival taken into the cache alone
+	-- (1.2.0 / 1.2.82) one scan read once into the house's cache (M.ResultsFor), each column's order sorted once, the
+	-- other way flipped from it; a search filters that order; names asked for once a scan, each arrival taken into
+	-- the cache alone. (1.2.82) The cache and the order are prepared a little each frame (M.ResultsGet): until the
+	-- order is ready the view keeps the list it had (the older scan's, or the one before the sort changed), or is empty;
+	-- a note says how far it is, and the view is drawn again when it is in.
+	f.prepNote = Text(f, 11, GREY)
+	f.prepNote:SetPoint("TOPRIGHT", -8, -6)
+	f.prepNote:SetJustifyH("RIGHT")
+	f.prepNote:Hide()
+	local function Prep(C)
+		if f.preparing and C == f.cache then
+			if f.loadNote and f.loadNote:IsShown() then f.prepNote:Hide() return end   -- (the names' note has this place)
+			f.prepNote:SetText((C.total and C.total > 0) and L["Preparing Scan results... %d of %d"]:format(C.n or 0, C.total) or L["Preparing Scan results..."])
+			f.prepNote:Show()
+		end
+	end
+	function f.OnJob(C, done)
+		if C ~= f.cache or f.inBuild then return end   -- (a job finished inside Build: Build goes on itself)
+		if not done then Prep(C) return end
+		f.dirty = true
+		if f:IsVisible() and page.current == f.view then f.Redraw() end
+	end
 	function f.Build()
+		f.inBuild = true
 		local house = M.House()
-		local C = M.ResultsCache(f, house)
+		local C = M.ResultsFor(house)
+		if f.cache ~= C then f.cache = C f.cacheBuilds = (f.cacheBuilds or 0) + 1 end
+		C.on[f] = f.OnJob
 		local key, desc = M.GetSort("results")
-		local order = M.ResultsOrder(C, key, desc)
+		local order = M.ResultsGet(C, key, desc)
+		f.preparing = order == nil
+		local base = order
+		if order then f.order, f.orderHouse = order, house
+		else base = (f.orderHouse == house and f.order) or M.ResultsStale(C, key, desc) end
 		local q = (f.search:GetText() or ""):lower()
 		local list
-		if q == "" then list = order
+		if q == "" then list = base or {}
 		else
 			list = {}
-			for _, e in ipairs(order) do if e.lname and e.lname:find(q, 1, true) then list[#list + 1] = e end end
+			for _, e in ipairs(base or {}) do
+				local ln = M.LName(e)
+				if ln and ln:find(q, 1, true) then list[#list + 1] = e end
+			end
 		end
-		if (M.NeedsData("results") or q ~= "") and not C.fetched then
+		if (M.NeedsData("results") or q ~= "") and C.read and not C.fetched then
 			C.fetched = true
 			local ids = {}
 			for _, e in ipairs(C.all) do if not e.name then ids[#ids + 1] = e.id end end
 			M.Fetch(f, ids, function() f.dirty = true f.Refresh(true) end, -6, function(id) M.ResultsName(C, id) end)
 		end
 		f.list, f.house = list, house
+		f.inBuild = nil
 	end
 	function f.Refresh(keep)
 		local house = M.House()
@@ -1670,7 +2065,9 @@ local function BuildResults(f, page)
 			end
 		end
 		local sc, at = S().LastScan(f.house, "full")
-		f.count:SetText(#list == 0 and L["No full scan of this house yet."]
+		f.prepNote:SetShown(f.preparing and true or false)
+		if f.preparing then Prep(f.cache) end
+		f.count:SetText(#list == 0 and f.preparing and "" or #list == 0 and L["No full scan of this house yet."]
 			or L["%d items (showing %d-%d). Full scan %s, %d auctions."]:format(#list, f.offset + 1, math.min(#list, f.offset + f.per), S().Age(at), sc and sc.n or 0))
 		f.UpdatePager()
 		return shown
@@ -1696,7 +2093,7 @@ function M.CraftStatus(name, recipes, live, priced, cut, age, unknown, skipped)
 	if (skipped or 0) > 0 then t = t .. L["; %d skipped"]:format(skipped) end
 	return t .. "."
 end
-M.CRAFT_W = 800            -- (v0.4.2.7: the rows' width, M.ROW_W.craft; was 706)
+M.CRAFT_W = 920            -- (1.2.73: room for Best; harvest stays 800. v0.4.2.7 was 800, then 706)
 M.COUNT_GAP, M.INVEST_W, M.INVEST_Y = 14, 100, -53   -- (1.2.6: the Count dropdown after Per stack; the Invest Amount box on the Reagents row)
 local STAR = "|cffffd100*|r"
 
@@ -1760,22 +2157,28 @@ local function BuildCraft(f, page)
 	f.owned:SetPoint("TOPLEFT", 8, -54)
 	-- (v0.4.2.1) the second row, Show:, its boxes in the same columns as Reagents' (measured: no label over a box)
 	f.showRow = CreateFrame("Frame", nil, f)
-	f.showRow:SetSize(420, 18)
+	f.showRow:SetSize(560, 18)
 	f.showRow:SetPoint("TOPLEFT", 8, -76)
 	f.showTitle = Text(f.showRow, 12)
 	f.showTitle:SetPoint("LEFT")
 	f.showTitle:SetText(L["Show:"])
 	f.known = V.Check(f.showRow, L["Known only"], function() return I.S.craftKnownOnly end, function(v) I.S.craftKnownOnly = v page:Refresh() end)
-	-- (1.2.6 / 1.2.71 / 1.2.72) Per stack on: Craft Total = 20 items after the cut (Market also less cost); off: Can Make/Own count
+	-- (1.2.6 / 1.2.71 / 1.2.72) Per stack on: Craft Total = 20 items after the cut (Market also less cost); off: the Can Make column
 	f.perStack = V.Check(f.showRow, L["Per stack"], function() return I.S.craftPerStack end, function(v) I.S.craftPerStack = v and true or false f.offset = 0 page:Refresh() end)
+	-- (1.2.76) Incl. owned, next to Per stack: off (default): Can Make is Can make only; on: Own + Can make, as before
+	f.inclOwned = V.Check(f.showRow, L["Incl. owned"], function() return I.S.craftInclOwned and true or false end, function(v)
+		I.S.craftInclOwned = v and true or false
+		f.offset = 0
+		page:Refresh()
+	end)
 	V.Grid({
 		{ frame = f.owned, title = f.owned.title, boxes = f.owned.boxes },
-		{ frame = f.showRow, title = f.showTitle, boxes = { f.known, f.perStack } },
+		{ frame = f.showRow, title = f.showTitle, boxes = { f.known, f.perStack, f.inclOwned } },
 	}, M.FilterStart(f))
-	-- (v0.4.2.8) Count: None | Bags only | Bags + bank, a dropdown (Craft's own setting); (1.2.6) on the Show row after
-	-- Per stack (its label measured)
+	-- (v0.4.2.8) Count: None | Bags only | Bags + bank, a dropdown (Craft's own setting); (1.2.6 / 1.2.76) on the Show row after
+	-- Incl. owned (next to Per stack; its label measured)
 	f.countDrop = DropMenu(f, 200, #M.COUNTS, function(v) I.S.craftCount = v f.offset = 0 page:Refresh() end)
-	f.countX = math.ceil(f.perStack.col + 16 + 6 + (f.perStack.labelW or 0) + M.COUNT_GAP)
+	f.countX = math.ceil(f.inclOwned.col + 16 + 6 + (f.inclOwned.labelW or 0) + M.COUNT_GAP)
 	f.countDrop:SetPoint("LEFT", f.showRow, "LEFT", f.countX, 0)
 	f.countDrop:SetPoint("TOP", f.showRow, "TOP", 0, 1)
 	local function CountEntries() local out = {} for i, x in ipairs(M.COUNTS) do out[i] = { x[1], L[x[2]] } end return out end
@@ -1867,10 +2270,11 @@ local function BuildCraft(f, page)
 			local out = C.Lines(r.e, r.house, M.SearchIn() == "all" and M.ReagentHit(f.filter:GetText()) or nil) or {}   -- (1.2.27: the reagents the filter matched, marked)
 			if M.PerStack() then out[#out + 1] = M.CraftStackLine(r.e) end   -- (1.2.70: 20 items of Sell at)
 			out[#out + 1] = L["Can Make/Own: "] .. M.CanOwnLine(r.e)   -- (1.2.6)
+			for _, line in ipairs(M.CraftBestLines(r.e)) do out[#out + 1] = line end   -- (1.2.73)
 			return out
 		end
 		r.craft = M.Cells(r, "craft")
-		for k, fs in pairs(r.craft) do r[k] = fs end   -- (r.cost, r.sell, r.each, r.margin, r.listed, r.can, r.total)
+		for k, fs in pairs(r.craft) do r[k] = fs end   -- (r.cost, r.sell, r.each, r.margin, r.listed, r.can, r.total, r.best)
 		-- (1.2.6) Can Make/Own's number: hover for Own N + Can make M
 		r.canHit = CreateFrame("Frame", nil, r)
 		r.canHit:SetAllPoints(r.can)
@@ -1974,9 +2378,12 @@ local function BuildCraft(f, page)
 		local house = M.House()
 		f.owned.Update() f.known.Update() f.count.Update()
 		-- (1.2.6 / 1.2.70) Craft: Total (stack), Cost and Profit (one craft); Harvest: only Total (stack)
-		f.head.craftStrip.Update(M.PerStack() and { total = L["Total (stack)"], cost = L["Cost"], each = L["Profit"] } or nil)
+		local craftLabs = { can = M.CanLabel() }
+		if M.PerStack() then craftLabs.total, craftLabs.cost, craftLabs.each = L["Total (stack)"], L["Cost"], L["Profit"] end
+		f.head.craftStrip.Update(craftLabs)
 		f.head.harvestStrip.Update(M.PerStack() and { total = L["Total (stack)"] } or nil)
 		if f.perStack then f.perStack.Update() end
+		if f.inclOwned then f.inclOwned.Update() end
 		local profs = C.Professions()
 		f.profs = profs
 		if #profs == 0 then
@@ -2066,8 +2473,10 @@ local function BuildCraft(f, page)
 				end
 				r.margin:SetText(e.margin and ("%d%%"):format(math.floor(e.margin * 100 + 0.5)) or "-")
 				r.listed:SetText(tostring(e.listed))
-				r.can:SetText(tostring((M.CanOwn(e))))   -- (1.2.6: Own + Can make)
+				r.can:SetText(tostring((M.CanOwn(e))))   -- (1.2.76: Can make only, or Own + Can make with Incl. owned)
+			if r.canHit and r.canHit.tip then r.canHit.tip.title = M.CanLabel() end
 				if M.PerStack() then Signed(r.total, M.CraftStackTotal(e)) else Signed(r.total, M.CraftCountTotal(e)) end   -- (1.2.72: off uses the Can Make/Own count)
+				M.CraftBestCell(r.best, e)   -- (1.2.73)
 				shown[#shown + 1] = e.out
 				for _, part in ipairs(e.parts) do shown[#shown + 1] = part.id end
 				r:Show()
@@ -2097,6 +2506,7 @@ M.TIPS = {
 	search = { L["Search"], L["Show only names containing this text. Shift-click an item to fill it in."] },
 	bags = { L["Bags only"], L["Count only what's in your bags."] },
 	bank = { L["Bags + bank"], L["Count your bags and your bank (as you last saw it)."] },
+	gear = { L["Gear"], L["When ticked, weapons and armor (including rings, trinkets, cloaks, shields and off-hands) are included in the list and the totals at the bottom. Off (the default): they're hidden, and the totals leave them out. Bags are not gear."] },
 	day = { L["1 day"], L["Prices over the last 24 hours."] },
 	week = { L["7 days"], L["Prices over the last 7 days."] },
 	craftProf = { L["Profession"], L["Pick a profession. * = yours."] },
@@ -2108,9 +2518,10 @@ M.TIPS = {
 	market = { L["Market"], L["Price every reagent at the AH's lowest, or a vendor's if cheaper."] },
 	free = { L["Owned"], L["Reagents you have (per Count) cost nothing; the rest at market price. Can make: what yours make. The Invest Amount is off (greyed)."] },
 	knownCrafts = { L["Known only"], L["Only recipes you have learned."] },
-	perStack = { L["Per stack"], L["Crafts: Cost, Sell at and Profit are for one craft (x2: two of the item). Total (stack) is 20 items: Market subtracts the AH's cut and the market reagent cost; Owned subtracts only the AH's cut. Harvest: Total is still Profit/item x the game's stack size. Can Make/Own and Have stay as they are."] },
+	perStack = { L["Per stack"], L["Crafts: Cost, Sell at and Profit are for one craft (x2: two of the item). Total (stack) is 20 items: Market subtracts the AH's cut and the market reagent cost; Owned subtracts only the AH's cut. Harvest: Total is still Profit/item x the game's stack size. Can Make and Have stay as they are."] },
+	inclOwned = { L["Incl. owned"], L["When ticked, Can Make/Own is Own + Can make (as before 1.2.76), and Total and Best use that number. Off (the default): the column is Can make only, matching the profession window; Total and Best use that. Hover the number for Own N + Can make M either way. Own is 0 with Count: None and with Reagents: Market."] },
 	knownHarvest = { L["Known only"], L["Hide what's above your skill. Items with no level data stay."] },
-	craftCount = { L["Count"], L["What Can Make/Own, Have and owned reagents count: None (buy everything), your bags, or bags and bank (as last seen). With Reagents: Market it's greyed and None (Owned brings your choice back)."] },
+	craftCount = { L["Count"], L["What Own, Can make, Have and owned reagents count: None (buy everything), your bags, or bags and bank (as last seen). With Reagents: Market it's greyed and None (Owned brings your choice back)."] },
 	invest = { L["Invest Amount"], L["Gold to invest in each craft, with Reagents: Market: 50g, 1g 20s, or a number (gold). Can make and Total then show what it buys, on every row. Greyed with Owned and in Harvest (what you typed is kept). Not saved."] },
 	Alliance = { L["Alliance"], L["Prices from the Alliance Auction House (your scans there)."] },
 	Horde = { L["Horde"], L["Prices from the Horde Auction House (your scans there)."] },
@@ -2123,14 +2534,14 @@ M.TIP_ON = {
 		Tip(f.prof, "topProf") Tip(f.level, "topLevel")
 	end,
 	results = function(f) Tip(f.search, "search") end,
-	mine = function(f) Tip(f.scope.boxes[1], "bags") Tip(f.scope.boxes[2], "bank") end,
+	mine = function(f) Tip(f.scope.boxes[1], "bags") Tip(f.scope.boxes[2], "bank") Tip(f.gear, "gear") end,
 	history = function(f) Tip(f.range.boxes[1], "day") Tip(f.range.boxes[2], "week") end,
 	craft = function(f)
 		Tip(f.drop, "craftProf") Tip(f.modeCrafts, "crafts") Tip(f.modeHarvest, "harvest") Tip(f.filter, "filter")
 		for _, b in ipairs(f.owned.boxes) do Tip(b, b.value) end
 		for _, b in ipairs(f.searchIn.boxes) do Tip(b, "search_" .. b.value) end
 		V.Tip(f.known, L["Known only"], function() local t = M.TIPS[M.craftMode == "harvest" and "knownHarvest" or "knownCrafts"] return t[2] end)
-		Tip(f.countDrop, "craftCount") Tip(f.invest, "invest") Tip(f.perStack, "perStack")
+		Tip(f.countDrop, "craftCount") Tip(f.invest, "invest") Tip(f.perStack, "perStack") Tip(f.inclOwned, "inclOwned")
 	end,
 }
 

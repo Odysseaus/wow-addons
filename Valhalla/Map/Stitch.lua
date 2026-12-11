@@ -236,6 +236,11 @@ local function ApplyDetail()
 end
 S.stats = { zones = 0, tiles = 0, overlays = 0, pins = 0, cities = {} }
 S.viewHooks = {}                -- fn(u, v, hu, hv, zoom) on every pan / zoom (Close.lua's S.SetView calls them)
+S.zoomHooks = {}                -- fn(zoom, scale) when the zoom is set (S.SetZoom): icons' sizes on screen change with it
+S.pinHooks = {}                 -- (1.2.80) fn() when a pin set gets or loses pins, or is switched on / off (TownsfolkGroup.lua)
+function S.PinsChanged()
+	for _, fn in ipairs(S.pinHooks) do pcall(fn) end
+end
 S.exploredHooks = {}            -- fn() once pieces have been explored (S.RefreshExplored; Explore.lua)
 
 --------------------------------------------------------------------------------
@@ -276,6 +281,13 @@ function S.Rect(mapID)
 end
 
 function S.Size() return W, H end
+
+-- (1.2.78) the icons' units (pinRoot's, their size's) a step of 1 in u and in v is, at this zoom
+function S.PinUnits()
+	if not (W and H and scaleNow and scaleNow > 0) then return end
+	local k = scaleNow * host.k
+	return W * k, H * k
+end
 
 -- whether a map is stitched into the world, and as what (1: a zone, 2: a city, 3: a continent): a
 -- client with a world of its own lists its maps (ns.MapWorld, tools/map-data/world.py); else every
@@ -855,6 +867,9 @@ function S.AddPin(set, u, v, look, data)
 	pin:ClearAllPoints()
 	pin:SetPoint("CENTER", pin.anchor, "TOPLEFT")
 	pin.u, pin.v, pin.data, pin.look = u, v, data, look
+	-- (1.2.78) a pin made again starts on its own: not in a group (Map/TownsfolkGroup.lua)
+	pin.group, pin.grouped = nil, nil
+	pin.nx, pin.ny = nil, nil     -- (1.2.79: and with no nudge: it is on its own spot again)
 	Look(pin.Icon, look)
 	Look(pin.Highlight, look)
 	pin.Icon:SetDesaturated(false)
@@ -865,6 +880,7 @@ function S.AddPin(set, u, v, look, data)
 	pin:EnableMouse(true)
 	pin:Show()
 	set.pins[#set.pins + 1] = pin
+	S.PinsChanged()
 	return pin
 end
 
@@ -935,6 +951,7 @@ function S.ClearPinSet(set)
 	end
 	for _, a in ipairs(set.anchors) do DropAnchor(a) end
 	wipe(set.pins) wipe(set.lines) wipe(set.anchors)
+	S.PinsChanged()
 end
 
 -- a set with `build` makes its pins the first time it shows
@@ -972,6 +989,7 @@ function S.SetIconScale(k)
 	for _, set in pairs(sets) do
 		for _, pin in ipairs(set.pins) do pin:SetScale(k * (set.iconScale or 1)) end
 	end
+	S.PinsChanged()   -- (1.2.80: icon sizes changed: the collision pass again)
 end
 -- (1.2.47) one set's icons at `k` times the menu's Icon size (Townsfolk's Icon size: Townsfolk.lua). Our own pins only.
 function S.SetPinSetScale(set, k)
@@ -979,12 +997,14 @@ function S.SetPinSetScale(set, k)
 	if not set or k == (set.iconScale or 1) then return end
 	set.iconScale = k
 	for _, pin in ipairs(set.pins) do pin:SetScale((S.iconScale or 1) * k) end
+	S.PinsChanged()
 end
 
 function S.SetPlacesFrom(zoom)
 	local z = tonumber(zoom) or 0
 	places.from = z > 0 and math.max(1, z) or nil
 	ShowSets()
+	S.PinsChanged()
 end
 
 -- the shown pin nearest a screen point (px, as GetCursorPosition) within `reach` px: for the
@@ -1050,6 +1070,7 @@ end
 function S.SetPinSetOn(set, on)
 	set.on = on and true or false
 	ShowSets()
+	S.PinsChanged()
 end
 
 --------------------------------------------------------------------------------
@@ -1969,6 +1990,8 @@ function S.SetZoom(zoom, scale)
 	-- (the icons keep their size on screen by themselves: pinRoot is on the view, PlacePlayer's units)
 	scaleNow = scale
 	ShowSets()
+	-- (1.2.78) the zoom changed: icons that crowd are grouped again (TownsfolkGroup.lua; it waits for the zoom to settle)
+	for _, fn in ipairs(S.zoomHooks) do pcall(fn, zoom, scale) end
 	Step("icon sets")
 	S.PlacePlayer()
 	Step("player")
