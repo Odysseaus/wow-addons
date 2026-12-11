@@ -205,6 +205,40 @@ function S.MigrateQuickCur()
 	return changed
 end
 
+-- (1.2.84) at load, after S.MigrateQuickCur: 1.2.83 quick scans saved "none listed" (0,0) over items of the last full
+-- scan that the quick search didn't return, as fullq lines "0,0,<full auctions>,t,q". Where the item's history has a
+-- full-scan point from the house's last full scan with a price, the full scan's min and units come back (its auctions
+-- count kept, the full scan's time). A fullq line stays a quick price only when it has one. Per house. Idempotent:
+-- a restored line is a plain full line. Returns how many were restored.
+function S.RepairQuickNone()
+	local changed = 0
+	for _, m in pairs(S.Houses()) do
+		if type(m) == "table" and type(m.cur) == "table" then
+			local ft = LastFullT(m)
+			if ft and type(m.hist) == "table" then
+				for id, s in pairs(m.cur) do
+					local min, units, a, _, kind = S.ParseCur(s)
+					if kind == "fullq" and min == 0 and units == 0 then
+						local h = m.hist[id]
+						if type(h) == "string" then
+							for pt, fmin, funits, fa in h:gmatch("(%-?%d+):(%d+):(%d+):([%dq]+)") do
+								if pt == tostring(ft) and fa ~= "q" then
+									if tonumber(fmin) > 0 then
+										m.cur[id] = CurLine(tonumber(fmin), tonumber(funits), a ~= "q" and a or fa, ft)
+										changed = changed + 1
+									end
+									break
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	return changed
+end
+
 -- (1.2.29) another saved market of the same house into m (a realm 1.2.28 saved under a blank name): its scans, and
 -- every item's points, in time order on m's base (a point in an hour another has: the later-saved one, as a scan
 -- writes them; a quick point never over a full one), and the newer "now" line. Returns the scans and items brought in
@@ -580,7 +614,17 @@ local function Quick(r)
 	local priced = 0
 	local cur, hist, skipped = {}, {}, {}   -- (1.2.20: built aside, saved in one go)
 	for _, id in ipairs(ids) do
-		local e = got[id] or { 0, 0 }
+		local e = got[id]
+		-- (1.2.84) not returned by the quick search: if the item's "now" line is a full-scan member with a price, the
+		-- last full scan listed it, and a quick search that didn't return it is no proof it sold out. Keep that line
+		-- (and its history) as it is, so its price, Scan results row and Watchlist signal stay.
+		local keep = false
+		if not e then
+			local omin, _, _, _, okind = S.ParseCur(m.cur[id])
+			if (okind == "full" or okind == "fullq") and omin and omin > 0 then keep = true end
+		end
+		e = e or { 0, 0 }
+		if not keep then
 		-- (1.2.83) an item that was in the last full scan keeps being one: its full-scan auctions count stays, and the
 		-- line is marked as a quick price (trailing ,q); an item seen only by quick scans is written quick-only as before
 		local ok, c, h = pcall(function() return S.QuickCurLine(m, id, e[1], e[2], tmin), WithPoint(m.hist[id], tmin, e[1], e[2], "q") end)
@@ -588,6 +632,7 @@ local function Quick(r)
 			cur[id], hist[id] = c, h
 			if e[1] > 0 then priced = priced + 1 end
 		else skipped[#skipped + 1] = { id = id, err = tostring(c) } end
+		end
 	end
 	if S.CommitHook then S.CommitHook(r) end
 	for id, c in pairs(cur) do m.cur[id], m.hist[id] = c, hist[id] end

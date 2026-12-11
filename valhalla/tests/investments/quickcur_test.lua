@@ -238,7 +238,7 @@ ok(#rf.list == expect, "every full-scan member (plain and quick-updated) listed,
 Mk.RESULTS_SYNC = true
 
 local toc = assert(io.open(root .. "Valhalla.toc")):read("*a")
-ok(toc:find("## Version: 1.2.83", 1, true) ~= nil, "TOC: version 1.2.83")
+ok(toc:find("## Version: 1.2.84", 1, true) ~= nil, "TOC: version 1.2.83")
 
 print(("\n%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

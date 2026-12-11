@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.84", date = "2026-12-10", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aInvestments: a quick scan no longer blanks Watchlist signals|r. A quick scan saved \"none listed\" for every item its search did not return, even when the last full scan had listed it (Gromsblood, Dreamfoil, Arcanite Bar and others). Those items then showed \"none listed\" on the Watchlist, their Signal went to \"-\", and Scan results showed them as \"bid only\". Now a quick scan that does not return an item of the last full scan leaves its saved price as it was. Items the quick scan does return still get its newer price, and items never in the full scan are saved as before. Items already saved that way are put back to the last full scan's price and units when the addon loads.",
+	} },
 	{ version = "1.2.83", date = "2026-12-10", heads = { [1] = "Fixed", }, items = {
 		"|cff6e2c0aInvestments: Scan results search finds items a quick scan checked|r. A quick scan rewrote the saved \"now\" price of the items it checked and marked them quick-only, so Scan results (and its search) left them out even though they were in the last full scan (Gromsblood, Dreamfoil). Now a quick scan keeps such an item as a full-scan member and shows its newer quick-scan price and units, with the full scan's auctions count. Items seen only by quick scans stay out, as before. Lines already saved that way are put right when the addon loads, using the item's full-scan history point. Names for the search now come from GetItemNameByID, then GetItemInfo, then the name the scans remembered.",
 	} },

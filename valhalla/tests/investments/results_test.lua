@@ -344,7 +344,7 @@ Mk.RESULTS_SYNC = false
 Mk.Change, V.ItemData, Sc.Cur = realChange, realItemData, realCur
 I.S.sortResults = nil
 local toc = assert(io.open(root .. "Valhalla.toc")):read("*a")
-ok(toc:find("## Version: 1.2.83", 1, true) ~= nil, "TOC: version 1.2.83")
+ok(toc:find("## Version: 1.2.84", 1, true) ~= nil, "TOC: version 1.2.83")
 
 ---------------------------------------------------------------------------
 print("== 14. names arriving while sorted by name: the order shown stays, the new one is made in the background")

@@ -104,6 +104,8 @@ function I.InitDB()
 	I.ShareMigrate()   -- (1.2.58: after UseRealm so junk-realm merges finish first; then one shared AH, Watchlist per character)
 	-- (1.2.83) quick-only "now" lines saved before 1.2.83 for items of the last full scan: full-scan members again
 	if I.Scan and I.Scan.MigrateQuickCur then local ok, n = pcall(I.Scan.MigrateQuickCur) I.quickCurMigrated = ok and n or nil end
+	-- (1.2.84) full-scan items a 1.2.83 quick scan saved as "none listed": the full scan's price back
+	if I.Scan and I.Scan.RepairQuickNone then local ok, n = pcall(I.Scan.RepairQuickNone) I.quickNoneRepaired = ok and n or nil end
 	I.S.buyGuard, I.S.buyDebug = nil, nil   -- (1.2.10: the cart's price guard and buy debug are gone)
 	-- (1.0.1) Reagents: Owned: vendor is gone: Market; Craft's Known column is gone: its sort, the default
 	if I.S.craftOwned ~= "market" and I.S.craftOwned ~= "free" then I.S.craftOwned = "market" end
