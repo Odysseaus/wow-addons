@@ -4,6 +4,45 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.84", date = "2026-12-10", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aInvestments: a quick scan no longer blanks Watchlist signals|r. A quick scan saved \"none listed\" for every item its search did not return, even when the last full scan had listed it (Gromsblood, Dreamfoil, Arcanite Bar and others). Those items then showed \"none listed\" on the Watchlist, their Signal went to \"-\", and Scan results showed them as \"bid only\". Now a quick scan that does not return an item of the last full scan leaves its saved price as it was. Items the quick scan does return still get its newer price, and items never in the full scan are saved as before. Items already saved that way are put back to the last full scan's price and units when the addon loads.",
+	} },
+	{ version = "1.2.83", date = "2026-12-10", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aInvestments: Scan results search finds items a quick scan checked|r. A quick scan rewrote the saved \"now\" price of the items it checked and marked them quick-only, so Scan results (and its search) left them out even though they were in the last full scan (Gromsblood, Dreamfoil). Now a quick scan keeps such an item as a full-scan member and shows its newer quick-scan price and units, with the full scan's auctions count. Items seen only by quick scans stay out, as before. Lines already saved that way are put right when the addon loads, using the item's full-scan history point. Names for the search now come from GetItemNameByID, then GetItemInfo, then the name the scans remembered.",
+	} },
+	{ version = "1.2.82", date = "2026-12-10", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aInvestments: Scan results no longer freezes the game|r. Selecting Scan results used to read and sort the whole last scan (about 7,000 items) in one go before showing the first page. Now the list is prepared a few milliseconds a frame: the earlier list stays on screen (or the list is empty with a note, Preparing Scan results, N of M) until the new one is ready, and it is drawn again by itself. After a full scan, and after a login when Scan results was the tab you used last, the list is prepared in the background, so opening it is instant. Choosing 7-day change is spread over frames too. The order, paging, search and prices are exactly as before, and your scan history is kept as it was (7 days, 3 MB).",
+	} },
+	{ version = "1.2.81", date = "2026-12-10", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aObjectives: tracker sections stay as you leave them|r. Minimizing or expanding a section of the game's objective side panel (Professions, Quests, Campaign and the others) is now remembered for this character after /reload or logging in again. The game itself always starts every section expanded. Valhalla's own Ready to Turn In sections and the quest log's zone headers keep working as before.",
+	} },
+	{ version = "1.2.80", date = "2026-12-09", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aMap: no pin covers another|r. Library books and rare mobs are now nudged apart from the other pins Valhalla draws, on the world map and the minimap. Dungeon and raid entrances, flight nodes, boats and zeppelins, quest objective icons, your pins, notes and waypoints stay on their spots; a book or rare close to one of them is pushed aside a little, and two books, rares or Townsfolk that are close share the move. A book that points at a dungeon's entrance (Secrets of the Dreamers, Wailing Caverns) now sits beside the entrance instead of on it. Books and rares are never grouped. Spacing is as before: about 1.3 icon widths between centres. It is worked out when the zoom settles or a layer is switched on or off, never every frame.",
+	} },
+	{ version = "1.2.79", date = "2026-12-09", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aMap: Collected books|r. With Show collected books ticked, a collected book now looks like every other book (no faded or grey look). Its tooltip still says Collected. Unticked, collected books stay hidden.",
+		"|cff6e2c0aMap: grouped Townsfolk|r. The darker copies stacked behind a group's icon are gone: a group is just the icon of the member that matters most, and hovering it lists every member. No number, and clicking does nothing.",
+		"|cff6e2c0aMap: close Townsfolk nudged apart|r. Townsfolk icons that are close but not on top of each other (Stormwind's Park and Mage Quarter class trainers) are moved apart a little on screen, to about 1.3 icon widths between centres, on the world map and the minimap. They stay near their true spots. Library books and rare mobs are never moved, and NPCs on exactly the same spot stay one group.",
+	} },
+	{ version = "1.2.78", date = "2026-12-08", heads = { [1] = "New", }, items = {
+		"|cff6e2c0aMap: Collected books|r. A library book you have turned in on this character, or that is in your bags or your bank, is hidden on the world map, the minimap and a dungeon's map (one book hides all its spots, like Rumi's two). Lose it and it comes back. A new tick, Show collected books (under Library books, off at first), shows them faded, with Collected in the tooltip.",
+		"|cff6e2c0aMap: crowded Townsfolk are grouped|r. Icons that sit on top of each other in a town (an inn, vendors, trainers, a mailbox) are now one icon: the one that matters most (inns first, then vendors, repair, stable, bank, auction, mail, trainers, professions, food, reagents, spirit healers), with two copies stacked behind it. Hover it to see every one with its title. Zoom in and they come apart, until each is on its own spot. The minimap does the same for Valhalla's own icons. Library books and rare mobs are never grouped.",
+	} },
+	{ version = "1.2.77", date = "2026-12-08", heads = { [1] = "New", }, items = {
+		"|cff6e2c0aMap: Library books and Rare mobs|r. Two new ticks in the map's menu (Books and rares), on at first, each one the world map's pins and the minimap's together, whatever the Townsfolk switch says. Library books: the 40 books you hand in to the librarian (Garion Wendell in Stormwind, Owen Thadd in Undercity), with the title, the zone and who takes it in. Secrets of the Dreamers is inside Wailing Caverns: it has a pin on the dungeon's own map and a pointer at the entrance on The Barrens. Rare mobs: about 350 rares and rare elites in the open world, with name, level and Rare / Rare Elite. They no longer need Questie, and the old Questie-only Rare mobs tick is this one now, so there are no doubles. Rares inside dungeons are not shown: Wowhead gives them no real spot. The minimap pins use the same radius as the townsfolk's and hide in combat.",
+	} },
+	{ version = "1.2.76", date = "2026-12-06", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aCraft: Can Make|r is Can make only by default (how many your reagents make), matching the profession window. Incl. owned (a tick next to Per stack, off by default, including for existing characters) makes the column Own + Can make, as before. The header is Can Make or Can Make/Own to match. Total and Best use the number the column shows (Best still uses one craft when that number is 0). Hover the number for Own N + Can make M either way.",
+	} },
+	{ version = "1.2.75", date = "2026-12-05", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aObjectives: quests with something to do here show here again|r: a quest from another zone (for example Super Sticky, filed under Tanaris) that has a real objective marker on this zone's map is listed in Quests. Travel-this-way waypoints, map indicators and other maps' pins still don't count, and in-progress dungeon quests stay in their dungeon unless pinned. Ready to Turn In still lists a ready quest you can hand in here.",
+	} },
+	{ version = "1.2.74", date = "2026-12-04", heads = { [1] = "New", }, items = {
+		"|cff6e2c0aMy items: Gear|r is a tick next to Count (Bags only / Bags + bank). Off (the default, including for existing characters): weapons and armor are hidden, and the gold totals at the bottom leave them out. On: they're included in both. Bags are not gear. The list and the totals update as soon as you tick it.",
+	} },
+	{ version = "1.2.73", date = "2026-12-04", heads = { [1] = "New", }, items = {
+		"|cff6e2c0aCraft: Best|r compares crafting the item against selling its materials, after the AH's cut, for the same quantity as Total (Per stack: 20 of the item; off: the Can Make/Own count, or one craft if that is 0). Craft + in green: the crafted item sells for more. Mats + in red: the materials do. Even: the same. \"-\": no sell price, or a material has no price. The row's tooltip has the two nets, each material, the quantity, and the cut. Deposits and sell speed aren't counted.",
+	} },
 	{ version = "1.2.72", date = "2026-12-03", heads = { [1] = "Changed", }, items = {
 		"|cff6e2c0aCraft: Total|r with Per stack off uses the Can Make/Own count (the number in that column). Market: Profit/item x that count. Owned: Sell at x that count, less the AH's cut. \"-\": the count is 0, or there's no price. Per stack on is unchanged (Total is still 20 of the item).",
 	} },
@@ -122,7 +161,7 @@ ns.MapChangelog = {
 		"Profession icons take the shape of the thing they are (a spool, an anvil, food, the round seal) when the client can mask them. Otherwise they stay the square icon.",
 		"Quest icons on the map match the quest log. Minimap townsfolk stay on the spot in the world as you walk.",
 	} },
-	{ version = "1.2.40", date = "2026-11-23", heads = { [1] = "New", [2] = "Changed", }, items = {
+	{ version = "1.2.40", date = "2026-11-23", heads = { [1] = "New", }, items = {
 		"|cff6e2c0aProfession trainers|r: each profession has its own checkbox, trainers and suppliers together, with that profession's icon. Journeyman, Expert, Artisan and Master trainers are included, so the tailor in Ironforge and in Stormwind is on the map. Blacksmithing supplies use the repair icon and sit with Blacksmithing. Weapon and armor merchants stay under Vendors and use the repair icon too.",
 		"Townsfolk icons match the flight master's size. The same pins show on the minimap (its own checkbox, on at first). Quest icons on the map draw above townsfolk.",
 	} },

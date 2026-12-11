@@ -263,8 +263,29 @@ local function Rows()
 				mod:RefreshTownsfolk()
 			end)
 	end
+	-- (1.2.77) Library books and Rare mobs: Valhalla's own file, no Questie; each box is the world map's pins and the
+	-- minimap's, whatever the Townsfolk switch says
+	rows[#rows + 1] = { L["Books and rares"] }
+	for _, layer in ipairs(mod.FINDS or {}) do
+		rows[#rows + 1] = row(layer.name, "finds." .. layer.key, layer.key == "books" and Icon("INV_Misc_Book_09") or layer.look,
+			function() return mod.FindsWanted(layer.key) end,
+			function(v)
+				db.finds = type(db.finds) == "table" and db.finds or {}
+				db.finds[layer.key] = v and true or false
+				if mod.RefreshFinds then mod:RefreshFinds() end
+			end)
+		-- (1.2.78) right under Library books: the books you have turned in or hold are hidden; on, they show faded
+		if layer.key == "books" then
+			rows[#rows + 1] = row(L["Show collected books"], "finds.showCollected", Icon("INV_Misc_Book_11"),
+				function() return type(db.finds) == "table" and db.finds.showCollected == true end,
+				function(v)
+					db.finds = type(db.finds) == "table" and db.finds or {}
+					db.finds.showCollected = v and true or false
+					if mod.RefreshCollected then mod.RefreshCollected(true) elseif mod.RefreshFinds then mod:RefreshFinds() end
+				end)
+		end
+	end
 	-- (1.2.39) the checkboxes are always here. The master switch is account-wide, with the other map icons.
-	-- Rare mobs still need Questie itself; this pass does not ship them.
 	if client.townsfolk ~= false then
 		rows[#rows + 1] = { L["Townsfolk"] }
 		rows[#rows + 1] = row(L["Townsfolk"], "townsfolkMaster", Icon("INV_Misc_Note_01"),
@@ -292,7 +313,6 @@ local function Rows()
 					function(v) mod.SetGameTracking("profTrainer", v) end)
 			end
 		end
-		if questie then rows[#rows + 1] = folk(L["Rare mobs"], "rare") end
 		-- (1.2.47) their icons' size on the world map, this character's: one of the three ticked, as a radio
 		if mod.TOWNSFOLK_SIZES and mod.SetTownsfolkSize then
 			rows[#rows + 1] = { L["Icon size on the world map"] }

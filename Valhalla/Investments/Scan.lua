@@ -94,12 +94,28 @@ local function Min(m, t) return math.floor(t / 60) - m.base end
 function S.AbsTime(m, tmin) return (m.base + tmin) * 60 end
 
 -- a stored line back as numbers
+-- (1.2.83) a "now" line: min,units,auctions,t  (full scan)  |  min,units,q,t  (quick scan only: not in the last full
+-- scan)  |  min,units,<full auctions>,t,q  (a quick scan updated an item that was in the last full scan: the quick
+-- min and units, the full scan's auctions count, and the trailing ,q says the price is a quick scan's).
+-- Returns min, units, auctions (the text), t (minutes), kind: "full" | "quick" | "fullq"
+function S.ParseCur(s)
+	if type(s) ~= "string" then return nil end
+	local min, units, auctions, t, tail = s:match("^(%d+),(%d+),([%dq]+),(%-?%d+)(,?q?)$")
+	if not min then return nil end
+	local kind
+	if auctions == "q" then kind = "quick"
+	elseif tail == ",q" then kind = "fullq"
+	else kind = "full" end
+	return tonumber(min), tonumber(units), auctions, tonumber(t), kind
+end
 function S.Cur(house, id)
 	local m = S.Market(house)
 	local s = m and m.cur[id]
 	if not s then return nil end
-	local min, units, auctions, t = s:match("^(%d+),(%d+),([%dq]+),(%-?%d+)$")
-	return { min = tonumber(min), units = tonumber(units), auctions = tonumber(auctions), quick = auctions == "q", t = S.AbsTime(m, tonumber(t)) }
+	local min, units, auctions, t, kind = S.ParseCur(s)
+	if not min then return nil end
+	return { min = min, units = units, auctions = tonumber(auctions), quick = kind ~= "full", quickOnly = kind == "quick",
+		fullMember = kind ~= "quick", t = S.AbsTime(m, t) }
 end
 
 function S.Points(house, id)
@@ -134,11 +150,94 @@ local function AddPoint(m, id, tmin, min, units, auctions)
 	m.hist[id] = WithPoint(m.hist[id], tmin, min, units, auctions)
 end
 S.AddPoint = AddPoint
+
 -- (1.2.20) an item's "now" line
-local function CurLine(min, units, auctions, tmin)
-	return N(min) .. "," .. N(units) .. "," .. (auctions == "q" and "q" or N(auctions)) .. "," .. N(tmin)
+local function CurLine(min, units, auctions, tmin, quickPrice)
+	return N(min) .. "," .. N(units) .. "," .. (auctions == "q" and "q" or N(auctions)) .. "," .. N(tmin) .. (quickPrice and ",q" or "")
 end
 S.CurLine = CurLine
+-- (1.2.83) the full-scan auctions count of an item's full-scan point at time t (nil: it has none there)
+local function FullAuctionsAt(m, id, t)
+	local s = m.hist and m.hist[id]
+	if type(s) ~= "string" or not t then return nil end
+	for pt, _, _, auctions in s:gmatch("(%-?%d+):(%d+):(%d+):([%dq]+)") do
+		if pt == tostring(t) and auctions ~= "q" then return auctions end
+	end
+	return nil
+end
+-- (1.2.83) the time (minutes) of the house's last full scan
+local function LastFullT(m)
+	for k = #m.scans, 1, -1 do if m.scans[k].kind == "full" then return m.scans[k].t end end
+end
+S.LastFullT = LastFullT
+-- (1.2.83) the "now" line a quick scan writes for an item: if the item's current line is a full-scan member (a full
+-- line, or one a quick scan already updated), it stays one: the quick min and units, the full-scan auctions count,
+-- marked as a quick price. Otherwise it is quick-only, as before.
+function S.QuickCurLine(m, id, min, units, tmin)
+	local old = m.cur and m.cur[id]
+	local _, _, a, _, kind = S.ParseCur(old)
+	if kind == "full" or kind == "fullq" then return CurLine(min, units, a, tmin, true) end
+	-- a quick-only line (saved before 1.2.83) whose item was in the last full scan: its full point is in the history
+	if kind == "quick" then
+		local fa = FullAuctionsAt(m, id, LastFullT(m))
+		if fa then return CurLine(min, units, fa, tmin, true) end
+	end
+	return CurLine(min, units, "q", tmin)
+end
+-- (1.2.83) at load: quick-only lines saved before 1.2.83 whose item was in the house's last full scan (its full-scan
+-- point is in the history) become full-scan members with the quick price. Returns how many were changed.
+function S.MigrateQuickCur()
+	local changed = 0
+	for _, m in pairs(S.Houses()) do
+		if type(m) == "table" and type(m.cur) == "table" then
+			local ft = LastFullT(m)
+			if ft then
+				for id, s in pairs(m.cur) do
+					local min, units, _, t, kind = S.ParseCur(s)
+					if kind == "quick" then
+						local fa = FullAuctionsAt(m, id, ft)
+						if fa then m.cur[id] = CurLine(min, units, fa, t, true) changed = changed + 1 end
+					end
+				end
+			end
+		end
+	end
+	return changed
+end
+
+-- (1.2.84) at load, after S.MigrateQuickCur: 1.2.83 quick scans saved "none listed" (0,0) over items of the last full
+-- scan that the quick search didn't return, as fullq lines "0,0,<full auctions>,t,q". Where the item's history has a
+-- full-scan point from the house's last full scan with a price, the full scan's min and units come back (its auctions
+-- count kept, the full scan's time). A fullq line stays a quick price only when it has one. Per house. Idempotent:
+-- a restored line is a plain full line. Returns how many were restored.
+function S.RepairQuickNone()
+	local changed = 0
+	for _, m in pairs(S.Houses()) do
+		if type(m) == "table" and type(m.cur) == "table" then
+			local ft = LastFullT(m)
+			if ft and type(m.hist) == "table" then
+				for id, s in pairs(m.cur) do
+					local min, units, a, _, kind = S.ParseCur(s)
+					if kind == "fullq" and min == 0 and units == 0 then
+						local h = m.hist[id]
+						if type(h) == "string" then
+							for pt, fmin, funits, fa in h:gmatch("(%-?%d+):(%d+):(%d+):([%dq]+)") do
+								if pt == tostring(ft) and fa ~= "q" then
+									if tonumber(fmin) > 0 then
+										m.cur[id] = CurLine(tonumber(fmin), tonumber(funits), a ~= "q" and a or fa, ft)
+										changed = changed + 1
+									end
+									break
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	return changed
+end
 
 -- (1.2.29) another saved market of the same house into m (a realm 1.2.28 saved under a blank name): its scans, and
 -- every item's points, in time order on m's base (a point in an hour another has: the later-saved one, as a scan
@@ -175,11 +274,12 @@ function S.MergeMarket(m, o)
 		items = items + 1
 	end
 	for id, line in pairs(o.cur or {}) do
-		local min, units, auctions, t = tostring(line):match("^(%d+),(%d+),([%dq]+),(%-?%d+)$")
+		local min, units, auctions, t, kind = S.ParseCur(tostring(line))
 		if min then
-			t = tonumber(t) + shift
-			local old = m.cur[id] and tonumber(m.cur[id]:match(",(%-?%d+)$"))
-			if not old or t >= old then m.cur[id] = CurLine(min, units, auctions, t) end
+			t = t + shift
+			local old
+			if m.cur[id] then local _, _, _, ot = S.ParseCur(m.cur[id]) old = ot end
+			if not old or t >= old then m.cur[id] = CurLine(min, units, auctions, t, kind == "fullq") end
 		end
 	end
 	return brought, items
@@ -514,12 +614,25 @@ local function Quick(r)
 	local priced = 0
 	local cur, hist, skipped = {}, {}, {}   -- (1.2.20: built aside, saved in one go)
 	for _, id in ipairs(ids) do
-		local e = got[id] or { 0, 0 }
-		local ok, c, h = pcall(function() return S.Store(id, e[1], e[2], "q", tmin), WithPoint(m.hist[id], tmin, e[1], e[2], "q") end)
+		local e = got[id]
+		-- (1.2.84) not returned by the quick search: if the item's "now" line is a full-scan member with a price, the
+		-- last full scan listed it, and a quick search that didn't return it is no proof it sold out. Keep that line
+		-- (and its history) as it is, so its price, Scan results row and Watchlist signal stay.
+		local keep = false
+		if not e then
+			local omin, _, _, _, okind = S.ParseCur(m.cur[id])
+			if (okind == "full" or okind == "fullq") and omin and omin > 0 then keep = true end
+		end
+		e = e or { 0, 0 }
+		if not keep then
+		-- (1.2.83) an item that was in the last full scan keeps being one: its full-scan auctions count stays, and the
+		-- line is marked as a quick price (trailing ,q); an item seen only by quick scans is written quick-only as before
+		local ok, c, h = pcall(function() return S.QuickCurLine(m, id, e[1], e[2], tmin), WithPoint(m.hist[id], tmin, e[1], e[2], "q") end)
 		if ok then
 			cur[id], hist[id] = c, h
 			if e[1] > 0 then priced = priced + 1 end
 		else skipped[#skipped + 1] = { id = id, err = tostring(c) } end
+		end
 	end
 	if S.CommitHook then S.CommitHook(r) end
 	for id, c in pairs(cur) do m.cur[id], m.hist[id] = c, hist[id] end
@@ -542,6 +655,8 @@ local function Finish(r, state, text, reason)
 	if I.db and I.db.account then I.db.account.scanLast = S.last end
 	-- (1.2.20) AH Market follows the house you scanned at
 	if r.saved and S.IsHouse(r.house) then S.Follow(r.house) end
+	-- (1.2.82) Scan results' list for the new scan prepared now, a little each frame, so opening it later is instant
+	if r.saved and I.Market and I.Market.ResultsAfterScan then pcall(I.Market.ResultsAfterScan, r.house, r.kind) end
 	if text then ns:Print("%s", text) end
 	-- (1.2.14) a scan done (full or quick): the Watchlist's targets checked against what it saw
 	if state == "done" and I.Watch and I.Watch.OnScanDone then
@@ -838,26 +953,55 @@ function S.SellPrice(id)
 	return Value(got[12])
 end
 
+-- (1.2.74) item classID: GetItemInfoInstant first (works without a full cache; Forever C_Item / global),
+-- then GetItemInfo's classID (12th return) if the item is already cached.
+-- Weapon = 2, Armor = 4 (rings, trinkets, cloaks, shields, off-hands, armor-class misc). Bags are Container (1), not gear.
+-- Uncached: neither call has a class yet: not treated as gear (stays listed when Gear is off, so reagents aren't hidden).
+-- RequestLoadItemDataByID is asked so GET_ITEM_INFO_RECEIVED can refresh My items once the class arrives.
+function S.ItemClass(id)
+	if not id then return nil end
+	local instant = (C_Item and C_Item.GetItemInfoInstant) or _G.GetItemInfoInstant
+	if instant then
+		local got = { pcall(instant, id) }   -- ok, itemID, itemType, itemSubType, itemEquipLoc, icon, classID
+		if got[1] and type(got[7]) == "number" then return got[7] end
+	end
+	if GetItemInfo then
+		local got = { pcall(GetItemInfo, id) }
+		if got[1] and got[2] ~= nil and type(got[13]) == "number" then return got[13] end
+	end
+	if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+	return nil
+end
+function S.IsGear(id)
+	local c = S.ItemClass(id)
+	return c == 2 or c == 4
+end
+
 -- bags (+ bank): each item, vendor vs the AH's lowest after the cut, the better of the two
-function S.Mine(house, withBank)
+-- (1.2.74) withGear false/nil: weapons and armor omitted from the rows and the totals
+function S.Mine(house, withBank, withGear)
 	local counts = {}
 	for id, n in pairs(I.char.bags or {}) do counts[id] = (counts[id] or 0) + n end
 	if withBank then for id, n in pairs(I.char.bank or {}) do counts[id] = (counts[id] or 0) + n end end
-	local rows, totals = {}, { vendor = 0, ah = 0, best = 0 }
+	local rows, totals, hidden = {}, { vendor = 0, ah = 0, best = 0 }, 0
 	local cut = S.Cut(house)
 	for id, n in pairs(counts) do
-		local vendor = S.SellPrice(id)
-		local low = S.Lowest(house, id)
-		local net = low and math.floor(low * (1 - cut)) or nil
-		local best = (net and (not vendor or net > vendor)) and "ah" or (vendor and vendor > 0) and "vendor" or nil
-		local each = best == "ah" and net or best == "vendor" and vendor or 0
-		rows[#rows + 1] = { id = id, n = n, vendor = vendor, ah = net, best = best, total = each * n }
-		totals.vendor = totals.vendor + (vendor or 0) * n
-		totals.ah = totals.ah + (net or 0) * n
-		totals.best = totals.best + each * n
+		if not withGear and S.IsGear(id) then
+			hidden = hidden + 1
+		else
+			local vendor = S.SellPrice(id)
+			local low = S.Lowest(house, id)
+			local net = low and math.floor(low * (1 - cut)) or nil
+			local best = (net and (not vendor or net > vendor)) and "ah" or (vendor and vendor > 0) and "vendor" or nil
+			local each = best == "ah" and net or best == "vendor" and vendor or 0
+			rows[#rows + 1] = { id = id, n = n, vendor = vendor, ah = net, best = best, total = each * n }
+			totals.vendor = totals.vendor + (vendor or 0) * n
+			totals.ah = totals.ah + (net or 0) * n
+			totals.best = totals.best + each * n
+		end
 	end
 	table.sort(rows, function(a, b) if a.total ~= b.total then return a.total > b.total end return a.id < b.id end)
-	return rows, totals
+	return rows, totals, hidden
 end
 
 -- the last full scan's items (for Scan results), and its scan line

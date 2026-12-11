@@ -1,9 +1,10 @@
 --------------------------------------------------------------------------------
 -- Townsfolk on the world map. Valhalla's own Forever data (Data/Forever/Townsfolk.lua) is
 -- registered as the provider, so the pins do not need Questie. Another addon may still register
--- a database of the same shape (ValhallaAPI.RegisterTownsfolkProvider). Rare mobs stay on
--- Questie's database when Questie itself is installed. Each kind is a pin set, built the first
--- time it's turned on (a few hundred NPCs a frame, so nothing stalls).
+-- a database of the same shape (ValhallaAPI.RegisterTownsfolkProvider). (1.2.77) Rare mobs and library
+-- books are not townsfolk any more: Map/Finds.lua draws them from Valhalla's own file, with or without
+-- Questie. Each kind is a pin set, built the first time it's turned on (a few hundred NPCs a frame, so
+-- nothing stalls).
 --------------------------------------------------------------------------------
 
 local _, ns = ...
@@ -11,7 +12,7 @@ local S = ns.MapStitch
 local mod = ns:GetModule("worldmap")
 
 -- kind -> look, the zoom it shows from, and what picks its NPCs.
--- (1.2.40) every townsfolk icon is the learned flight master's size (22). Rares stay 18.
+-- (1.2.40) every townsfolk icon is the learned flight master's size (22).
 local PIN = 22
 local PROF_FALLBACK = "Interface\\Minimap\\Tracking\\Profession"
 local PROF_ART = (ns.Media and ns.Media.path or "Interface\\AddOns\\Valhalla\\Media\\") .. "Townsfolk\\"
@@ -61,8 +62,6 @@ local KINDS = {
 	Prof("fishing", "Fishing", "Trade_Fishing"),
 	{ key = "spirit", name = ns.L["Spirit healers"], ids = { [6491] = true }, zoom = 3, hostile = true,
 		look = { atlas = "poi-soulspiritghost", texture = "Interface\\Minimap\\ObjectIcons", size = PIN } },
-	{ key = "rare", name = ns.L["Rare mobs"], rare = true, zoom = 3, hostile = true,
-		look = { atlas = "VignetteKillElite", texture = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8", size = 18 } },
 }
 mod.PROFESSIONS = { "alchemy", "blacksmithing", "enchanting", "engineering", "herbalism", "leatherworking",
 	"mining", "skinning", "tailoring", "cooking", "firstaid", "fishing" }
@@ -92,6 +91,7 @@ function mod.ApplyTownsfolkSize()
 		local set = S.GetPinSet and S.GetPinSet("tf_" .. kind.key)
 		if set and S.SetPinSetScale then S.SetPinSetScale(set, k) end
 	end
+	if mod.RegroupTownsfolk then mod.RegroupTownsfolk() end   -- (1.2.78: their size, or which are on, changed: crowds again)
 end
 function mod.SetTownsfolkSize(v)
 	if not SIZE_SCALE[v] or not mod.db then return end
@@ -103,7 +103,6 @@ end
 local built = {}                -- kind key -> true once its pins exist
 local building = false
 local tries = 0                 -- retries while Questie's database loads
-local RANK = { [2] = ns.L["Rare Elite"], [4] = ns.L["Rare"] }
 -- the classes' English names, as Questie's subnames have them on every client
 local ENGLISH_CLASS_NAMES = {
 	WARRIOR = "Warrior", PALADIN = "Paladin", HUNTER = "Hunter", ROGUE = "Rogue", PRIEST = "Priest",
@@ -135,10 +134,9 @@ function mod.HasTownsfolk()
 	return provider ~= nil or _G.QuestieLoader ~= nil or (loaded and loaded("Questie")) and true or false
 end
 
-local function Questie(forRare)
-	-- rares stay on Questie's own database. Everything else prefers the registered provider
-	-- (Valhalla's Forever file, or another addon).
-	if not forRare and provider then return provider.db, provider.zones, provider end
+local function Questie()
+	-- the registered provider first (Valhalla's Forever file, or another addon), else Questie's own database
+	if provider then return provider.db, provider.zones, provider end
 	local loader = _G.QuestieLoader
 	if not loader then return end
 	local ok, db = pcall(loader.ImportModule, loader, "QuestieDB")
@@ -178,6 +176,12 @@ local function PinEnter(pin)
 	local n = pin.data
 	if not (GameTooltip and GameTooltip.SetOwner) then return end
 	GameTooltip:SetOwner(pin, "ANCHOR_RIGHT")
+	-- (1.2.78) several here: every member, best first (TownsfolkGroup.lua)
+	if pin.group and mod.AddGroupLines then
+		mod.AddGroupLines(GameTooltip, pin.group)
+		GameTooltip:Show()
+		return
+	end
 	GameTooltip:AddLine(n.name, 1, 0.82, 0)
 	if n.sub then GameTooltip:AddLine(n.sub, 1, 1, 1) end
 	local lv = n.min and (n.min == n.max and tostring(n.min) or (n.min .. "-" .. (n.max or n.min)))
@@ -279,8 +283,8 @@ local function NoteIcon(look)
 	end
 end
 
-local function Build(kinds, done, forRare)
-	local QDB, ZoneDB = Questie(forRare)
+local function Build(kinds, done)
+	local QDB, ZoneDB = Questie()
 	if not QDB then return done(false) end
 	local flags = QDB.npcFlags or {}
 	local faction = UnitFactionGroup("player") == "Horde" and "H" or "A"
@@ -360,14 +364,11 @@ local function Build(kinds, done, forRare)
 			local id = ids[i]
 			if not id then return true end
 			local f = QDB.QueryNPCSingle(id, "npcFlags") or 0
-			local rank = QDB.QueryNPCSingle(id, "rank") or 0
 			local want = {}
 			for _, k in ipairs(kinds) do
 				local hit
 				if k.ids then
 					hit = k.ids[id] or false
-				elseif k.rare then
-					hit = RANK[rank] ~= nil
 				elseif flags[k.flag] and bit.band(f, flags[k.flag]) ~= 0 then
 					hit = true
 					if k.class or k.profession then
@@ -390,12 +391,12 @@ local function Build(kinds, done, forRare)
 				local spawns = QDB.QueryNPCSingle(id, "spawns")
 				local info = {
 					name = QDB.QueryNPCSingle(id, "name") or "?", sub = QDB.QueryNPCSingle(id, "subName"),
-					min = QDB.QueryNPCSingle(id, "minLevel"), max = QDB.QueryNPCSingle(id, "maxLevel"), rank = RANK[rank],
+					min = QDB.QueryNPCSingle(id, "minLevel"), max = QDB.QueryNPCSingle(id, "maxLevel"),
 					icon = QDB.QueryNPCSingle(id, "pinIcon"),
 				}
 				for _, k in ipairs(want) do
-					-- (not spirit healers or rare mobs: one NPC at many places, each a place of its own)
-					if (k.hostile or friendly:find(faction, 1, true)) and spawns then Pins(k, spawns, info, not (k.ids or k.rare)) end
+					-- (not spirit healers: one NPC at many places, each a place of its own)
+					if (k.hostile or friendly:find(faction, 1, true)) and spawns then Pins(k, spawns, info, not k.ids) end
 				end
 			end
 		end
@@ -447,27 +448,20 @@ function mod:RefreshTownsfolk()
 	if mod.UpdateTownsfolkMinimap then mod:UpdateTownsfolkMinimap() end
 	if not S.IsBuilt() then return end
 	local master = self.db.townsfolkMaster and true or false
-	local questieUp = _G.QuestieLoader ~= nil
 	local todo = {}
 	for _, k in ipairs(KINDS) do
 		local on = master and self.db.townsfolk[k.key] and true or false
-		if k.rare and not questieUp then on = false end   -- (rares stay on Questie; this pass does not invent them)
 		if on and not built[k.key] then todo[#todo + 1] = k end
 		local set = S.GetPinSet("tf_" .. k.key)
 		if set then S.SetPinSetOn(set, on and true or false) end
 	end
 	mod.ApplyTownsfolkSize()
-	-- one pass of townsfolk, then a later pass for rares (they read Questie, not our file)
-	local rest = {}
-	for _, k in ipairs(todo) do if not k.rare then rest[#rest + 1] = k end end
-	if #rest > 0 then todo = rest end
-	local forRare = todo[1] and todo[1].rare or false
 	if #todo == 0 or building then return end
 	-- no Questie at all (not just its database still loading): nothing to wait for
 	if not mod.HasTownsfolk() then
 		if not told then
 			told = true
-			ns:Print(ns.L["World map: townsfolk and rare mobs come from Questie's database. Install and enable Questie to see them."])
+			ns:Print(ns.L["World map: townsfolk come from Questie's database. Install and enable Questie to see them."])
 		end
 		return
 	end
@@ -484,12 +478,12 @@ function mod:RefreshTownsfolk()
 			end
 			tries = tries + 1
 			if tries <= 12 then C_Timer.After(5, function() self:RefreshTownsfolk() end)
-			else ns:Print(ns.L["World map: townsfolk and rares need Questie's database, which isn't available."]) end
+			else ns:Print(ns.L["World map: townsfolk need Questie's database, which isn't available."]) end
 			return
 		end
 		tries = 0
 		self:RefreshTownsfolk()
-	end, forRare)
+	end)
 end
 
 -- Valhalla's own Forever file, in the shape Build already reads (Questie's fields).
