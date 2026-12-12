@@ -1310,6 +1310,12 @@ local function BuildSettings(page)
 			local o = ns:GetModule("objectives")
 			if o and o.db then o.db.questItemTooltip = v and true or false end
 		end))
+	-- (1.2.85) the list of quest items in bags and bank, with a verdict each (Objectives/QuestItems.lua)
+	page.questItemList = V.Button(body, L["Quest items in bags and bank..."], 240, 22, function()
+		local o = ns:GetModule("objectives")
+		if o and o.QuestItems then o.QuestItems.Toggle() end
+	end)
+	Place(page.questItemList, 28)
 	page.ahTotal = Place(V.Radio(body, L["AH total on item tooltips:"], { { "stack", L["Hovered quantity"] }, { "held", L["Everything held"] } },
 		function() return S.ahTotal end, function(v) S.ahTotal = v I.Changed() end))   -- (1.2.5)
 	page.ahTotalNote = Note(L["Hovered quantity: the AH price times the stack in the bag or bank slot you point at (none for a link or a merchant's item). Everything held: bags and bank."])

@@ -4,6 +4,10 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.85", date = "2026-12-12", heads = { [1] = "New", }, items = {
+		"|cff6e2c0aObjectives: quest item tooltips say what an item is for|r. Under the quest line you already had (Quest: <name>, kept as it was), an item tooltip now carries one more line from a table built from Wowhead WoW Forever data and checked against this character's quest log and completed quests. Green: Keep (a quest not done yet, a dungeon or raid key, a library book, a class or profession quest item). Blue: a faction turn-in (Argent Dawn, Cenarion Circle, Thorium Brotherhood, Timbermaw, Zandalar, Ahn'Qiraj, the battlegrounds) or a holiday item. Grey: Quest done: <name> (every quest that uses the item is completed), Deprecated item, Readable, no quest found, or No quest found. The line says only what the data and the game's flags show; an item that only begins a quest you have not done keeps the game's own line. The Quest finished line is now Quest done.",
+		"|cff6e2c0aObjectives: quest items in your bags and bank|r. /valhalla questitems (or the button under Quest on item tooltips in Investments) lists the quest items and faction tokens in this character's bags and bank, each with its verdict. Bank items are as of your last bank visit, and the list says so.",
+	} },
 	{ version = "1.2.84", date = "2026-12-10", heads = { [1] = "Fixed", }, items = {
 		"|cff6e2c0aInvestments: a quick scan no longer blanks Watchlist signals|r. A quick scan saved \"none listed\" for every item its search did not return, even when the last full scan had listed it (Gromsblood, Dreamfoil, Arcanite Bar and others). Those items then showed \"none listed\" on the Watchlist, their Signal went to \"-\", and Scan results showed them as \"bid only\". Now a quick scan that does not return an item of the last full scan leaves its saved price as it was. Items the quick scan does return still get its newer price, and items never in the full scan are saved as before. Items already saved that way are put back to the last full scan's price and units when the addon loads.",
 	} },

@@ -127,7 +127,7 @@ ok(T.Line(200, 1, 2) == nil, "starter (questID, not in log) gets no Valhalla lin
 
 completed[2001] = true
 text, r, g, b = T.Line(200, 1, 2)
-ok(text == "Quest finished" and r == 0.5, "completed leftover is grey Quest finished", text)
+ok(text == "Quest done: The Deserter" and r == 0.5, "completed leftover is grey Quest done: name", text)
 completed[2001] = nil
 titles[2001] = nil
 
@@ -186,7 +186,7 @@ log = {}
 completed[93963] = true
 T.Rebuild()
 text, r = T.Line(285356)
-ok(text == "Quest finished" and r == 0.5, "Emerson: completed is grey Quest finished", text)
+ok(text == "Quest done: Exploring the Alliance" and r == 0.5, "Emerson: completed is grey Quest done: name", text)
 completed[93963] = nil
 
 -- pouch in log: objective name match with count (existing FromLog path)
@@ -249,8 +249,8 @@ log = {}
 completed[2770] = true
 T.Rebuild()
 text, r = T.Line(9240)
-ok(text == "Quest finished" and r == 0.5, "Mallet: completed is grey Quest finished", text)
-ok(T.Line(9241) == "Quest finished", "Sacred Mallet: completed is grey Quest finished")
+ok(text == "Quest done: Gahz'rilla" and r == 0.5, "Mallet: completed is grey Quest done: name", text)
+ok(T.Line(9241) == "Quest done: Gahz'rilla", "Sacred Mallet: completed is grey Quest done: name")
 completed[2770] = nil
 
 -- Flare Gun 10444 -> 3449 Arcane Runes
@@ -272,7 +272,7 @@ log = {}
 completed[3449] = true
 T.Rebuild()
 text, r = T.Line(10444)
-ok(text == "Quest finished" and r == 0.5, "Flare Gun: completed is grey Quest finished", text)
+ok(text == "Quest done: Arcane Runes" and r == 0.5, "Flare Gun: completed is grey Quest done: name", text)
 completed[3449] = nil
 
 print("== 5. bag API, cache, setting")
@@ -380,12 +380,13 @@ ok(src:find("pcall", 1, true), "source: pcall around game reads")
 ok(src:find("SetFrameLevel", 1, true) == nil and src:find("layoutIndex", 1, true) == nil
 	and src:find("SetPoint", 1, true) == nil, "source: no SetFrameLevel, layoutIndex or SetPoint")
 ok(src:find("C_Secrets", 1, true) == nil, "source: no C_Secrets")
-ok(src:find('L["Quest: %s"]', 1, true) and src:find('L["Quest finished"]', 1, true)
+ok(src:find('L["Quest: %s"]', 1, true) and src:find('L["Quest done: %s"]', 1, true)
 	and src:find('L["Turn in: %s"]', 1, true) and src:find('L["Turn in: %s (repeatable)"]', 1, true),
 	"source: wording keys")
 ok(src:find('L["Starts a quest', 1, true) == nil, "source: no Starts a quest line")
 ok(src:find('L["No active quest"]', 1, true) == nil, "source: No active quest line is gone")
-ok(src:find("suppressed: unsure", 1, true), "source: unsure leftovers are suppressed")
+ok(src:find("mod.QuestItems", 1, true) and src:find("QI.Verdict", 1, true), "source: the 1.2.85 table verdict follows the cited rows")
+ok(src:find("suppressed: unsure", 1, true), "source: unsure leftovers are still held back when the table is not loaded")
 ok(src:find("[285356]", 1, true) and src:find("93963", 1, true) and src:find("Exploring the Alliance", 1, true),
 	"source: cited Emerson 285356 -> 93963")
 ok(src:find("[8483]", 1, true) and src:find("1707", 1, true) and src:find("1878", 1, true)
@@ -406,7 +407,7 @@ local views = read("Investments/Views.lua")
 ok(views:find('L["Quest on item tooltips"]', 1, true), "setting label is Quest on item tooltips")
 
 local toc = read("Valhalla.toc")
-ok(toc:find("## Version: 1.2.84", 1, true), "TOC: version 1.2.83")
+ok(toc:find("## Version: 1.2.85", 1, true), "TOC: version 1.2.85")
 ok(toc:find("Objectives\\ItemTooltip.lua", 1, true), "TOC loads ItemTooltip.lua")
 
 
