@@ -312,7 +312,7 @@ local function FromCited(id)
 		return TurnInLine((repeatable.name or (first and first.name)) or Title(repeatable.questID), true)
 	end
 	if first and Finished(first.questID) then
-		return L["Quest finished"], GREY_R, GREY_G, GREY_B
+		return (L["Quest done: %s"]):format(first.name or Title(first.questID) or "?"), GREY_R, GREY_G, GREY_B
 	end
 	return
 end
@@ -388,7 +388,8 @@ function T.Line(id, bag, slot, itemName)
 	end
 	if questID and Finished(questID) then
 		Note("quest_finished", tostring(questID))
-		return L["Quest finished"], GREY_R, GREY_G, GREY_B
+		local qname = Title(questID)
+		return qname and (L["Quest done: %s"]):format(qname) or L["Quest done"], GREY_R, GREY_G, GREY_B
 	end
 	-- a starter (questID, not in the log, not finished): no line — the game already says so
 	if questID then
@@ -403,8 +404,17 @@ function T.Line(id, bag, slot, itemName)
 	end
 	if id and CITED[id] then Note("cited_no_line") end
 
-	-- isQuestItem with no questID: Valhalla cannot tell which quest this was for
-	-- (common for provided/use items). Do not guess "No active quest".
+	-- (1.2.85) the bundled table (Data/Forever/QuestItems.lua) checked against the quest log and the completed-quest
+	-- flags: Keep / turn-in / Quest done / No quest found. isQuestItem with no table row: "No quest found"
+	local QI = mod.QuestItems
+	if QI then
+		local v = QI.Verdict(id, isQuestItem)
+		if v then
+			Note("table_" .. tostring(v.key), v.text)
+			return v.text, v.r, v.g, v.b
+		end
+	end
+	-- without the table (not loaded): isQuestItem with no questID is still held back
 	if isQuestItem then
 		Note("suppressed: unsure")
 		return

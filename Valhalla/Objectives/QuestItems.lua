@@ -1,0 +1,424 @@
+--------------------------------------------------------------------------------
+-- (1.2.86) Keys: every key (item class 13) shows a green "Keep" line. Data/Forever/QuestItems.lua labels the known ones:
+-- "Keep: dungeon or raid key" (an instance key), "Keep: attunement" (an attunement item such as Seal of Ascension), "Keep: key"
+-- (any other key, e.g. a quest key). A class 13 item the table does not know shows "Keep: key", read from the game's own item class.
+-- The list also reads the keyring (Enum.BagIndex.Keyring, -1) and gives its items their own "keyring" count. Role "q" in the
+-- table: Wowhead's search data names that quest as the item's source.
+-- (1.2.85) What a quest item is for, and whether a lingering one still matters.
+-- Data/Forever/QuestItems.lua (generated from Wowhead WoW Forever tooltips) says, per item id, which quest(s) it is
+-- for and its kind. Q.Line(id) turns that, the quest log and the completed-quest flags into one tooltip line:
+--   green  "Quest: <name>"                   the quest is in your log (as before)
+--   green  "Keep: ..."                       a quest not done yet, a dungeon/raid key, a library book, a class or
+--                                            profession quest item
+--   blue   "Turn in: <faction> ..."          a faction turn-in token; "Event item: ..." for holiday items
+--   grey   "Quest done: <name>"              every quest that uses the item is flagged completed on this character
+--   grey   "Deprecated item" | "Readable, no quest found" | "Quest unclear (name shared)" | "No quest found"
+-- The line says only what the data and the game's own flags prove; it never tells you to discard anything. An item that only begins a
+-- quest you have not done gets no line (the game already says it). The list in bags and bank: Q.List, Q.Window
+-- (/valhalla questitems, and the button under "Quest on item tooltips" in Investments).
+-- Game reads (all pcall'd; each is in the WoW Forever API docs): C_QuestLog.IsOnQuest, IsQuestFlaggedCompleted,
+-- IsRepeatableQuest, GetTitleForQuestID; C_Item.GetItemInfoInstant (classID 12 = quest item), C_Item.GetItemInfo;
+-- C_Container.GetContainerNumSlots / GetContainerItemInfo are only read through Investments' own bag reader (bags 0-5, and
+-- the keyring, container -1 = Enum.BagIndex.Keyring).
+--------------------------------------------------------------------------------
+local _, ns = ...
+local L = ns.L
+local mod = ns:GetModule("objectives")
+
+local Q = {}
+mod.QuestItems = Q
+
+local GREEN = { 0.1, 1, 0.1 }
+local BLUE = { 0.4, 0.8, 1 }
+local GREY = { 0.5, 0.5, 0.5 }
+Q.GREEN, Q.BLUE, Q.GREY = GREEN, BLUE, GREY
+
+local function Call(fn, ...)
+	if type(fn) ~= "function" then return end
+	local ok, a, b, c, d = pcall(fn, ...)
+	if ok then return a, b, c, d end
+end
+
+local function Data()
+	return ns.QuestItemData
+end
+
+local parsed = {}
+-- { kind, label, quests = { { id, role } ... } } for an item id, or nil when the table does not know it
+function Q.Entry(id)
+	id = tonumber(id)
+	if not id then return nil end
+	local hit = parsed[id]
+	if hit ~= nil then return hit or nil end
+	local d = Data()
+	local raw = d and d.items and d.items[id]
+	if not raw then parsed[id] = false return nil end
+	local kind, label, qs = raw:match("^(%a)|([^|]*)|(.*)$")
+	if not kind then parsed[id] = false return nil end
+	local e = { kind = kind, label = label ~= "" and label or nil, quests = {} }
+	for qid, role in qs:gmatch("(%d+)(%a)") do
+		e.quests[#e.quests + 1] = { id = tonumber(qid), role = role }
+	end
+	parsed[id] = e
+	return e
+end
+
+-- the quests an item is for: the ones the data is sure of (a quest page, a Requirements entry, the item's own
+-- "begins a quest" link); only when there are none, the quests whose text names the item
+function Q.Quests(e)
+	local sure, named = {}, {}
+	for _, q in ipairs(e.quests) do
+		if q.role == "m" then named[#named + 1] = q else sure[#sure + 1] = q end
+	end
+	if #sure > 0 then return sure end
+	return named
+end
+
+function Q.QuestName(id)
+	local API = rawget(_G, "C_QuestLog")
+	local t = API and Call(API.GetTitleForQuestID, id)
+	if type(t) == "string" and t ~= "" then return t end
+	local d = Data()
+	t = d and d.quests and d.quests[id]
+	if type(t) == "string" and t ~= "" then return t end
+	return (L["quest %d"]):format(id)
+end
+
+local function OnQuest(id)
+	local API = rawget(_G, "C_QuestLog")
+	return API and Call(API.IsOnQuest, id) and true or false
+end
+local function Done(id)
+	local API = rawget(_G, "C_QuestLog")
+	return API and Call(API.IsQuestFlaggedCompleted, id) and true or false
+end
+local function Repeatable(id)
+	local API = rawget(_G, "C_QuestLog")
+	return API and Call(API.IsRepeatableQuest, id) and true or false
+end
+
+-- quest-class item (classID 12) without a bag slot
+function Q.IsQuestClass(id)
+	local I = rawget(_G, "C_Item")
+	local get = I and I.GetItemInfoInstant or rawget(_G, "GetItemInfoInstant")
+	if type(get) ~= "function" then return false end
+	local ok, _, _, _, _, _, classID = pcall(get, id)
+	if not ok then return false end
+	local want = (rawget(_G, "Enum") and Enum.ItemClass and Enum.ItemClass.Questitem) or 12
+	return classID == want
+end
+
+-- key (classID 13) without a table row
+function Q.IsKeyClass(id)
+	local I = rawget(_G, "C_Item")
+	local get = I and I.GetItemInfoInstant or rawget(_G, "GetItemInfoInstant")
+	if type(get) ~= "function" then return false end
+	local ok, _, _, _, _, _, classID = pcall(get, id)
+	if not ok then return false end
+	local want = (rawget(_G, "Enum") and Enum.ItemClass and Enum.ItemClass.Key) or 13
+	return classID == want
+end
+
+local function Result(key, text, col, extra)
+	local r = { key = key, text = text, r = col[1], g = col[2], b = col[3] }
+	if extra then for k, v in pairs(extra) do r[k] = v end end
+	return r
+end
+
+-- the verdict for an item id: { key, text, r, g, b, quests } or nil (no line).
+-- isQuestItem: the bag slot says it is a quest item (nil when unknown)
+function Q.Verdict(id, isQuestItem)
+	id = tonumber(id)
+	if not id then return nil end
+	local e = Q.Entry(id)
+	if not e then
+		if isQuestItem or Q.IsQuestClass(id) then
+			return Result("none", L["No quest found"], GREY)
+		end
+		if Q.IsKeyClass(id) then return Result("keep", L["Keep: key"], GREEN) end
+		return nil
+	end
+	local kind = e.kind
+	local qs = Q.Quests(e)
+	-- a quest in your log: the green quest line, as for any other quest item
+	for _, q in ipairs(qs) do
+		if OnQuest(q.id) then
+			return Result("need", (L["Quest: %s"]):format(Q.QuestName(q.id)), GREEN, { questID = q.id })
+		end
+	end
+	if kind == "d" then return Result("deprecated", L["Deprecated item"], GREY) end
+	if kind == "r" then
+		for _, q in ipairs(qs) do
+			if Repeatable(q.id) then
+				return Result("turnin", (L["Turn in: %s (repeatable)"]):format(Q.QuestName(q.id)), BLUE, { questID = q.id })
+			end
+		end
+		return Result("turnin", (L["Turn in: %s"]):format(e.label or L["faction quest"]), BLUE)
+	end
+	if kind == "e" then return Result("event", (L["Event item: %s"]):format(e.label or L["holiday"]), BLUE) end
+	if kind == "b" then
+		local q = qs[1]
+		local book = Q.BookQuest(id)
+		local qid = (q and q.id) or book
+		if qid and Done(qid) then return Result("done", (L["Quest done: %s"]):format(Q.QuestName(qid)), GREY, { questID = qid }) end
+		return Result("keep", L["Keep: library book"], GREEN, { questID = qid })
+	end
+	if kind == "k" then
+		if e.label == "Attunement" then return Result("keep", L["Keep: attunement"], GREEN) end
+		if e.label == "Key" then return Result("keep", L["Keep: key"], GREEN) end
+		return Result("keep", L["Keep: dungeon or raid key"], GREEN)
+	end
+	if #qs > 0 then
+		for _, q in ipairs(qs) do
+			if Repeatable(q.id) then
+				return Result("turnin", (L["Turn in: %s (repeatable)"]):format(Q.QuestName(q.id)), BLUE, { questID = q.id })
+			end
+		end
+		local open
+		for _, q in ipairs(qs) do
+			if not Done(q.id) then open = open or q end
+		end
+		if not open then
+			local first = qs[1]
+			return Result("done", (L["Quest done: %s"]):format(Q.QuestName(first.id)), GREY, { questID = first.id })
+		end
+		-- only a quest the item begins, not done: the game already says it begins a quest
+		local needs = false
+		for _, q in ipairs(qs) do if not Done(q.id) and q.role ~= "s" then needs = true end end
+		if not needs then return nil end
+		local name = Q.QuestName(open.id)
+		if kind == "c" then return Result("keep", (L["Keep: class quest, %s (not done)"]):format(name), GREEN, { questID = open.id }) end
+		if kind == "p" then return Result("keep", (L["Keep: profession quest, %s (not done)"]):format(name), GREEN, { questID = open.id }) end
+		return Result("keep", (L["Keep: %s (not done)"]):format(name), GREEN, { questID = open.id })
+	end
+	if kind == "l" then return Result("lore", L["Readable, no quest found"], GREY) end
+	if kind == "u" then return Result("unclear", L["Quest unclear (name shared)"], GREY) end
+	return Result("none", L["No quest found"], GREY)
+end
+
+function Q.Line(id, isQuestItem)
+	local v = Q.Verdict(id, isQuestItem)
+	if not v then return nil end
+	return v.text, v.r, v.g, v.b
+end
+
+-- the library book's quest, from Finds.lua's data
+local bookQuest
+function Q.BookQuest(itemID)
+	if not bookQuest then
+		bookQuest = {}
+		local f = ns.FindsData
+		for _, b in ipairs(f and f.books or {}) do
+			if b.item and b.quest then bookQuest[b.item] = b.quest end
+		end
+	end
+	return bookQuest[itemID]
+end
+
+--------------------------------------------------------------------------------
+-- The list: quest items (and faction/event/key tokens) in this character's bags, bank and keyring
+--------------------------------------------------------------------------------
+Q.RANK = { need = 1, keep = 2, turnin = 3, event = 3, done = 4, deprecated = 5, lore = 6, unclear = 7, none = 8 }
+
+local function ItemName(id)
+	local I = rawget(_G, "C_Item")
+	local name = Call(I and I.GetItemInfo or rawget(_G, "GetItemInfo"), id)
+	if type(name) == "string" and name ~= "" then return name end
+	return (L["item %d"]):format(id)
+end
+
+-- the keyring is container -1 (Enum.BagIndex.Keyring); it is read live, like the bags
+function Q.KeyringBag()
+	local E = rawget(_G, "Enum")
+	return (E and E.BagIndex and E.BagIndex.Keyring) or -1
+end
+
+-- src = { bags = { [id] = n }, bank = { [id] = n }, keyring = { [id] = n }, bankSeen = time }; default: Investments' saved
+-- snapshots (bags are re-read first) and the keyring read live. Returns rows { id, name, bags, bank, keyring, verdict }
+-- sorted by verdict, then name
+function Q.List(src)
+	if not src then
+		local inv = ns:GetModule("invest")
+		local I = inv and inv.I
+		if I and I.CountBags then Call(I.CountBags) end
+		local c = I and I.char
+		local ring = I and I.ReadBags and Call(I.ReadBags, { Q.KeyringBag() })
+		src = { bags = c and c.bags or {}, bank = c and c.bank or {}, keyring = type(ring) == "table" and ring or {}, bankSeen = c and c.bankSeen }
+	end
+	local ids = {}
+	for id in pairs(src.bags or {}) do ids[id] = true end
+	for id in pairs(src.bank or {}) do ids[id] = true end
+	for id in pairs(src.keyring or {}) do ids[id] = true end
+	local rows = {}
+	for id in pairs(ids) do
+		local v = Q.Verdict(id)
+		if v then
+			rows[#rows + 1] = { id = id, name = ItemName(id), bags = (src.bags or {})[id] or 0, bank = (src.bank or {})[id] or 0, keyring = (src.keyring or {})[id] or 0, verdict = v }
+		end
+	end
+	table.sort(rows, function(a, b)
+		local ra, rb = Q.RANK[a.verdict.key] or 9, Q.RANK[b.verdict.key] or 9
+		if ra ~= rb then return ra < rb end
+		if a.name ~= b.name then return a.name < b.name end
+		return a.id < b.id
+	end)
+	return rows, src
+end
+
+function Q.BankNote(src)
+	local seen = src and tonumber(src.bankSeen)
+	if not seen or seen <= 0 then return L["Bank: not visited yet, so no bank items are listed."] end
+	local d = rawget(_G, "date") or (os and os.date)
+	local when = type(d) == "function" and d("%b %d, %H:%M", seen) or tostring(seen)
+	return (L["Bank items are as of your last bank visit (%s)."]):format(when)
+end
+
+--------------------------------------------------------------------------------
+-- The window
+--------------------------------------------------------------------------------
+Q.PAGE = 14
+Q.ROW_H = 22
+local win
+
+local function InvestViews()
+	local inv = ns:GetModule("invest")
+	return inv and inv.I and inv.I.Views
+end
+
+local function Text(parent, size, col)
+	local V = InvestViews()
+	if V and V.Text then
+		local fs = V.Text(parent, size, col)
+		return fs
+	end
+	local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	if col then fs:SetTextColor(col[1], col[2], col[3]) end
+	return fs
+end
+
+local function Button(parent, label, w, h, fn)
+	local V = InvestViews()
+	if V and V.Button then return V.Button(parent, label, w, h, fn) end
+	local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+	b:SetSize(w, h)
+	b:SetText(label)
+	b:SetScript("OnClick", fn)
+	return b
+end
+
+-- "bags 2, bank 1, keyring 1": only the places the item is in
+function Q.CountText(row)
+	local parts = {}
+	if (row.bags or 0) > 0 then parts[#parts + 1] = (L["bags %d"]):format(row.bags) end
+	if (row.bank or 0) > 0 then parts[#parts + 1] = (L["bank %d"]):format(row.bank) end
+	if (row.keyring or 0) > 0 then parts[#parts + 1] = (L["keyring %d"]):format(row.keyring) end
+	if #parts == 0 then return (L["bags %d"]):format(0) end
+	return table.concat(parts, ", ")
+end
+
+function Q.Refresh()
+	if not win then return end
+	local rows, src = Q.List()
+	win.rows = rows
+	local pages = math.max(1, math.ceil(#rows / Q.PAGE))
+	if win.page > pages then win.page = pages end
+	for i = 1, Q.PAGE do
+		local r, row = win.lines[i], rows[(win.page - 1) * Q.PAGE + i]
+		if row then
+			r.id = row.id
+			r.name:SetText(row.name)
+			r.count:SetText(Q.CountText(row))
+			r.verdict:SetText(row.verdict.text)
+			r.verdict:SetTextColor(row.verdict.r, row.verdict.g, row.verdict.b)
+			r:Show()
+		else
+			r.id = nil
+			r:Hide()
+		end
+	end
+	win.empty:SetText(#rows == 0 and L["No quest items found in your bags, bank or keyring."] or "")
+	win.pager:SetText((L["Page %d of %d - %d items"]):format(win.page, pages, #rows))
+	win.note:SetText(Q.BankNote(src))
+end
+
+function Q.Window()
+	if win then return win end
+	local f = CreateFrame("Frame", "ValhallaQuestItems", UIParent)
+	f:SetSize(560, 70 + Q.PAGE * Q.ROW_H + 40)
+	f:SetFrameStrata("DIALOG")
+	if f.SetClampedToScreen then f:SetClampedToScreen(true) end
+	f:SetMovable(true)
+	f:EnableMouse(true)
+	if f.RegisterForDrag then f:RegisterForDrag("LeftButton") end
+	f:SetScript("OnDragStart", function(self) self:StartMoving() end)
+	f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+	f:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
+	f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	f.title:SetPoint("TOPLEFT", 12, -10)
+	f.title:SetText(L["Quest items in your bags, bank and keyring"])
+	if ns.Style and ns.Style.Title then ns.Style.Title(f.title, 13) end
+	f.close = Button(f, "x", 20, 20, function() f:Hide() end)
+	f.close:SetPoint("TOPRIGHT", -8, -6)
+	f.note = Text(f, 11, GREY)
+	f.note:SetPoint("TOPLEFT", 12, -30)
+	f.note:SetWidth(536)
+	f.note:SetJustifyH("LEFT")
+	f.lines = {}
+	for i = 1, Q.PAGE do
+		local r = CreateFrame("Button", nil, f)
+		r:SetSize(536, Q.ROW_H - 2)
+		r:SetPoint("TOPLEFT", 12, -50 - (i - 1) * Q.ROW_H)
+		r.name = Text(r, 12)
+		r.name:SetPoint("LEFT", 0, 0)
+		r.name:SetWidth(170)
+		r.name:SetJustifyH("LEFT")
+		if r.name.SetWordWrap then r.name:SetWordWrap(false) end
+		r.count = Text(r, 11, GREY)
+		r.count:SetPoint("LEFT", 174, 0)
+		r.count:SetWidth(120)
+		r.count:SetJustifyH("LEFT")
+		r.verdict = Text(r, 12)
+		r.verdict:SetPoint("LEFT", 298, 0)
+		r.verdict:SetWidth(238)
+		r.verdict:SetJustifyH("LEFT")
+		if r.verdict.SetWordWrap then r.verdict:SetWordWrap(false) end
+		r:SetScript("OnEnter", function(self)
+			if self.id and GameTooltip then
+				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+				GameTooltip:SetItemByID(self.id)
+				GameTooltip:Show()
+			end
+		end)
+		r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+		r:Hide()
+		f.lines[i] = r
+	end
+	f.empty = Text(f, 12, GREY)
+	f.empty:SetPoint("TOPLEFT", 12, -60)
+	f.pager = Text(f, 11, GREY)
+	f.pager:SetPoint("BOTTOMLEFT", 12, 14)
+	f.prev = Button(f, "<", 24, 20, function() if f.page > 1 then f.page = f.page - 1 Q.Refresh() end end)
+	f.prev:SetPoint("BOTTOMRIGHT", -82, 10)
+	f.next = Button(f, ">", 24, 20, function() f.page = f.page + 1 Q.Refresh() end)
+	f.next:SetPoint("BOTTOMRIGHT", -52, 10)
+	f.reload = Button(f, L["Refresh"], 40, 20, function() Q.Refresh() end)
+	f.reload:SetPoint("BOTTOMRIGHT", -8, 10)
+	f.page = 1
+	if ns.Style and ns.Style.Popup then ns.Style.Popup(f) end
+	f:Hide()
+	win = f
+	return f
+end
+
+function Q.Toggle()
+	local f = Q.Window()
+	if f:IsShown() then f:Hide() return end
+	f.page = 1
+	Q.Refresh()
+	f:Show()
+end
+
+function Q.ResetCache()
+	parsed = {}
+	bookQuest = nil
+end
