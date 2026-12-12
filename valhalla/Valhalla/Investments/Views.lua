@@ -1311,7 +1311,7 @@ local function BuildSettings(page)
 			if o and o.db then o.db.questItemTooltip = v and true or false end
 		end))
 	-- (1.2.85) the list of quest items in bags and bank, with a verdict each (Objectives/QuestItems.lua)
-	page.questItemList = V.Button(body, L["Quest items in bags and bank..."], 240, 22, function()
+	page.questItemList = V.Button(body, L["Quest items in bags, bank and keyring..."], 300, 22, function()
 		local o = ns:GetModule("objectives")
 		if o and o.QuestItems then o.QuestItems.Toggle() end
 	end)

@@ -8,12 +8,19 @@ saved Forever quest pages in chain-data (exact item ids). Nothing is guessed: an
   S  its own tooltip says "This Item Begins a Quest" (link to the quest),
   C  its name (2+ words or 10+ letters) is a phrase in a quest's text, for at most 3 quests;
 a name shared by several item ids is only resolved by tier A; otherwise the item is "unclear".
+(1.2.86) Two more inputs, both from Wowhead Forever, kept in search_sources.json next to this script:
+  W  Wowhead's search data (https://www.wowhead.com/forever/search?q=<item name>, the hit with the item's id): for an item
+     that tiers A/B/S/C left "no quest found", "readable" or "unclear", a hit whose only source is one quest gives that
+     quest (role q). Hits that are mixed, several quests, or not found are flagged and add nothing.
+  K  keys: every item of class 13 (Key) in the Forever item data, plus hand-checked key-like items of other classes
+     (the three Blackrock Depths keys, Seal of Ascension, Drakefire Amulet), each with a label for the line it shows.
 Usage: build_questitems.py <data dir with i*.json items, quests_all.json> <chain-data/pages> <Finds.lua> <out.lua> [report.json]
 """
 import sys, re, json, html, glob, os, collections
 
 D, PAGES, FINDS, OUT = sys.argv[1].rstrip('/') + '/', sys.argv[2], sys.argv[3], sys.argv[4]
 REPORT = sys.argv[5] if len(sys.argv) > 5 else None
+SRC = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'search_sources.json')))
 
 def plain(t):
     t = re.sub(r'<br\s*/?>', '\n', t or '')
@@ -99,8 +106,18 @@ U |= EXT
 # the rows Objectives/ItemTooltip.lua cites by hand from Wowhead Forever (item page + quest page), so the list agrees with the tooltip
 MANUAL = {285356: ('n', '', {93963: 'o'}),
           8483: ('r', 'Water Pouch Bounty', {1707: 'o', 1878: 'o'}),   # quest 1878 is the repeatable one (its text: "Back again")
-          9240: ('n', '', {2770: 'o'}), 9241: ('n', '', {2770: 'o'}), 10444: ('n', '', {3449: 'o'})}
+          9240: ('n', '', {2770: 'o'}), 9241: ('n', '', {2770: 'o'}), 10444: ('n', '', {3449: 'o'}),
+          # 1.2.86: hand-cited from Wowhead Forever (item page + quest page)
+          273799: ('n', '', {96077: 'o'}),   # Thomas's Ring: quest 96077 (the quest text never names the ring)
+          12262: ('n', '', {4729: 'o'})}     # Empty Worg Pup Cage: quest 4729
 U |= {k for k in MANUAL if k in items}
+# keys (1.2.86): the line each key shows. Dungeon and raid keys open an instance; attunement items are what a raid or dungeon
+# entrance quest chain hands out; any other key (class 13, or a quest key) is "Keep: key".
+KEYS = {int(k): v for k, v in SRC['keys'].items()}
+DUNGEON_KEYS = {7146, 277507, 12382, 6893, 11140, 18249, 267089, 271721, 11000, 13704, 11078, 11197, 11602}
+ATTUNE = {12344, 16309, 12219, 12323, 12324, 18412}
+KEY_LABEL = lambda k: 'Attunement' if k in ATTUNE else ('Dungeon or raid key' if k in DUNGEON_KEYS else 'Key')
+
 byname = collections.defaultdict(list)
 for k in U: byname[norm(items[k]['name'])].append(k)
 shared = {n: ids for n, ids in byname.items() if len(ids) > 1}
@@ -165,6 +182,7 @@ DUNGEON = re.compile(r"blackrock|molten core|onyxia|blackwing|scholomance|strath
 KEYCHAIN = re.compile(r'skeleton key|key to scholomance|maraudine key|attunement|seal of ascension|core fragment|master key to the depths', re.I)
 PROF2 = re.compile(r"(journeyman|expert|artisan|master|apprentice) (alchemist|blacksmith|engineer|enchanter|herbalist|leatherworker|tailor|cook|miner|skinner)|(alchemy|blacksmithing|engineering|enchanting|herbalism|leatherworking|tailoring|cooking|first aid|fishing|skinning) (trainer|recipe|formula|schematic|pattern)", re.I)
 CLASSW = re.compile(r'\b(warrior|paladin|hunter|rogue|priest|shaman|mage|warlock|druid)\b', re.I)
+WRIT = re.compile(r"craftsman'?s writ", re.I)   # a writ that starts a skeleton-key quest is not a key
 PROF = re.compile(r"\b(alchemy|alchemist|blacksmithing|blacksmith|armorsmith|weaponsmith|engineering|enchanting|herbalism|leatherworking|tailoring|cooking|first aid|fishing|skinning)\b", re.I)
 
 def kind_of(k):
@@ -179,7 +197,7 @@ def kind_of(k):
         e = EVENT_LABEL.get(e, e.title().replace("'S", "'s"))
         return 'e', e
     qs = [quests[q] for q in rq if q in quests]
-    if k in items and (KEYNAME.search(nm) or (info[k]['q'] and any(KEYQ.search(q['title']) for q in qs))) and (any(DUNGEON.search(q['title'] + ' ' + q['text']) or KEYCHAIN.search(q['title'] + ' ' + q['text']) for q in qs) or KEYCHAIN.search(nm + ' ' + info[k]['txt'])): return 'k', 'Dungeon or raid key'
+    if k in items and not WRIT.search(nm) and (KEYNAME.search(nm) or (info[k]['q'] and any(KEYQ.search(q['title']) for q in qs))) and (any(DUNGEON.search(q['title'] + ' ' + q['text']) or KEYCHAIN.search(q['title'] + ' ' + q['text']) for q in qs) or KEYCHAIN.search(nm + ' ' + info[k]['txt'])): return 'k', KEY_LABEL(k)
     if k in items and (info[k]['classes'] or (qs and all(CLASSW.search(q['title']) for q in qs))): return 'c', 'Class quest'
     if k in items and (re.search(r'Requires (Alchemy|Blacksmithing|Enchanting|Engineering|Herbalism|Leatherworking|Mining|Skinning|Tailoring|Cooking|First Aid|Fishing)', info[k]['txt']) and info[k]['q'] or (qs and info[k]['q'] and any(PROF.search(q['title']) or PROF2.search(q['text']) for q in qs))): return 'p', 'Profession quest'
     if rq: return 'n', ''
@@ -187,10 +205,34 @@ def kind_of(k):
     if info[k]['read']: return 'l', ''
     return 'x', ''
 
+# W: Wowhead search data for what the quest tiers left without a quest
+sstat = collections.Counter(); sflag = {}; sapplied = {}; stitle = {}
+STOP = set('the of and to a an for in on from with your you his her their its this that item'.split())
+def weak(k, qid):
+    q = quests.get(qid)
+    if not q: return None
+    words = [w for w in norm(items[k]['name']).replace("'", ' ').split() if len(w) > 3 and w not in STOP]
+    t = norm(q['title'] + ' . ' + q['text'] + ' . ' + ' . '.join(q['reqs'])).replace("'", ' ')
+    return not any(w in t for w in words)
+for k in sorted(U):
+    if k in MANUAL or kind_of(k)[0] not in 'xlu': continue
+    h = SRC['search'].get(str(k))
+    if not h: sstat['not searched'] += 1; sflag[k] = 'not searched'; continue
+    if h.get('err') or h.get('nf'): sstat['search failed or not found'] += 1; sflag[k] = 'search failed or not found'; continue
+    if not h['q']: sstat['no quest source'] += 1; continue
+    if h['s'] != [4] or h['sm'] != len(h['q']): sstat['mixed sources (flagged, not added)'] += 1; sflag[k] = 'mixed sources'; continue
+    if len(h['q']) > 1: sstat['several quests (flagged, not added)'] += 1; sflag[k] = 'several quests'; continue
+    qid, qn = h['q'][0]
+    if weak(k, qid):
+        sstat['quest text shares no word with the item (flagged, not added)'] += 1; sflag[k] = 'quest text does not mention the item'; continue
+    if qid not in quests: stitle[qid] = qn; sstat['quest missing from the quest list (added, title from the hit)'] += 1
+    rels[k][qid] = 'q'; tier[k][qid] = 'W'; unclear.discard(k); sapplied[k] = qid
+    sstat['quest added'] += 1
 slugtitle = {}
 for k in list(rels):
     for qid in [q for q in rels[k] if q not in quests]:
-        if tier[k].get(qid) == 'S' and qid in info[k]['slugs']:
+        if tier[k].get(qid) == 'W': slugtitle[qid] = stitle[qid]
+        elif tier[k].get(qid) == 'S' and qid in info[k]['slugs']:
             slugtitle[qid] = info[k]['slugs'][qid].replace('-', ' ').title()   # a quest Wowhead's list lacks: its link's name; the game's own title wins at run time
         else:
             del rels[k][qid]; tier[k].pop(qid, None)
@@ -199,14 +241,20 @@ for k in sorted(U | set(rep) | set(evt) | set(books)):
     if k not in items: continue
     kd, label = kind_of(k)
     table[k] = (kd, label, rels.get(k, {}))
-KIND = {'d': 'deprecated', 'b': 'library book', 'r': 'repeatable faction turn-in', 'e': 'event / holiday', 'k': 'dungeon/raid key or attunement',
+for k in sorted(KEYS):
+    if k in MANUAL: continue
+    table[k] = ('k', KEY_LABEL(k), rels.get(k, {}))
+for k in ATTUNE:
+    if k in table: table[k] = ('k', 'Attunement', table[k][2])
+NAMES = {k: (items[k]['name'] if k in items else KEYS[k]['name']) for k in table}
+KIND = {'d': 'deprecated', 'b': 'library book', 'r': 'repeatable faction turn-in', 'e': 'event / holiday', 'k': 'key, dungeon/raid key or attunement',
         'c': 'class quest', 'p': 'profession quest', 'n': 'quest item with quest(s)', 'u': 'unclear (name shared)', 'l': 'readable lore, no quest', 'x': 'no quest found'}
 if REPORT:
     cnt = collections.Counter(v[0] for v in table.values())
     json.dump({'kinds': {KIND[k]: n for k, n in cnt.items()}, 'total': len(table), 'items_sampled': len(items), 'quests': len(quests),
         'tiers': collections.Counter(t for k in table for t in tier[k].values()),
         'rep_by_family': collections.Counter(v[1] for v in table.values() if v[0] == 'r'),
-        'table': {k: [v[0], v[1], v[2]] for k, v in table.items()}, 'names': {k: items[k]['name'] for k in table}}, open(REPORT, 'w'), default=dict)
+        'table': {k: [v[0], v[1], v[2]] for k, v in table.items()}, 'names': NAMES, 'search': sstat, 'flagged': {k: v for k, v in sflag.items()}, 'applied': sapplied}, open(REPORT, 'w'), default=dict)
 
 # Lua output: items["id"] = "kind|label|q:role,q:role"; quest titles once
 used = sorted({q for v in table.values() for q in v[2]})
@@ -216,7 +264,7 @@ out = ['-- Quest item verdicts: which quest(s) an item is for, and what kind of 
  '-- Source: Wowhead WoW Forever tooltips, https://nether.wowhead.com/forever/tooltip/{item|quest}/<id>, and the saved Forever',
  '-- quest pages. A quest is listed for an item only when its id is on a quest page (A), the item name is a quest\'s',
  '-- "Requirements" entry (o), the item\'s own tooltip says it begins that quest (s), or its name is a phrase in that quest\'s',
- '-- text (m, at most 3 quests). Kinds: d deprecated, b library book, r faction turn-in, e event, k key/attunement,',
+ '-- text (m, at most 3 quests), or Wowhead\'s search data names it as the one quest the item comes from (q). Kinds: d deprecated, b library book, r faction turn-in, e event, k key (label: dungeon or raid key, attunement, key),',
  '-- c class quest, p profession quest, n quest item, u unclear (name shared by several items), l readable lore, x none found.',
  '', 'local _, ns = ...', '', 'ns.QuestItemData = {', '\tversion = 1,', '\titems = {']
 for k, (kd, label, rq) in sorted(table.items()):

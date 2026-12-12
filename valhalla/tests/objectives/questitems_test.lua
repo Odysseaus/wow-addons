@@ -234,7 +234,7 @@ ok(Kind(8483) == "r" and Label(8483) == "Water Pouch Bounty" and D.items[8483]:f
 -- the items in the owner's bags and bank on Dec 12 (read from Valhalla's saved snapshot) classify as checked against Wowhead
 local mine = { [12840] = "r", [12841] = "r", [18945] = "r", [12219] = "k", [9240] = "n", [10444] = "n", [10445] = "n", [2187] = "n",
 	[3713] = "n", [7646] = "n", [12366] = "n", [12444] = "n", [12712] = "n", [12721] = "n", [13188] = "n", [15042] = "n", [15736] = "n",
-	[16662] = "n", [17355] = "n", [254553] = "n", [10455] = "n", [12262] = "x", [2997] = "n" }
+	[16662] = "n", [17355] = "n", [254553] = "n", [10455] = "n", [12262] = "n", [273799] = "n", [2997] = "n" }
 local wrong = {}
 for id, kind in pairs(mine) do if Kind(id) ~= kind then wrong[#wrong + 1] = id .. "=" .. tostring(Kind(id)) end end
 ok(#wrong == 0, "data: the owner's quest items classify as checked", table.concat(wrong, ","))
@@ -247,11 +247,11 @@ print("== 9. wiring")
 local toc = read("Valhalla.toc")
 local a, b, c = toc:find("Data\\Forever\\QuestItems.lua", 1, true), toc:find("Objectives\\QuestItems.lua", 1, true), toc:find("Objectives\\ItemTooltip.lua", 1, true)
 ok(a and b and c and b < c, "TOC: the data file and QuestItems.lua load, QuestItems before ItemTooltip")
-ok(toc:find("## Version: 1.2.85", 1, true), "TOC: version 1.2.85")
+ok(toc:find("## Version: 1.2.86", 1, true), "TOC: version 1.2.85")
 local init = read("Init.lua")
 ok(init:find('objWord == "questitems"', 1, true) and init:find("QI.Toggle", 1, true), "Init: /valhalla questitems toggles the list")
 local views = read("Investments/Views.lua")
-ok(views:find('L["Quest items in bags and bank..."]', 1, true) and views:find("QuestItems.Toggle", 1, true), "Investments: the button under Quest on item tooltips opens the list")
+ok(views:find('L["Quest items in bags, bank and keyring..."]', 1, true) and views:find("QuestItems.Toggle", 1, true), "Investments: the button under Quest on item tooltips opens the list")
 local cl = read("Data/Forever/Changelog.lua")
 ok(cl:find('version = "1.2.85"', 1, true) and cl:find("/valhalla questitems", 1, true), "changelog has 1.2.85")
 ok(not cl:find("safe to delete", 1, true) and not read("Data/Forever/QuestItems.lua"):find("safe to delete", 1, true), "no 'safe to delete' wording in the changelog or data")

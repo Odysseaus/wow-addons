@@ -15,7 +15,7 @@
 --   /valhalla highlights     where the game draws each zone's highlight, for tools/map-preview (Debug.lua)
 --   /valhalla objectives on|off|why [questID]|sync on|off|show  the All Objectives tracker by zone, Ready to Turn In, pins (Objectives/Objectives.lua)
 --   /valhalla invest [vendor|list|market|settings|on|off|diag [ah|replicate]]  the Investments tab (Investments/Invest.lua)
---   /valhalla questitems   the quest items in your bags and bank, each with its verdict (1.2.85)
+--   /valhalla questitems   the quest items in your bags, bank and keyring, each with its verdict (1.2.85)
 --   /valhalla questtip   a read-only report of quest item tooltip lines, saved in ValhallaDB.objectives.questTip (1.2.66)
 --   /valhalla tab map|invest|talents|professions   the window's tabs (Investments/Tabs.lua)
 --   /valhalla want <item> [count], unwant <item>, list   the Shopping List's builder; the active list (v0.3.2)
@@ -99,7 +99,7 @@ local function Slash(msg)
 		end
 		return
 	end
-	-- /valhalla questitems (1.2.85): the quest items in your bags and bank, each with its verdict
+	-- /valhalla questitems (1.2.85): the quest items in your bags, bank and keyring, each with its verdict
 	if objWord == "questitems" or objWord == "questitem" or objWord == "qitems" then
 		local objectives = ns:GetModule("objectives")
 		local QI = objectives and objectives.QuestItems
