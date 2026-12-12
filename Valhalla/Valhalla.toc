@@ -16,7 +16,7 @@
 ## AddonCompartmentFunc: Valhalla_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: Valhalla_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: Valhalla_OnAddonCompartmentLeave
-## Version: 1.2.84
+## Version: 1.2.86
 ## SavedVariables: ValhallaDB, ValhallaInvestDB
 ## SavedVariablesPerCharacter: ValhallaCharDB
 ## OptionalDeps: Questie, Leatrix_Maps, BetterMaps, HighFidelityWorldMap, HiddenMaps, Mapster, Magnify
@@ -66,6 +66,7 @@ Data\Forever\Fishing.lua
 Data\Forever\FlightData.lua
 Data\Forever\Townsfolk.lua
 Data\Forever\Finds.lua
+Data\Forever\QuestItems.lua
 Data\Forever\Minimap.lua
 Data\Forever\MinimapLOD.lua
 Data\Forever\Caves.lua
@@ -119,6 +120,7 @@ Map\Welcome.lua
 
 # The game's All Objectives tracker: this zone's quests, Ready to Turn In, pins (v0.2.0-v0.2.2); the same pins in the quest log (v0.2.2); the quest log's Chain quest view and its chain data (1.1.0)
 Objectives\Objectives.lua
+Objectives\QuestItems.lua
 Objectives\ItemTooltip.lua
 Objectives\QuestLogPins.lua
 Data\Forever\QuestChains.lua
