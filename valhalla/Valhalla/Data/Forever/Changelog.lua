@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.87", date = "2026-12-12", heads = { [1] = "New", }, items = {
+		"|cff6e2c0aObjectives: item levels in the Character window|r. Each gear slot of the Character window shows the equipped item's item level, in the item's quality colour, on a small dark backing. Left column: just right of the slot. Right column: just left of it. Main hand, off hand and ranged: centred above the slot. Shirt, Tabard, Ammo and empty slots show none. If a slot shows gem sockets, the number moves past them. The numbers update when you change gear and when the window opens. Turn them off with Item levels in Character window on the Settings tab, under Quest on item tooltips; they go away or come back at once.",
+	} },
 	{ version = "1.2.86", date = "2026-12-12", heads = { [1] = "New", [2] = "Fixed", }, items = {
 		"|cff6e2c0aObjectives: every key shows Keep on its tooltip|r. The quest item line now covers keys: The Scarlet Key, Dalaran Sewer Key, Key to the City, Workshop Key, Crescent Key, Prison Cell Key, Skeleton Key, Shadowforge Key, the Krol'dok keys and the other class Key items in WoW Forever. Dungeon and raid keys say Keep: dungeon or raid key, attunement items (Seal of Ascension, Drakefire Amulet, Core Fragment) say Keep: attunement, and any other key (Key to Searing Gorge, Azsharan Key, Stone Key, Brittle Key) says Keep: key. A key the table does not know still says Keep: key, read from the game's own item class. The three Blackrock Depths keys (Relic Coffer, Dark Keeper, Grim Guzzler) are covered too.",
 		"|cff6e2c0aObjectives: more items know their quest|r. Wowhead's search data names the quest an item comes from; 173 items that said No quest found, Readable, or Quest unclear now name their quest (Thomas's Ring: Belle's Ring; Empty Worg Pup Cage). Wowhead's data was used only where it gives one quest and the quest text shares a word with the item name; the rest keep the old line.",

@@ -1310,6 +1310,17 @@ local function BuildSettings(page)
 			local o = ns:GetModule("objectives")
 			if o and o.db then o.db.questItemTooltip = v and true or false end
 		end))
+	-- (1.2.87) item levels on the Character window's gear slots (Objectives/CharItemLevel.lua); shown or hidden at once
+	page.charItemLevel = Place(V.Check(body, L["Item levels in Character window"],
+		function()
+			local o = ns:GetModule("objectives")
+			return not o or not o.db or o.db.charItemLevel ~= false
+		end,
+		function(v)
+			local o = ns:GetModule("objectives")
+			if o and o.CharItemLevel and o.CharItemLevel.SetEnabled then o.CharItemLevel.SetEnabled(v)
+			elseif o and o.db then o.db.charItemLevel = v and true or false end
+		end))
 	-- (1.2.85) the list of quest items in bags and bank, with a verdict each (Objectives/QuestItems.lua)
 	page.questItemList = V.Button(body, L["Quest items in bags, bank and keyring..."], 300, 22, function()
 		local o = ns:GetModule("objectives")

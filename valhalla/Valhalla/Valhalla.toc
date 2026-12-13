@@ -16,7 +16,7 @@
 ## AddonCompartmentFunc: Valhalla_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: Valhalla_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: Valhalla_OnAddonCompartmentLeave
-## Version: 1.2.86
+## Version: 1.2.87
 ## SavedVariables: ValhallaDB, ValhallaInvestDB
 ## SavedVariablesPerCharacter: ValhallaCharDB
 ## OptionalDeps: Questie, Leatrix_Maps, BetterMaps, HighFidelityWorldMap, HiddenMaps, Mapster, Magnify
@@ -122,6 +122,7 @@ Map\Welcome.lua
 Objectives\Objectives.lua
 Objectives\QuestItems.lua
 Objectives\ItemTooltip.lua
+Objectives\CharItemLevel.lua
 Objectives\QuestLogPins.lua
 Data\Forever\QuestChains.lua
 Objectives\QuestChains.lua
