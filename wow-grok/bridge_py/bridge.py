@@ -136,6 +136,88 @@ def atomic_write(file: Path, content: str | bytes) -> None:
     tmp.replace(file)
 
 
+def apply_presence_beat(
+    presence_dir: Path,
+    k: int,
+    presence_max: int,
+    silent_wav: bytes,
+    lookahead: int = 50,
+) -> None:
+    """Write silent wav for prefix 1..k; unlink k+1..min(k+lookahead, max) (no wrap).
+
+    Wrapping the lookahead into 1..k punched a hole in the prefix once presence
+    passed ~1950, so FindPresenceHead could no longer see the beats.
+    Unlink (instead of writing an empty file) so PlaySoundFile treats those
+    slots as missing — a 0-byte file can still report as playable.
+    """
+    presence_dir = Path(presence_dir)
+    if not presence_dir.exists():
+        return
+    for i in range(1, k + 1):
+        try:
+            atomic_write(presence_dir / f"{str(i).zfill(4)}.wav", silent_wav)
+        except OSError:
+            pass
+    end = min(k + lookahead, presence_max)
+    for n in range(k + 1, end + 1):
+        path = presence_dir / f"{str(n).zfill(4)}.wav"
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            pass
+        except OSError:
+            pass
+
+
+def apply_signal_wav(file: Path, on: bool, silent_wav: bytes) -> None:
+    """Turn one ack/sig wav on or off with a rising edge the add-on can hear.
+
+    A leftover SILENT_WAV from an earlier message on the same slot looks
+    playable, so the add-on must see the file go missing and then reappear.
+    Unlink first (on or off). Never write a 0-byte file: some clients report
+    those as playable, same as the presence lookahead fix.
+    """
+    path = Path(file)
+    try:
+        path.unlink()
+    except FileNotFoundError:
+        pass
+    except OSError:
+        pass
+    if on:
+        try:
+            atomic_write(path, silent_wav)
+        except OSError:
+            pass
+
+
+def unlink_idle_signal_wavs(
+    addon_dir: Path | str,
+    keep_ids: set[int] | list[int],
+    slots: int = 200,
+) -> None:
+    """Unlink ack/ and sig/ wavs whose slot is not used by an in-flight id."""
+    keep_slots = {P.slot_number(int(i), slots) for i in keep_ids}
+    root = Path(addon_dir) / "WoWGrok"
+    for kind in ("ack", "sig"):
+        folder = root / kind
+        if not folder.is_dir():
+            continue
+        for path in folder.glob("*.wav"):
+            try:
+                slot = int(path.stem)
+            except ValueError:
+                continue
+            if slot in keep_slots:
+                continue
+            try:
+                path.unlink()
+            except FileNotFoundError:
+                pass
+            except OSError:
+                pass
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog="wow-grok",
@@ -280,6 +362,7 @@ def main(argv: list[str] | None = None) -> int:
                 "cwd": default_cwd,
                 "restore": pending_restore,
                 "capturePaused": bool(cap.get("permissionPaused")),
+                "seqs": P.handled_max(state),
             },
         )
 
@@ -318,6 +401,7 @@ def main(argv: list[str] | None = None) -> int:
             pending_restore["published"] = pending_restore.get("published", 0) + 1
             if pending_restore["published"] >= 3:
                 pending_restore = None
+        cleanup_idle_signals()
 
     def publish(key: str, record: dict, urgent: bool = False) -> None:
         with publish_lock:
@@ -331,13 +415,42 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 threading.Timer(wait / 1000.0, publish_now).start()
 
+    active_signal_ids: set[int] = set()
+
+    def keep_signal_ids() -> set[int]:
+        ids: set[int] = set()
+        for rec in running.values():
+            job = rec.get("job") if isinstance(rec, dict) else None
+            if isinstance(job, dict) and job.get("id") is not None:
+                ids.add(int(job["id"]))
+            elif isinstance(rec, dict) and rec.get("id") is not None:
+                ids.add(int(rec["id"]))
+        for job in queued.values():
+            if isinstance(job, dict) and job.get("id") is not None:
+                ids.add(int(job["id"]))
+        for rec in live.values():
+            if isinstance(rec, dict) and rec.get("id") is not None:
+                ids.add(int(rec["id"]))
+        return ids
+
+    def cleanup_idle_signals() -> None:
+        addon = cfg.get("addonDir") or ""
+        if not addon:
+            return
+        keep = keep_signal_ids() | set(active_signal_ids)
+        unlink_idle_signal_wavs(addon, keep, slots)
+        # Drop ids whose files were allowed to go (not running/queued/live)
+        # so the next cleanup can unlink hello acks once a later publish runs.
+        active_signal_ids.intersection_update(keep_signal_ids())
+
     def signal_wav(kind: str, id_: int, on: bool) -> None:
         slot = P.slot_number(id_, slots)
         file = Path(cfg["addonDir"]) / "WoWGrok" / kind / f"{P.pad3(slot)}.wav"
-        try:
-            atomic_write(file, P.SILENT_WAV if on else b"")
-        except OSError:
-            pass
+        apply_signal_wav(file, on, P.SILENT_WAV)
+        if on:
+            active_signal_ids.add(int(id_))
+        else:
+            active_signal_ids.discard(int(id_))
 
     def act_file(id_: int, k: int) -> Path:
         return (
@@ -371,23 +484,14 @@ def main(argv: list[str] | None = None) -> int:
         rewrite the whole prefix each beat — if state.presence advances after
         files were wiped (or after a wrap emptied low numbers), writing only
         the current k leaves 1..(k-1) empty and FindPresenceHead returns 0.
+        Lookahead never wraps into 1..k.
         """
         presence_dir = Path(cfg["addonDir"]) / "WoWGrok" / "presence"
         if not presence_dir.exists():
             return
         state["presence"] = ((state.get("presence") or 0) % presence_max) + 1
         k = state["presence"]
-        for i in range(1, k + 1):
-            try:
-                atomic_write(presence_dir / f"{str(i).zfill(4)}.wav", P.SILENT_WAV)
-            except OSError:
-                pass
-        for j in range(1, 51):
-            n = ((k - 1 + j) % presence_max) + 1
-            try:
-                atomic_write(presence_dir / f"{str(n).zfill(4)}.wav", b"")
-            except OSError:
-                pass
+        apply_presence_beat(presence_dir, k, presence_max, P.SILENT_WAV)
         save_state()
 
     def note_message(job: dict, role: str, text: str) -> None:
@@ -659,9 +763,20 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as e2:  # noqa: BLE001
             log(f"[key-health] flag update failed: {e2}")
 
+    repeat_gate = P.RepeatGate()
+
     def submit(job: dict) -> None:
-        if P.already_handled(state, job):
+        now_s = time.time()
+        repeat = repeat_gate.check(state, job, now_s)
+        if repeat:
+            action, line = repeat
+            if line:
+                log(line)
+            if action == "ack-hello":
+                signal_wav("ack", job["id"], True)
+                publish_now()
             return
+        repeat_gate.note(job, now_s)
         if job.get("forget"):
             P.mark_handled(state, job)
             forget_chat(job)
@@ -893,6 +1008,7 @@ def main(argv: list[str] | None = None) -> int:
     from .install_addon import sync_addon_if_older
 
     sync_addon_if_older(cfg.get("addonDir"), cfgmod.runtime_dir(), log=log)
+    cleanup_idle_signals()
     if provider != "claude":
         _tools = xai_tools_for_job(cfg, {})
         print(f"  tools    : {','.join(t['type'] for t in _tools) if _tools else '(none)'}")
@@ -1034,43 +1150,36 @@ def main(argv: list[str] | None = None) -> int:
                 pass
 
     def _kill_sibling_wowgrok_pids() -> None:
-        """Best-effort: terminate other frozen WoWGrok PIDs (orphaned capture).
+        """Stop other frozen WoWGrok PIDs (helpers, orphans with PPID 1).
 
-        Only targets processes whose command line contains ``sys.executable``.
-        Skips this process and its parent (live supervisor) so Quit can exit
-        cleanly; never touches unrelated apps.
+        Uses ``ps`` via proc_cleanup: macOS ``pgrep`` hides the caller and its
+        ancestors, and the old code never escalated past SIGTERM.
         """
         if sys.platform != "darwin" or not getattr(sys, "frozen", False):
             return
-        exe = sys.executable
-        skip = {os.getpid(), os.getppid()}
         try:
-            out = subprocess.check_output(
-                ["pgrep", "-f", exe],
-                text=True,
-                stderr=subprocess.DEVNULL,
-            )
-        except (subprocess.CalledProcessError, FileNotFoundError, OSError):
-            return
-        for line in out.splitlines():
-            line = line.strip()
-            if not line.isdigit():
-                continue
-            pid = int(line)
-            if pid in skip:
-                continue
-            try:
-                os.kill(pid, signal.SIGTERM)
-            except (ProcessLookupError, PermissionError, OSError):
-                pass
+            from . import proc_cleanup
+
+            proc_cleanup.stop_other_app_processes("bridge exit", log=log)
+        except Exception as e:  # noqa: BLE001
+            log("sibling cleanup failed:", e)
 
     def on_sig(*_a: object) -> None:
         stop_event.set()
         stop_capture()
 
     def on_quit() -> None:
+        # Menu-bar Quit: rumps.quit_application() calls NSApplication.terminate_,
+        # which ends this process inside AppKit, so cleanup placed after the
+        # menu loop never ran. Do all helper cleanup here, before terminate.
         stop_event.set()
         stop_capture()
+        try:
+            from . import proc_cleanup
+
+            proc_cleanup.stop_other_app_processes("menu Quit", log=log)
+        except Exception as e:  # noqa: BLE001
+            log("quit cleanup failed:", e)
 
     signal.signal(signal.SIGINT, on_sig)
     signal.signal(signal.SIGTERM, on_sig)

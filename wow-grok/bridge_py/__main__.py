@@ -130,6 +130,19 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as e:  # noqa: BLE001
             print(f"move-to-apps: skipped: {e}", flush=True)
 
+    # Launch after a Quit that left a capture helper behind (PPID 1): macOS
+    # treats that helper as the running WoWGrok and only activates it, so the
+    # menu bar never came back. End leftover capture helpers, and any other
+    # WoWGrok process orphaned to PID 1, before starting. A healthy running
+    # instance (bridge with a live parent) is left alone.
+    if sys.platform == "darwin" and getattr(sys, "frozen", False):
+        try:
+            _load("proc_cleanup").clear_leftovers_on_launch(
+                log=lambda m: print(m, flush=True)
+            )
+        except Exception as e:  # noqa: BLE001
+            print(f"launch cleanup skipped: {e}", flush=True)
+
     return _load("supervisor").run_supervised(bridge_argv)
 
 
