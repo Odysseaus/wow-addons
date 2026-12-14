@@ -71,6 +71,7 @@ local L = ns.L
 local mod = ns:NewModule("objectives", { defaults = {
 	readyCollapsed = false,     -- the Ready to Turn In section folded to its header
 	questItemTooltip = true,    -- 1.2.63: Quest: <name> (and leftover / starter) on item tooltips
+	charItemLevel = true,       -- 1.2.87: item levels on the Character window's gear slots
 } })
 
 local O = {}                    -- the logic (mod.O: the box's tests drive it)

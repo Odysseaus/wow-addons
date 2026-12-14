@@ -1237,6 +1237,56 @@ local function BuildSettings(page)
 	page.tabPos = Place(V.Radio(body, L["Tabs:"], { { "bottom", L["Bottom"] }, { "top", L["Top"] }, { "side", L["Side icons"] } },
 		function() return S.tabPos end, function(v) S.tabPos = v if T.Layout then T.Layout() end end))
 	page.tabNote = Note(L["M, L and anything else that opens the window open it on Map & Quest Log."])
+	-- (1.2.88) the Threat & DPS Meter (Meter/): off by default; shown in combat only; ValhallaDB.meter
+	local meter = ns:GetModule("meter")
+	local MM = meter and meter.M
+	if MM then
+		local function MDB() return meter.db or {} end
+		Section(L["Threat & DPS Meter"])
+		page.meterOn = Place(V.Check(body, L["Enable meter"], function() return MDB().enabled == true end, function(v) MM.SetEnabled(v) end))
+		page.meterTheme = Place(V.Radio(body, L["Theme:"], MM.Themes(), function() return MDB().theme end, function(v) MM.SetTheme(v) end))
+		page.meterLock = Place(V.Check(body, L["Lock position (untick, or click the lock on the meter, to drag it by its header)"], function() return MDB().locked ~= false end, function(v) MM.SetLocked(v) end))
+		page.meterCombat = Place(V.Check(body, L["Show only in combat (untick to keep it on screen)"], function() return MDB().combatOnly ~= false end, function(v) MM.SetCombatOnly(v) end))
+		-- the scale: a slider from 0.6 to 1.6 (steps of 0.05)
+		local holder = CreateFrame("Frame", nil, body)
+		holder:SetSize(420, 22)
+		local sl = Text(holder, 12)
+		sl:SetPoint("LEFT")
+		local slider = CreateFrame("Slider", nil, holder)
+		slider:SetOrientation("HORIZONTAL")
+		slider:SetSize(180, 14)
+		slider:SetPoint("LEFT", 150, 0)
+		slider:SetMinMaxValues(0.6, 1.6)
+		slider:SetValueStep(0.05)
+		if slider.SetObeyStepOnDrag then slider:SetObeyStepOnDrag(true) end
+		local track = slider:CreateTexture(nil, "BACKGROUND")
+		track:SetPoint("LEFT") track:SetPoint("RIGHT") track:SetHeight(4)
+		track:SetColorTexture(0.25, 0.22, 0.18, 1)
+		slider:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+		local function ScaleText() sl:SetText(L["Scale: %.2f"]:format(MDB().scale or 1)) end
+		local syncing = false
+		slider:SetScript("OnValueChanged", function(_, v)
+			if syncing then return end
+			MM.SetScale(v)
+			ScaleText()
+		end)
+		function holder.Update()
+			syncing = true
+			slider:SetValue(MDB().scale or 1)
+			syncing = false
+			ScaleText()
+		end
+		holder.slider = slider
+		holder.Update()
+		page.meterScale = Place(holder, 26)
+		page.meterTest = Place(V.Check(body, L["Test mode (example bars out of combat)"], function() return MDB().test == true end, function(v) MM.SetTest(v) end))
+		page.meterNote = Note(L["The meter comes up when you or your group enter combat and fades out about 4 seconds after the fight (or stays up with Show only in combat unticked). Threat: each group member and your pet on your target (or your focus, then your mouseover), as the game's threat % where the tank is 100% and reaching 100% pulls aggro (the red line). DPS: the game's own Damage Meter, Current or Overall. Click Threat / DPS and Current / Overall on the meter; locked, the rest of it lets clicks through. Also /vmeter."])
+		-- the lock button and /vmeter change these too
+		MM.OnChange = function()
+			for _, w in ipairs({ page.meterOn, page.meterLock, page.meterCombat, page.meterTest }) do if w and w.Update then w.Update() end end
+			if holder.Update then holder.Update() end
+		end
+	end
 	Section(L["Diagnostic"])
 	local run = V.Button(body, L["Run diagnostic"], 150, 22, function() I.RunDiag() end)
 	local function Tip(b, lines)
@@ -1309,6 +1359,17 @@ local function BuildSettings(page)
 		function(v)
 			local o = ns:GetModule("objectives")
 			if o and o.db then o.db.questItemTooltip = v and true or false end
+		end))
+	-- (1.2.87) item levels on the Character window's gear slots (Objectives/CharItemLevel.lua); shown or hidden at once
+	page.charItemLevel = Place(V.Check(body, L["Item levels in Character window"],
+		function()
+			local o = ns:GetModule("objectives")
+			return not o or not o.db or o.db.charItemLevel ~= false
+		end,
+		function(v)
+			local o = ns:GetModule("objectives")
+			if o and o.CharItemLevel and o.CharItemLevel.SetEnabled then o.CharItemLevel.SetEnabled(v)
+			elseif o and o.db then o.db.charItemLevel = v and true or false end
 		end))
 	-- (1.2.85) the list of quest items in bags and bank, with a verdict each (Objectives/QuestItems.lua)
 	page.questItemList = V.Button(body, L["Quest items in bags, bank and keyring..."], 300, 22, function()
