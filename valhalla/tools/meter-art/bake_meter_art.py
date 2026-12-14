@@ -132,7 +132,25 @@ save(atlas, "Flame", (512, 512))
 
 # ---- Arcane Ring: the bronze ring (keyed by brightness) and the energy band (ADD)
 ring = load("arcane-ring.jpg")
-save(lum_alpha(ring[0:1024, 0:1024], 20, 60), "Ring", (512, 512))   # (the art's near-black backdrop drops out)
+ring_a = lum_alpha(ring[0:1024, 0:1024], 20, 60)   # (the art's near-black backdrop drops out)
+# the floating rune glyphs around the ring, cut from the Arcane Ring concept board (purple on black) and laid into
+# the ring texture's empty margin: same art, no new texture. The concept's ring (centre 347,426; its gems 257-270 px
+# out) is this ring at 1/1.36 (centre 512,486 here), so the runes land where the concept has them.
+c2 = load("concept-2-arcanering.jpg")
+CX, CY, K, TCX, TCY = 347.0, 426.0, 1.36, 512.0, 486.0
+rr, gg, bb = c2[..., 0], c2[..., 1], c2[..., 2]
+ra = np.clip(((bb - gg) - 25) / 50.0, 0, 1) * np.clip(((rr - gg) - 5) / 35.0, 0, 1)
+yy, xx = np.mgrid[0:c2.shape[0], 0:c2.shape[1]]
+ra[np.hypot(xx - CX, yy - CY) < 292] = 0          # not the ring, its gems or the energy inside it
+ra[(xx > 640) | (yy < 80)] = 0                    # not the Top Threat panel or the tabs
+rc = np.clip(c2 * 1.7, 0, 255)                    # (brighter: they glow in the concept)
+runes = Image.fromarray(np.dstack([rc, ra * 255]).astype(np.uint8), "RGBA").transform(
+    (1024, 1024), Image.AFFINE, (1 / K, 0, CX - TCX / K, 0, 1 / K, CY - TCY / K), resample=Image.BICUBIC)
+runes = np.asarray(runes).astype(np.float32)
+fa, ba_ = runes[..., 3:4] / 255, ring_a[..., 3:4] / 255
+oa = fa + ba_ * (1 - fa)
+ring_rgb = (runes[..., :3] * fa + ring_a[..., :3] * ba_ * (1 - fa)) / np.maximum(oa, 1e-6)
+save(np.dstack([ring_rgb, oa * 255]), "Ring", (512, 512))
 en = load("arcane-energy.jpg")
 def lum_glow(rgb, black=6):
     """alpha = brightness, colour boosted back: draws right with normal blending (the Cooldown swipe) and ADD"""
@@ -144,6 +162,13 @@ save(lum_glow(en[0:1024, 0:1024]), "Energy", (256, 256))
 
 # ---- drawn: a gold ring for the class icons, padlocks (locked / open)
 # ---- drawn: padlocks (locked / open)
+# ---- the red gem at the foot of Dungeon Fire's pull line, cut from its concept board
+c1 = load("concept-1-dungeonfire.jpg")[706:762, 861:917]
+gy, gx = np.mgrid[0:56, 0:56]
+diamond = np.clip((25.0 - (np.abs(gx - 28) + np.abs(gy - 27))) / 3.0, 0, 1)
+ga = np.clip((c1[..., 0] - 35) / 90.0, 0, 1) * diamond
+save(np.dstack([np.clip(c1 * 1.15, 0, 255), ga * 255]), "Gem", (64, 64))
+
 def padlock(open_):
     S = 64
     a = np.zeros((S, S)); y, x = np.mgrid[0:S, 0:S].astype(np.float32)

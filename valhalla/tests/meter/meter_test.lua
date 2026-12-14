@@ -463,6 +463,14 @@ ok(rows[1].flame2:IsShown() and rows[1].flame2._blend == "ADD" and not rows[2].f
 ok(rows[1].bar._sbc and rows[1].bar._sbc[1] == 0.78, "the grey bar strip is tinted in the class colour")
 ok(rows[1].bar._max == V.ThreatScale(p) and rows[1].bar._value == 100, "bar value: the percent against the threat scale")
 ok(f.pull:IsShown() and f.pullLabel._text == "PULL AGGRO", "the pull-aggro line and its label")
+ok(f.pullGem:IsShown() and f.pullGem._tex:find("Meter\\Media\\Gem", 1, true) and f.pullGem._blend ~= "ADD", "the red gem at the foot of the pull line")
+ok(f.pullGlow:IsShown() and f.pullGlow._blend == "ADD" and f.pullGlow._vc[1] == 1 and f.pullGlow._vc[2] < 0.3, "the gem glows red")
+ok(f.pullGem._points[1][2] == f and f.pullLabel._points[1][4] < V.pullX, "the gem sits on the line, PULL AGGRO beside it")
+-- your row: a gold outline and a faint glow in Dungeon Fire; nobody else's
+ok(rows[2].self[1]:IsShown() and rows[2].selfGlow:IsShown() and not rows[1].self[1]:IsShown() and not rows[1].selfGlow:IsShown(), "Dungeon Fire: your row is outlined and glows")
+ok(rows[2].selfGlow._blend == "ADD" and rows[2].selfGlow._vc[4] == V.SELF_GLOW and V.SELF_GLOW <= 0.15, "the glow is additive and subtle")
+ok(rows[2].self[1]._vc[1] == 1 and rows[2].self[1]._vc[2] == 0.78, "Dungeon Fire: the outline is gold")
+ok(rows[1].track._vc[4] <= 0.5, "Dungeon Fire: a light track behind the bars (the bar carries the row)", rows[1].track._vc[4])
 ok(math.abs(V.pullFrac - 100 / V.ThreatScale(p)) < 1e-9 and V.ThreatScale(p) > 100, "the pull line sits at 100% (where anyone takes aggro), with room past it")
 local before = created
 for _ = 1, 50 do V.Render(D.CollectThreat(), "threat") end
@@ -540,6 +548,8 @@ ok(f.clockPlate:IsShown() and f.clock._text == "1:00" and f.clockLabel._text == 
 ok(f.ef.TL:IsShown() and not f.df.TL:IsShown() and f.ef.TL._tex:find("EF_TL", 1, true) and not f.embTop:IsShown() and not rows[1].flame:IsShown(), "Ember Forge: the iron 9-slice frame, no emblems, no flame")
 ok(rows[1].panel.TL:IsShown() and rows[1].panelInk:IsShown(), "Ember Forge: dark row panels")
 ok(rows[3].self[1]:IsShown() and not rows[1].self[1]:IsShown(), "Ember Forge: your row is lit in ember orange")
+ok(rows[3].self[1]._vc[2] == 0.55 and rows[3].selfGlow:IsShown(), "Ember Forge: the outline is ember orange, with the glow")
+ok(rows[1].track._vc[4] > 0.9, "Ember Forge: its dark bar tracks stay")
 ok(rows[1].v1._text == "96.6k" and rows[1].v2._text == "1,610 DPS", "Ember Forge row text: damage and DPS", tostring(rows[1].v1._text) .. "|" .. tostring(rows[1].v2._text))
 V.Render(D.CollectThreat(), "threat")
 ok(f.footer:IsShown() and f.footer._text == "Target", "Ember Forge: the footer in the Threat tab too")
@@ -554,6 +564,8 @@ V.Render(p, "threat")
 ok(f.ringValue._text == "66%", "the ring: your scaled threat %", f.ringValue._text)
 ok(V.share == 66 and f.ringLabel._text == "Threat", "the ring: your share, labelled Threat", tostring(V.share))
 ok(rows[1]:IsShown() and rows[3]:IsShown() and not rows[4]:IsShown(), "the Top 3 list beside it")
+ok(rows[2].self[1]:IsShown() and rows[2].self[1]._vc[3] == 1 and rows[2].self[1]._vc[1] < 0.8, "Arcane Ring: your entry has the purple frame")
+ok(rows[2].panelInk._vc[3] > rows[1].panelInk._vc[3] and not rows[1].self[1]:IsShown(), "Arcane Ring: your entry's panel is tinted purple")
 ok(f.listTitle._text == "TOP THREAT", "Top Threat title")
 V.Render(D.CollectDPS("current"), "dps")
 ok(f.ringValue._text == "885" and f.ringLabel._text == "DPS", "the ring in DPS: your DPS", f.ringValue._text)
@@ -580,6 +592,7 @@ ok(f.vh.rule:IsShown() and f.vh.band:IsShown(), "Valhalla: the title band and th
 ok(not f.df.TL:IsShown() and not f.ef.TL:IsShown() and not f.efg.TL:IsShown() and not f.embTop:IsShown(), "Valhalla: none of the other frames")
 ok(f.tabThreat.iron.bg:IsShown() and f.tabThreat.iron.lit and not f.tabDps.iron.lit, "Valhalla: Valhalla's iron tabs, the active one lit")
 ok(f.pull:IsShown(), "Valhalla: the pull line")
+ok(rows[2].self[1]:IsShown() and rows[2].self[1]._vc[1] == 1 and rows[2].self[1]._vc[2] == 0.8, "Valhalla: your row in a gold outline")
 M.SetTheme("dungeonfire")
 ok(not f.vh.bg:IsShown() and not f.tabThreat.iron.bg:IsShown(), "leaving Valhalla hides its frame and iron tabs")
 ns.Style = nil
@@ -676,7 +689,7 @@ local a0 = toc:find("Meter\\Layout.lua", 1, true)
 local a1, a2, a3, api = toc:find("Meter\\Data.lua", 1, true), toc:find("Meter\\View.lua", 1, true), toc:find("Meter\\Core.lua", 1, true), toc:find("API.lua", 1, true)
 ok(a0 and a1 and a2 and a3 and a0 < a1 and a1 < a2 and a2 < a3 and api < a1 and a3 < toc:find("Init.lua", 1, true), "TOC: the meter's files load after API.lua and before Init.lua")
 local total = 0
-local ART = { "Banner", "TabOff", "TabOn", "BarFill", "Spark", "Flame", "Ring", "Energy", "Locked", "Unlocked", "DF_EmblemTop", "DF_EmblemBottom" }
+local ART = { "Banner", "TabOff", "TabOn", "BarFill", "Spark", "Flame", "Ring", "Energy", "Gem", "Locked", "Unlocked", "DF_EmblemTop", "DF_EmblemBottom" }
 for _, k in ipairs({ "TL", "TR", "BL", "BR", "T", "B", "L", "R", "C" }) do ART[#ART + 1] = "DF_" .. k ART[#ART + 1] = "EF_" .. k end
 for _, k in ipairs({ "TL", "TR", "BL", "BR", "T", "B", "L", "R" }) do ART[#ART + 1] = "EFG_" .. k end
 for _, cls in ipairs({ "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }) do ART[#ART + 1] = "Class_" .. cls end
@@ -694,6 +707,25 @@ for _, name in ipairs(ART) do
 	end
 end
 ok(total > 3 * 1000 * 1000 and total < 7 * 1000 * 1000, "art: 3-7 MB in all", total)
+-- the rune glyphs around the Arcane Ring are in its ring art: purple pixels outside the bronze ring
+do
+	local fh = io.open(root .. "Meter/Media/Ring.tga", "rb")
+	local data = fh:read("*a") fh:close()
+	local w, h = data:byte(13) + data:byte(14) * 256, data:byte(15) + data:byte(16) * 256
+	local topDown = math.floor(data:byte(18) / 32) % 2 == 1
+	local base = 18 + data:byte(1)
+	local runes = 0
+	for y = 0, h - 1, 2 do
+		for x = 0, w - 1, 2 do
+			local i = base + (y * w + x) * 4
+			local b, g, r, a = data:byte(i + 1, i + 4)
+			local yy = topDown and y or (h - 1 - y)
+			local d = math.sqrt((x - w / 2) ^ 2 + (yy - h * 486 / 1024) ^ 2)
+			if a > 100 and b > g + 60 and r > g + 20 and d > w * 0.4 then runes = runes + 1 end
+		end
+	end
+	ok(runes > 150, "art: the Arcane Ring's runes float around the ring (purple outside it)", runes)
+end
 -- every texture the code names ships, and nothing ships that the code does not use
 local code = read("Meter/View.lua")
 local fhList = io.popen('ls "' .. root .. 'Meter/Media"')

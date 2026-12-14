@@ -67,21 +67,24 @@ V.THEMES = {
 		key = "dungeonfire", layout = LY.dungeonfire, style = "thick", frame = "DF", flame = true, emblems = true, banner = true,
 		title = "Threat Meter", dpsTitle = "DPS Meter", titleColor = { 0.17, 0.10, 0.04 }, titleShadow = { 1, 0.94, 0.78, 0.45 },
 		litTex = "TabOn", litTint = { 1, 1, 1 }, offTint = { 1, 1, 1 }, emptyColor = { 0.93, 0.8, 0.55 },
+		trackAlpha = 0.4, trackEdge = { 0.32, 0.25, 0.16, 0.45 }, selfColor = { 1, 0.78, 0.35 }, selfW = 1,
 	},
 	emberforge = {
 		key = "emberforge", layout = LY.emberforge, style = "panel", frame = "EF", clock = true,
 		title = "Threat Meter", dpsTitle = "DPS Meter", titleColor = { 0.93, 0.9, 0.85 }, titleShadow = { 0, 0, 0, 0.9 },
 		litTex = "TabOn", litTint = { 1, 0.62, 0.36 }, offTint = { 0.8, 0.8, 0.8 }, emptyColor = { 1, 0.7, 0.35 },
+		selfColor = { 1, 0.55, 0.12 }, selfW = 2,
 	},
 	valhalla = {
 		key = "valhalla", layout = LY.valhalla, style = "thick", frame = "VH", tiles = true,
 		title = "Threat Meter", dpsTitle = "DPS Meter", titleColor = { 1, 0.82, 0 }, titleShadow = { 0, 0, 0, 0.9 },
-		emptyColor = { 1, 0.82, 0 }, trackEdge = { 0.5, 0.36, 0.18, 1 },
+		emptyColor = { 1, 0.82, 0 }, trackEdge = { 0.5, 0.36, 0.18, 1 }, selfColor = { 1, 0.8, 0.35 }, selfW = 1,
 	},
 	arcanering = {
 		key = "arcanering", layout = LY.arcanering, style = "plate", ring = true,
 		title = "Threat", dpsTitle = "DPS", titleColor = { 0.95, 0.82, 0.55 },
 		litTex = "TabOff", litTint = { 1, 0.92, 1 }, offTint = { 0.45, 0.38, 0.62 }, emptyColor = { 0.85, 0.8, 0.95 },
+		selfColor = { 0.72, 0.42, 1 }, selfW = 1, selfInk = { 0.16, 0.06, 0.28, 0.7 },
 	},
 }
 
@@ -285,8 +288,13 @@ local function BuildRow(i)
 	r.panelInk = r:CreateTexture(nil, "BACKGROUND", nil, 1)
 	r.panelInk:SetTexture(WHITE)
 	r.plate = Three(r, "BACKGROUND", 0)         -- Arcane Ring's entry plate
-	r.self = {}                                 -- your row's ember outline (Ember Forge)
+	r.self = {}                                 -- your row's outline, in the look's colour (every look)
 	for k = 1, 8 do r.self[k] = Line(r, "BORDER") end
+	r.selfGlow = r:CreateTexture(nil, "BACKGROUND", nil, 3)   -- and a soft additive glow over it
+	r.selfGlow:SetTexture(WHITE)
+	r.selfGlow:SetBlendMode("ADD")
+	r.selfGlow:SetPoint("TOPLEFT", 2, -2) r.selfGlow:SetPoint("BOTTOMRIGHT", -2, 2)
+	r.selfGlow:Hide()
 	r.tile = r:CreateTexture(nil, "BACKGROUND", nil, -1)  -- Valhalla's row tile
 	r.tile:SetTexture(WHITE)
 	r.tile:SetAllPoints()
@@ -331,19 +339,25 @@ end
 
 local function SetSelf(r, on)
 	for k = 1, 8 do r.self[k]:SetShown(on) end
+	r.selfGlow:SetShown(on)
 end
+V.SELF_GLOW = 0.1
 
--- your row's ember outline: a 2 px line and a softer 4 px one outside it
-local function LayoutSelf(r)
+-- your row's outline in the look's colour (Ember Forge: ember orange, 2 px; the others 1 px) with a softer 4 px
+-- one outside it, and a faint glow over the row
+local function LayoutSelf(r, th)
 	local s = r.self
+	local c = th.selfColor or { 1, 0.8, 0.35 }
+	local lw = th.selfW or 1
 	for k = 1, 8 do s[k]:ClearAllPoints() end
+	r.selfGlow:SetVertexColor(c[1], c[2], c[3], V.SELF_GLOW)
 	local function Edge(a, b, inset, w, alpha)
-		a:SetVertexColor(1, 0.55, 0.12, alpha) b:SetVertexColor(1, 0.55, 0.12, alpha)
+		a:SetVertexColor(c[1], c[2], c[3], alpha) b:SetVertexColor(c[1], c[2], c[3], alpha)
 		return a, b, inset, w
 	end
 	for pass = 0, 1 do
 		local o = (pass == 0) and 2 or 0
-		local w = (pass == 0) and 2 or 4
+		local w = (pass == 0) and lw or 4
 		local alpha = (pass == 0) and 1 or 0.3
 		local t, b, l, rt = s[1 + pass * 4], s[2 + pass * 4], s[3 + pass * 4], s[4 + pass * 4]
 		Edge(t, b, o, w, alpha) Edge(l, rt, o, w, alpha)
@@ -381,13 +395,14 @@ local function LayoutRow(r, th, W)
 		r.trackEdge:SetPoint("TOPLEFT", r.track, -1, 1) r.trackEdge:SetPoint("BOTTOMRIGHT", r.track, 1, -1)
 		local te = th.trackEdge or { 0.32, 0.25, 0.16, 0.9 }
 		r.trackEdge:SetVertexColor(te[1], te[2], te[3], te[4] or 1)
+		r.track:SetVertexColor(0, 0, 0, th.trackAlpha or 0.92)   -- (Dungeon Fire: a light track, the bar carries the row)
 		r.bar:SetPoint("TOPLEFT", r.track, 1, -1) r.bar:SetPoint("BOTTOMRIGHT", r.track, -1, 1)
 		r.name:SetPoint("LEFT", r.track, "LEFT", 10, 0)
 		r.name:SetPoint("RIGHT", r.track, "RIGHT", -6, 0)
 		Font(r.name, FONT, R.name, true)
 		Font(r.v1, FONT, R.pct, true) Font(r.v2, FONT, R.raw, true)
-		r.v1:SetPoint("BOTTOMRIGHT", r, "RIGHT", 0, 1)
-		r.v2:SetPoint("TOPRIGHT", r, "RIGHT", 0, -2)
+		r.v1:SetPoint("BOTTOMRIGHT", r, "RIGHT", -6, 1)   -- (inside your row's outline)
+		r.v2:SetPoint("TOPRIGHT", r, "RIGHT", -6, -2)
 		if R.flame then   -- (Dungeon Fire's leader flame; Valhalla has none)
 			r.flame:SetSize(R.flame, R.flame)
 			r.flame:ClearAllPoints()
@@ -399,9 +414,9 @@ local function LayoutRow(r, th, W)
 		local w = W - 2 * R.x
 		r:SetWidth(w)
 		r.panel.Set("EF", R.panelCorner, { 0.75, 0.75, 0.75 }, 1)
-		r.panelInk:SetPoint("TOPLEFT", 5, -5) r.panelInk:SetPoint("BOTTOMRIGHT", -5, 5)
+		r.panelInk:SetPoint("TOPLEFT", 4, -4) r.panelInk:SetPoint("BOTTOMRIGHT", -4, 4)
 		r.panelInk:SetVertexColor(0.03, 0.025, 0.02, 0.85)
-		LayoutSelf(r)
+		r.track:SetVertexColor(0, 0, 0, 0.92)
 		r.icon:SetPoint("CENTER", r, "LEFT", 10 + R.ring / 2, 0)
 		local nx = 18 + R.ring
 		local bw = w - 12 - R.valueW - nx
@@ -421,6 +436,7 @@ local function LayoutRow(r, th, W)
 		r.panelInk:SetShown(true)
 		r.panelInk:SetPoint("TOPLEFT", 8, -6) r.panelInk:SetPoint("BOTTOMRIGHT", -8, 6)
 		r.panelInk:SetVertexColor(0.02, 0.01, 0.04, 0.55)
+		r.track:SetVertexColor(0, 0, 0, 0.92)
 		r.icon:SetPoint("CENTER", r, "LEFT", 12 + R.ring / 2, 0)
 		local nx = 22 + R.ring
 		local bw = R.w - 16 - nx
@@ -435,7 +451,7 @@ local function LayoutRow(r, th, W)
 		r.barX, r.barW = nx, bw
 	end
 	r.v2:SetShown(style ~= "plate")
-	if style ~= "panel" then SetSelf(r, false) end
+	LayoutSelf(r, th)
 	if not th.flame then r.flame:Hide() r.flame2:Hide() end
 end
 
@@ -553,10 +569,12 @@ function V.Build()
 	f.pull = Line(f.over, "ARTWORK")
 	f.pull:SetVertexColor(0.85, 0.08, 0.05, 0.9)
 	f.pull:SetWidth(2)
-	f.pullGem = Tex(f.over, "OVERLAY", "Spark")
-	f.pullGem:SetBlendMode("ADD")
-	f.pullGem:SetVertexColor(1, 0.15, 0.1)
-	f.pullGem:SetSize(18, 18)
+	f.pullGlow = Tex(f.over, "OVERLAY", "Spark", 1)   -- the gem's red glow
+	f.pullGlow:SetBlendMode("ADD")
+	f.pullGlow:SetVertexColor(1, 0.15, 0.1)
+	f.pullGlow:SetSize(40, 40)
+	f.pullGem = Tex(f.over, "OVERLAY", "Gem", 2)       -- the red gem at the foot of the line
+	f.pullGem:SetSize(22, 22)
 	f.pullLabel = FS(f.over, FONT, 12, false)
 	f.pullLabel:SetTextColor(1, 0.22, 0.16)
 	SoftShadow(f.pullLabel, 0, 0, 0, 0.8)
@@ -958,10 +976,12 @@ local function FillRow(r, e, mode, p, th, maxV, rank)
 		r.v1:SetTextColor(1, 1, 1)
 		r.v2:SetTextColor(0.78, 0.76, 0.72)
 	end
-	if th.style == "panel" then SetSelf(r, e.isPlayer and true or false) end
+	SetSelf(r, e.isPlayer and true or false)
 	if th.style == "plate" then
 		local t = e.isPlayer and { 0.78, 0.55, 1 } or { 0.5, 0.42, 0.72 }
 		for _, k in ipairs({ "l", "m", "r" }) do r.plate[k]:SetVertexColor(t[1], t[2], t[3], 1) end
+		local ink = e.isPlayer and th.selfInk or { 0.02, 0.01, 0.04, 0.55 }   -- your entry: a purple-tinted panel
+		r.panelInk:SetVertexColor(ink[1], ink[2], ink[3], ink[4])
 	end
 	-- the flame: on the leader (the top row) only
 	local lit = th.flame and rank == 1 and live and true or false
@@ -1045,6 +1065,7 @@ function V.Render(p, mode)
 	local showPull = mode == "threat" and (th.frame == "DF" or th.frame == "VH") and n > 0
 	f.pull:SetShown(showPull)
 	f.pullGem:SetShown(showPull)
+	f.pullGlow:SetShown(showPull)
 	f.pullLabel:SetShown(showPull)
 	if showPull then
 		local r1 = rows[1]
@@ -1055,8 +1076,10 @@ function V.Render(p, mode)
 		f.pull:SetHeight(y2 - y1)
 		f.pullGem:ClearAllPoints()
 		f.pullGem:SetPoint("CENTER", f, "TOPLEFT", x, -y2)
+		f.pullGlow:ClearAllPoints()
+		f.pullGlow:SetPoint("CENTER", f.pullGem)
 		f.pullLabel:ClearAllPoints()
-		f.pullLabel:SetPoint("RIGHT", f, "TOPLEFT", x + 8, -(y2 + 12))
+		f.pullLabel:SetPoint("RIGHT", f, "TOPLEFT", x - 14, -y2)
 		f.pullLabel:SetText(L["PULL AGGRO"])
 		V.pullX = x
 		V.pullFrac = PULL_AT / maxV

@@ -175,6 +175,15 @@ CLASS = {"WARRIOR": (0.78, 0.61, 0.43), "MAGE": (0.41, 0.8, 0.94), "ROGUE": (1.0
 SAMPLE = [("Thargan", "WARRIOR"), ("You", "MAGE"), ("Vexxin", "ROGUE"), ("Malzerek", "WARLOCK"), ("Korrash", "HUNTER"), ("Seliora", "PRIEST")]
 def lighter(c, k): return tuple(k + (1 - k) * v for v in c)
 
+SELF = {"dungeonfire": ((1, 0.78, 0.35), 1), "emberforge": ((1, 0.55, 0.12), 2), "arcanering": ((0.72, 0.42, 1), 1),
+        "valhalla": ((1, 0.8, 0.35), 1)}
+def self_hl(cv, theme, x, y, w, h):
+    """View.lua's LayoutSelf: your row's outline (the look's colour), a softer 4 px one outside, a faint ADD glow"""
+    col, lw = SELF[theme]
+    cv.put(Image.new("RGBA", (4, 4), C(*col) + (255,)), x + 2, y + 2, w - 4, h - 4, alpha=0.1, add=True)
+    cv.outline(x, y, w, h, col, 4, 0.3)
+    cv.outline(x + 2, y + 2, w - 4, h - 4, col, lw, 1.0)
+
 def tab_row(cv, theme, x, y, tabs, session, mode, sesname, right_x):
     """the Threat / DPS tabs and (DPS tab) the Current / Overall pill whose right edge is right_x"""
     lit_tint = {"dungeonfire": None, "emberforge": (1.0, 0.62, 0.36), "arcanering": (1.0, 0.92, 1.0)}.get(theme)
@@ -244,7 +253,8 @@ def thick_rows(cv, theme, R, rows, mode, W, n, flame_on):
     vmax = vmax_for(rows, mode)
     bar_x_rel = R["ring"] + 8
     bar_w = W - R["x"] - R["right"] - R["valueW"] - bar_x_rel
-    edge = (0.5, 0.36, 0.18) if theme == "valhalla" else (0.32, 0.25, 0.16)
+    edge, edge_a = ((0.5, 0.36, 0.18), 0.9) if theme == "valhalla" else ((0.32, 0.25, 0.16), 0.45)
+    track_a = 0.92 if theme == "valhalla" else 0.4
     tips = []
     for i, r in enumerate(rows[:n]):
         y = R["y"] + i * (R["h"] + R["gap"])
@@ -254,15 +264,17 @@ def thick_rows(cv, theme, R, rows, mode, W, n, flame_on):
             cv.rect(R["x"], y, W - R["x"] - R["right"], R["h"], tuple(c * k for c in t[:3]), t[3])
         bx = R["x"] + bar_x_rel
         by = y + (R["h"] - R["barH"]) / 2
-        cv.rect(bx - 1, by - 1, bar_w + 2, R["barH"] + 2, edge, 0.9)
-        cv.rect(bx, by, bar_w, R["barH"], (0, 0, 0), 0.92)
+        if r["you"]:
+            self_hl(cv, theme, R["x"], y, W - R["x"] - R["right"], R["h"])
+        cv.rect(bx - 1, by - 1, bar_w + 2, R["barH"] + 2, edge, edge_a)
+        cv.rect(bx, by, bar_w, R["barH"], (0, 0, 0), track_a)
         fw = (bar_w - 2) * min(1, r["value"] / vmax)
         cv.put(tex("BarFill"), bx + 1, by + 1, fw, R["barH"] - 2, tint=col)
         class_icon(cv, r["cls"], R["x"] + R["ring"] / 2, y + R["h"] / 2, R["icon"])
         cv.text(r["name"], bx + 10, by + R["barH"] / 2, font(NAME_FONT, R["name"]), (1, 1, 1), "lm", outline=1.0)
         tip = bx + 1 + fw
         cv.put(tex("Spark"), tip - R["spark"] / 2, by + R["barH"] / 2 - R["spark"] / 2, R["spark"], R["spark"], add=True, tint=lighter(col, 0.55))
-        vx = W - R["right"]
+        vx = W - R["right"] - 6
         big, small = (r["big"], r["small"]) if mode == "threat" else (r["big"], r["small"])
         cv.text(big, vx, y + R["h"] / 2 + 1, font(NUM_FONT, R["pct"]), lighter(col, 0.4), "rs", outline=0.8)
         cv.text(small, vx, y + R["h"] / 2 + 2, font(NUM_FONT, R["raw"]), (0.86, 0.84, 0.8), "ra", outline=0.8)
@@ -276,8 +288,9 @@ def pull_line(cv, T, R, body, vmax, bx, bw):
     x = bx + 1 + (bw - 2) * PULL / vmax
     y1, y2 = R["y"] - 6, R["y"] + body + 6
     cv.rect(x - 1, y1, 2, y2 - y1, (0.85, 0.08, 0.05), 0.9)
-    cv.put(tex("Spark"), x - 9, y2 - 9, 18, 18, add=True, tint=(1, 0.15, 0.1))
-    cv.text("PULL AGGRO", x + 8, y2 + 12, font(BODY_FONT, T["pull"]["label"]), (1, 0.22, 0.16), "rm", shadow=((0, 0, 0), 1, 1, 0.8))
+    cv.put(tex("Spark"), x - 20, y2 - 20, 40, 40, add=True, tint=(1, 0.15, 0.1))
+    cv.put(tex("Gem"), x - 11, y2 - 11, 22, 22)
+    cv.text("PULL AGGRO", x - 14, y2, font(BODY_FONT, T["pull"]["label"]), (1, 0.22, 0.16), "rm", shadow=((0, 0, 0), 1, 1, 0.8))
 
 def body_h(R, n): return 2 * R["h"] if n <= 0 else n * (R["h"] + R["gap"]) - R["gap"]
 
@@ -352,9 +365,9 @@ def emberforge(mode, empty=False, locked=True):
             y = R["y"] + i * (R["h"] + R["gap"])
             col = CLASS[r["cls"]]
             nine(sub, "EF", x0, y, W - 2 * x0, R["h"], R["panelCorner"], tint=(0.75, 0.75, 0.75))
-            sub.rect(x0 + 5, y + 5, W - 2 * x0 - 10, R["h"] - 10, (0.03, 0.025, 0.02), 0.85)
+            sub.rect(x0 + 4, y + 4, W - 2 * x0 - 8, R["h"] - 8, (0.03, 0.025, 0.02), 0.85)
             if r["you"]:
-                sub.outline(x0 + 2, y + 2, W - 2 * x0 - 4, R["h"] - 4, (1.0, 0.55, 0.12), 2, 1.0, glow=4)
+                self_hl(sub, "emberforge", x0, y, W - 2 * x0, R["h"])
             class_icon(sub, r["cls"], x0 + 10 + R["ring"] / 2, y + R["h"] / 2, R["icon"])
             nx = x0 + 18 + R["ring"]
             bw = W - x0 - 12 - R["valueW"] - nx
@@ -425,7 +438,10 @@ def arcanering(mode, empty=False, locked=True):
             y = R["y"] + i * (R["h"] + R["gap"])
             col = CLASS[r["cls"]]
             three(sub, "TabOff", R["x"], y, R["w"], R["h"], 0.085, (0.78, 0.55, 1.0) if r["you"] else (0.5, 0.42, 0.72))
-            sub.rect(R["x"] + 8, y + 6, R["w"] - 16, R["h"] - 12, (0.02, 0.01, 0.04), 0.55)
+            ink = (0.16, 0.06, 0.28, 0.7) if r["you"] else (0.02, 0.01, 0.04, 0.55)
+            sub.rect(R["x"] + 8, y + 6, R["w"] - 16, R["h"] - 12, ink[:3], ink[3])
+            if r["you"]:
+                self_hl(sub, "arcanering", R["x"], y, R["w"], R["h"])
             class_icon(sub, r["cls"], R["x"] + 12 + R["ring"] / 2, y + R["h"] / 2, R["icon"])
             nx = R["x"] + 22 + R["ring"]
             sub.text(r["name"], nx, y + R["h"] / 2, font(NAME_FONT, R["name"]), (1, 1, 1), "ls", outline=0.7)
