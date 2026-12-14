@@ -4,6 +4,50 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.1.40] - 2026-12-11 (Mac)
+
+- Removed the /r-to-Grok chat-box integration. It replaced `ProcessChatType`, `SendMessage` and `SendText` on the game's chat edit boxes, so every Enter in the game chat ran add-on code and tainted the protected `/target` command (and other secure slash commands). `HookReplyCommand`, the `grokTarget` state, the "To Grok [chat]:" header, the /r help line and the whisper tracking used only by that feature are gone. `/r` is now always the normal whisper reply. `/ai`, `/ask`, `/grok` and `/wow-grok` are unchanged.
+- Tests load the add-on in Lua 5.1 and check that the chat edit boxes' `ProcessChatType`, `SendMessage` and `SendText` are still the original functions after login.
+- Quit from the menu bar now stops every WoWGrok process, including the `--run-capture-mac` capture helper and helpers orphaned to PID 1. On 2026-12-11 a capture helper started on Dec 3 survived Quit; macOS treated it as the running WoWGrok and only brought it to the front, so reopening the app did nothing.
+  - Cause: menu Quit calls `rumps.quit_application()`, which ends the process inside AppKit (`NSApplication.terminate_`), so the helper cleanup placed after the menu loop never ran. That cleanup also searched with `pgrep -f`, which on macOS never lists the calling process or its ancestors, and it sent SIGTERM only.
+  - The cleanup now runs inside the Quit handler before the app terminates, and again when the supervisor exits. It lists processes with `ps`, matches only this app's own `WoWGrok` binary, sends SIGTERM, and sends SIGKILL to anything still alive after about 3 seconds.
+  - On launch, leftover capture helpers and any other WoWGrok process orphaned to PID 1 are ended first, so the menu-bar app starts. A capture helper also exits by itself when its parent bridge is gone.
+  - The version stays 0.1.40. The add-on files are unchanged from the earlier 0.1.40 build.
+- The in-game add-on is now version 0.1.40. The app copies it into AddOns on start (with a backup of the old files); type `/reload` in game to load it.
+
+## [0.1.39] - 2026-12-03 (Mac)
+
+- Live replies work again when an ack or sig `.wav` from an earlier message is still sitting on the reused slot. The add-on snapshots whether that file is already playable at send (and hello / resend) and only treats a missing-to-valid edge as a new ack or “reply ready” signal, so a leftover file can no longer hide the pixel strip before the bridge reads it.
+- The bridge unlinks ack/sig files when it turns a signal off (it no longer writes a 0-byte file). Turning a signal on unlinks first, then writes the silent wav, so the add-on can hear the edge. At startup and after each inbox publish, ack/sig files for slots with no in-flight job are unlinked.
+- Legacy (no-finder) scale inference no longer treats a 1200-pixel-wide 1× crop as 2× Retina. The finder path is unchanged.
+- The in-game add-on is now version 0.1.39. The app copies it into AddOns on start (with a backup of the old files); type `/reload` in game to load it.
+
+## [0.1.38] - 2026-11-30 (Mac)
+
+- The pixel strip no longer depends on a particular display, Retina scale, or ultrawide. The add-on paints a short finder/ruler above the payload; the Mac app locates that pattern and measures the cell size (including fractional scales like the 14-inch “More Space” 1800×1169 @ 1.68). A generous capture region covers a title bar. If no finder is present, the previous 0,0 + scale inference still works, so a 0.1.37 add-on keeps talking until you `/reload`.
+- The strip scale is recomputed on `DISPLAY_SIZE_CHANGED` and `UI_SCALE_CHANGED` (for example after unplugging a monitor).
+- Capture logs a miss every few seconds (bitmap size, whether a finder was found, measured cell size) instead of staying silent when the magic is not seen.
+- Presence/sound: the self-test now uses a missing file as the negative control (a 0-byte `empty.wav` was reporting as playable on Forever, which disabled presence for the session). Presence lookahead no longer wraps into files 0001+ after the beat passes 1950; those slots are unlinked rather than written empty.
+- Presence only proves the bridge is alive (Connect / the status light). Sending still uses the pixel strip.
+- The in-game add-on is now version 0.1.38. The app copies it into AddOns on start (with a backup of the old files); type `/reload` in game to load it.
+
+## [0.1.37] - 2026-11-16 (Mac)
+
+### Fixed
+
+- **Connect works again after WoW crashes or is killed** (bridge + add-on): the add-on numbers every message it sends, and WoW only saves that counter on `/reload` or logout. If WoW dies first (on 2026-11-16 a WindowServer crash did this), the counter comes back lower than the last message the bridge already handled. The bridge then ignored every new message and hello as "already done", with no reply and nothing in the log, so Connect ended in "no answer".
+  - The bridge now always acks a hello it has already seen and logs `seq rewind: hello #N … (bridge last #M)`.
+  - The bridge sends its last handled message number for each session along with its reply data (`seqs`). The add-on moves its counter up to it, never down, so the next message gets a fresh number. `/wow-grok diag` shows the counter.
+  - A repeated chat message is still never sent to Grok twice, but it is now logged once as `duplicate seq N ignored` instead of being dropped silently.
+- The in-game add-on is now version 0.1.37. The app copies it into AddOns on start (with a backup of the old files); type `/reload` in game to load it.
+
+## [0.1.36] - 2026-11-16 (Mac)
+
+### Fixed
+
+- **No more background `osascript` while you play** (Mac): the capture loop used to start two short `osascript` helper processes every tick (about 8 a second): one to find the WoW window and one to read the display's Retina scale. Heavy use of these was linked to WindowServer crashes. Both are now read directly inside WoWGrok through CoreGraphics, so nothing extra is started during play. The display scale is read once and only re-read when the WoW window moves to another display, changes size, or every 30 seconds. Window matching rules are unchanged. If CoreGraphics can't be loaded in-process, WoWGrok falls back to the old `osascript` lookup only until it finds the window, and says so once in `bridge.log`.
+- If the first capture method keeps failing and a fallback works, WoWGrok now tries the method that last worked first, so a method that keeps failing (for example `screencapture`) isn't retried every tick. Chat capture and decoding are otherwise unchanged.
+
 ## [0.1.35] - 2026-11-05 (Mac)
 
 ### Added

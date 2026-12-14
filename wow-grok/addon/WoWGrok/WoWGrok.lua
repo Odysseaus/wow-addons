@@ -30,6 +30,10 @@ local ACT_MAX = 60 -- heartbeat files per message (act/NNN/01..60.wav)
 local PRESENCE_MAX = 2000 -- presence/0001..2000.wav, one flipped by the bridge every 30 s
 local STRIP_TRIES = 3 -- re-show an unacknowledged message this many times before falling back
 local CELL, CELLS_PER_ROW, MAX_ROWS = 4, 200, 48
+-- Finder header painted above the payload (must match bridge_py/strip_codec.py).
+local FINDER_ROWS = 2
+local FINDER_RULER_CELLS = 16
+local FINDER_KEY = { 4, 2, 1, 7 } -- red, green, blue, white
 local STRIP_SECONDS = 40 -- max per message; it leaves the strip as soon as the bridge acknowledges
 local POLL_SCHEDULE = { 5, 10, 16, 24, 34, 46, 60, 80, 100, 130, 160, 200, 240, 300 }
 local POLL_TAIL = 60
@@ -262,24 +266,68 @@ end
 
 local strip
 local cellPool = {}
+local finderPool = {}
+
+local function PhysicalHeight()
+	local physH = 1080
+	if GetPhysicalScreenSize then
+		local _, h = GetPhysicalScreenSize()
+		physH = h or physH
+	end
+	return physH
+end
+
+local function FinderRowValues()
+	local row = {}
+	for i = 0, FINDER_RULER_CELLS - 1 do
+		row[i + 1] = (i % 2 == 0) and 7 or 0
+	end
+	for i = 1, #FINDER_KEY do
+		row[#row + 1] = FINDER_KEY[i]
+	end
+	return row
+end
+
+local function ApplyStripScale()
+	if not strip then return end
+	-- Scale so that one UI unit is exactly one physical pixel (see Blizzard's PixelUtil).
+	if strip.SetIgnoreParentScale then strip:SetIgnoreParentScale(true) end
+	strip:SetScale(768 / PhysicalHeight())
+	strip:SetSize(CELLS_PER_ROW * CELL, (MAX_ROWS + FINDER_ROWS) * CELL)
+end
 
 local function EnsureStrip()
 	if strip then return strip end
 	strip = CreateFrame("Frame", "WoWGrokStrip", UIParent)
 	strip:SetFrameStrata("TOOLTIP")
 	strip:SetFrameLevel(10000)
-	-- Scale so that one UI unit is exactly one physical pixel (see Blizzard's PixelUtil).
-	local physH = 1080
-	if GetPhysicalScreenSize then
-		local _, h = GetPhysicalScreenSize()
-		physH = h or physH
-	end
-	if strip.SetIgnoreParentScale then strip:SetIgnoreParentScale(true) end
-	strip:SetScale(768 / physH)
 	strip:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, 0)
-	strip:SetSize(CELLS_PER_ROW * CELL, MAX_ROWS * CELL)
+	ApplyStripScale()
 	strip:Hide()
 	return strip
+end
+
+local function PaintFinder(s)
+	local row = FinderRowValues()
+	local n = 0
+	for r = 0, FINDER_ROWS - 1 do
+		for c = 1, #row do
+			n = n + 1
+			local tex = finderPool[n]
+			if not tex then
+				tex = s:CreateTexture(nil, "OVERLAY")
+				tex:SetSize(CELL, CELL)
+				finderPool[n] = tex
+			end
+			tex:SetPoint("TOPLEFT", s, "TOPLEFT", (c - 1) * CELL, -r * CELL)
+			local cr, cg, cb = Codec.CellColor(row[c])
+			tex:SetColorTexture(cr, cg, cb, 1)
+			tex:Show()
+		end
+	end
+	for i = n + 1, #finderPool do
+		finderPool[i]:Hide()
+	end
 end
 
 local function HideStrip()
@@ -290,6 +338,7 @@ end
 local function ShowStrip(id, payload)
 	local cells = Codec.Encode(id % 65536, payload)
 	local s = EnsureStrip()
+	PaintFinder(s)
 	local rows = math.ceil(#cells / CELLS_PER_ROW)
 	local total = rows * CELLS_PER_ROW
 	for i = 1, total do
@@ -297,11 +346,11 @@ local function ShowStrip(id, payload)
 		if not t then
 			t = s:CreateTexture(nil, "OVERLAY")
 			t:SetSize(CELL, CELL)
-			local c = (i - 1) % CELLS_PER_ROW
-			local r = math.floor((i - 1) / CELLS_PER_ROW)
-			t:SetPoint("TOPLEFT", s, "TOPLEFT", c * CELL, -r * CELL)
 			cellPool[i] = t
 		end
+		local c = (i - 1) % CELLS_PER_ROW
+		local r = math.floor((i - 1) / CELLS_PER_ROW)
+		t:SetPoint("TOPLEFT", s, "TOPLEFT", c * CELL, -(r + FINDER_ROWS) * CELL)
 		local cr, cg, cb = Codec.CellColor(cells[i] or 0)
 		t:SetColorTexture(cr, cg, cb, 1)
 		t:Show()
@@ -367,9 +416,36 @@ local function SoundValid(path)
 	return willPlay and true or false
 end
 
+local function SignalPath(kind, id)
+	return string.format("Interface\\AddOns\\WoWGrok\\%s\\%03d.wav", kind, SlotNumber(id))
+end
+
 local function CheckSignal(kind, id)
 	if run.signalUnreliable then return false end
-	return SoundValid(string.format("Interface\\AddOns\\WoWGrok\\%s\\%03d.wav", kind, SlotNumber(id)))
+	return SoundValid(SignalPath(kind, id))
+end
+
+-- Leftover SILENT_WAV files on a reused slot look playable. Snapshot at send and
+-- only treat a missing→valid transition as a fresh ack or "reply ready" signal,
+-- so a stale file cannot hide the pixel strip or trip TryLoadSlot("signal").
+local function SnapshotSignals(id)
+	run.ackSnap = run.ackSnap or {}
+	run.sigSnap = run.sigSnap or {}
+	run.ackSnap[id] = SoundValid(SignalPath("ack", id)) and true or false
+	run.sigSnap[id] = SoundValid(SignalPath("sig", id)) and true or false
+end
+
+local function RisingEdge(kind, id)
+	local now = CheckSignal(kind, id)
+	local snap = (kind == "ack") and run.ackSnap or run.sigSnap
+	if not snap then
+		return now
+	end
+	if now then
+		return not snap[id]
+	end
+	snap[id] = false
+	return false
 end
 
 -- Heartbeat: the bridge flips act/NNN/kk.wav for the k-th action of message NNN.
@@ -579,18 +655,19 @@ function WoWGrok.UpdateConnect()
 	end
 end
 
--- Prove the sound-file trick actually distinguishes empty from valid files on this
--- client before trusting it for presence, heartbeats and readiness signals.
+-- Prove the sound-file trick can tell a missing file from a valid one before
+-- we trust it for presence, heartbeats and readiness signals. A 0-byte file is
+-- not a reliable negative control: some clients report it as playable.
 local function SelfTestSignals()
 	if not signalAvailable then
 		signalStats.selftest = "PlaySoundFile missing"
 		return
 	end
-	local emptyLooksValid = SoundValid("Interface\\AddOns\\WoWGrok\\ctl\\empty.wav")
+	local missingLooksValid = SoundValid("Interface\\AddOns\\WoWGrok\\ctl\\missing-no-such-file.wav")
 	local validLooksValid = SoundValid("Interface\\AddOns\\WoWGrok\\ctl\\valid.wav")
-	if emptyLooksValid then
+	if missingLooksValid then
 		signalAvailable = false
-		signalStats.selftest = "an empty file reports as playable"
+		signalStats.selftest = "a missing file reports as playable"
 	elseif not validLooksValid then
 		signalAvailable = false
 		signalStats.selftest = "a valid file reports as unplayable (files not indexed? restart WoW)"
@@ -705,6 +782,16 @@ local function ImportRestore(r)
 	end
 end
 
+-- Move our message counter past the bridge's last handled seq (0.1.37).
+local function AdoptBridgeSeq(data)
+	if not db or type(data) ~= "table" then return end
+	local n = Codec.AdoptSeq(db.lastSeq, data.seqs, db.session)
+	if n > (db.lastSeq or 0) then
+		run.seqAdopted = { from = db.lastSeq, to = n }
+		db.lastSeq = n
+	end
+end
+
 local function TryLoadSlot(why)
 	local name = FreeSlot()
 	if not name then
@@ -732,6 +819,7 @@ local function TryLoadSlot(why)
 		NotedBridge(GetTime() - (time() - data.now))
 	end
 	if type(data) == "table" and type(data.cwd) == "string" and data.cwd ~= "" then run.bridgeCwd = data.cwd end
+	AdoptBridgeSeq(data)
 	local matched = ApplyReplies(type(data) == "table" and data.replies or nil)
 	if type(data) == "table" and data.restore then ImportRestore(data.restore) end
 	if why == "signal" and not matched then
@@ -770,7 +858,7 @@ local function Tick()
 		WoWGrok.Render()
 	end
 	for id, rec in pairs(run.outbound) do
-		if not rec.acked and CheckSignal("ack", id) then
+		if not rec.acked and RisingEdge("ack", id) then
 			rec.acked = true
 			changed = true
 			NotedBridge()
@@ -819,7 +907,7 @@ local function Tick()
 	end
 	if moved then WoWGrok.Render() end
 	for _, c in ipairs(db.chats) do
-		if c.pendingId and CheckSignal("sig", c.pendingId) then
+		if c.pendingId and RisingEdge("sig", c.pendingId) then
 			TryLoadSlot("signal")
 			return
 		end
@@ -834,6 +922,7 @@ local function ProcessInbox()
 	local inbox = WoWGrok_Inbox
 	if type(inbox) ~= "table" then return end
 	if type(inbox.cwd) == "string" and inbox.cwd ~= "" then run.bridgeCwd = inbox.cwd end
+	AdoptBridgeSeq(inbox)
 	ApplyReplies(inbox.replies)
 	if inbox.restore then ImportRestore(inbox.restore) end
 end
@@ -1016,6 +1105,7 @@ function WoWGrok.Send(text, allow)
 
 	if db.settings.mode == "pixel" then
 		run.outbound[id] = { chat = c.id, cwd = c.cwd, flags = flags, name = c.name, text = text, sentAt = GetTime() }
+		SnapshotSignals(id)
 		run.sentAt = GetTime()
 		run.polls = 0
 		StartActivity(c, id)
@@ -1039,6 +1129,7 @@ local function SendForget(chatId)
 	local info = db.forget[chatId] or {}
 	db.lastSeq = db.lastSeq + 1
 	run.outbound[db.lastSeq] = { chat = chatId, cwd = info.cwd or "", flags = "d", name = info.name or "", text = "", sentAt = GetTime(), forget = chatId }
+	SnapshotSignals(db.lastSeq)
 	RefreshStrip()
 end
 
@@ -1059,6 +1150,7 @@ function WoWGrok.SayHello()
 	db.lastSeq = db.lastSeq + 1
 	local c = ActiveChat()
 	run.outbound[db.lastSeq] = { chat = c and c.id or "", cwd = c and c.cwd or "", flags = "h", name = c and c.name or "", text = "", sentAt = now, hello = true }
+	SnapshotSignals(db.lastSeq)
 	run.helloPollAt = now + 5
 	-- Deletions the bridge never confirmed ride along with the hello.
 	for id in pairs(db.forget) do SendForget(id) end
@@ -1087,6 +1179,7 @@ function WoWGrok.Resend()
 	end
 	if not text then return end
 	run.outbound[c.pendingId] = { chat = c.id, cwd = c.cwd, flags = (db.settings.webSearch ~= true) and "s=0" or "", name = c.name, text = text, sentAt = GetTime() }
+	SnapshotSignals(c.pendingId)
 	run.sentAt = GetTime()
 	run.polls = 0
 	ScheduleNextPoll()
@@ -1481,7 +1574,7 @@ function WoWGrok.Render()
 			elseif not WoWGrok.IsConnected() then
 				Place("system", "Not connected to the bridge. Keep WoWGrok.app running (menu bar icon), then click Connect below.", "", true)
 			else
-				Place("system", "Click the box below and type to start. /wow-grok help lists the commands; /ai <text> and /r work from the game chat too.", "", true)
+				Place("system", "Click the box below and type to start. /wow-grok help lists the commands; /ai <text> works from the game chat too.", "", true)
 			end
 		end
 		for i = n + 1, #ui.bubbles do
@@ -1636,104 +1729,10 @@ end
 function WoWGrok.Notify(chat, text)
 	pcall(PlaySound, 3081)
 	WoWGrok.UpdateMini()
-	-- Until a real whisper arrives, /r replies to this chat.
-	run.lastMessenger = "grok"
-	run.lastReplyChat = chat.id
 	EchoToChat(chat, text)
 	if ui.frame and ui.frame:IsShown() and db.activeChat == chat.id then return end
 	if UIErrorsFrame then
 		UIErrorsFrame:AddMessage("Grok replied in " .. Display(chat.name), 0.5, 0.8, 1, 1)
-	end
-end
-
--- /r goes to Grok when Grok was the last one to message you, exactly like
--- whisper reply, and the box shows a "To Grok [chat]:" header while you type.
---
--- The chat type underneath is left alone (a custom type would leak into chat
--- settings); instead the box remembers a Grok target, the header is repainted
--- over the game's own, and the send entry points are intercepted. Any other chat
--- type, Tab, Esc or a cleared box drops the target again.
-local GROK_R, GROK_G, GROK_B = 0.49, 0.78, 1.0
-
-local function PaintGrokHeader(eb, chat)
-	local header = _G[eb:GetName() .. "Header"]
-	local suffix = _G[eb:GetName() .. "HeaderSuffix"]
-	if not header then return end
-	eb.grokPainting = true
-	eb:UpdateHeader() -- lay out normally first, then repaint
-	eb.grokPainting = nil
-	header:SetWidth(0)
-	header:SetText("To Grok [" .. Display(chat.name) .. "]: ")
-	header:SetTextColor(GROK_R, GROK_G, GROK_B)
-	if suffix then suffix:Hide() end
-	eb:SetTextInsets(15 + header:GetWidth(), 13, 0, 0)
-	eb:SetTextColor(GROK_R, GROK_G, GROK_B)
-end
-
-local function SendBoxToGrok(eb)
-	local chat = FindChat(eb.grokTarget)
-	local text = Trim(eb:GetText() or "")
-	eb.grokTarget = nil
-	eb:ClearChat()
-	if chat and db.activeChat ~= chat.id then WoWGrok.SwitchChat(chat.id) end
-	if text ~= "" then
-		WoWGrok.Send(text)
-	else
-		WoWGrok.Toggle(true)
-		if ui.input then ui.input:SetFocus() end
-	end
-end
-
-local function HookReplyCommand()
-	for i = 1, (NUM_CHAT_WINDOWS or 10) do
-		local eb = _G["ChatFrame" .. i .. "EditBox"]
-		if eb and eb.ProcessChatType and not eb.grokReplyHooked then
-			eb.grokReplyHooked = true
-
-			local origProcess = eb.ProcessChatType
-			eb.ProcessChatType = function(self, msg, index, send, ...)
-				if index ~= "REPLY" then
-					self.grokTarget = nil
-					return origProcess(self, msg, index, send, ...)
-				end
-				if not (db and run.lastMessenger == "grok") then
-					return origProcess(self, msg, index, send, ...)
-				end
-				local chat = FindChat(run.lastReplyChat) or ActiveChat()
-				if send == 1 then
-					self:SetText(msg or "")
-					self.grokTarget = chat and chat.id
-					SendBoxToGrok(self)
-					return true
-				end
-				self.grokTarget = chat and chat.id
-				self:SetText(msg or "")
-				if chat then PaintGrokHeader(self, chat) end
-				return true
-			end
-
-			-- Enter arrives here; nothing below us ever sees a Grok-targeted box.
-			for _, name in ipairs({ "SendMessage", "SendText" }) do
-				local orig = eb[name]
-				if orig then
-					eb[name] = function(self, ...)
-						if self.grokTarget then
-							SendBoxToGrok(self)
-							return
-						end
-						return orig(self, ...)
-					end
-				end
-			end
-
-			-- Anything that repaints the header normally (Tab, /s, sticky reset) ends Grok mode.
-			hooksecurefunc(eb, "UpdateHeader", function(self)
-				if not self.grokPainting then self.grokTarget = nil end
-			end)
-			hooksecurefunc(eb, "ClearChat", function(self)
-				self.grokTarget = nil
-			end)
-		end
 	end
 end
 
@@ -2301,7 +2300,6 @@ local HELP = table.concat({
 	"/wow-grok mini                   collapse to the small bar (click the bar to expand)",
 	"/wow-grok hide                   hide the window completely",
 	"/ai <text>                         send <text> to the current chat straight from the game chat box",
-	"/r <text>                          replies to Grok when Grok was the last to message you (else normal whisper reply)",
 	"/wow-grok <text>                 same as /ai",
 	"/wow-grok echo full|short|off|<chars>   how much of each reply to print in the game chat",
 	"/wow-grok longchat on|off        let the game chat box take 4000 characters (for long /ai messages)",
@@ -2475,7 +2473,8 @@ SlashCmdList["WOWGROK"] = function(msg)
 			"slot polls this session: " .. (run.polls or 0) .. ", free slots: " .. free .. "/" .. SLOT_COUNT,
 			"presence: head at " .. tostring(run.presence and run.presence.last or "?") .. ", beats seen: " .. tostring(run.presence and run.presence.beats or 0),
 			select(5, WoWGrok.BridgeState()),
-			"mode: " .. s.mode .. ", session token: " .. tostring(db.session),
+			"mode: " .. s.mode .. ", session token: " .. tostring(db.session) .. ", last seq: " .. tostring(db.lastSeq)
+				.. (run.seqAdopted and (" (caught up from " .. run.seqAdopted.from .. ")") or ""),
 		}
 		for _, ch in ipairs(db.chats) do
 			local a = run.act and run.act[ch.id]
@@ -2517,16 +2516,13 @@ local ev = CreateFrame("Frame")
 ev:RegisterEvent("ADDON_LOADED")
 ev:RegisterEvent("PLAYER_LOGIN")
 ev:RegisterEvent("PLAYER_REGEN_ENABLED")
-ev:RegisterEvent("CHAT_MSG_WHISPER")
-ev:RegisterEvent("CHAT_MSG_BN_WHISPER")
+pcall(function() ev:RegisterEvent("DISPLAY_SIZE_CHANGED") end)
+pcall(function() ev:RegisterEvent("UI_SCALE_CHANGED") end)
 ev:SetScript("OnEvent", function(self, event, arg1)
 	if event == "ADDON_LOADED" then
 		if arg1 == ADDON_NAME then
 			InitDB()
 		end
-	elseif event == "CHAT_MSG_WHISPER" or event == "CHAT_MSG_BN_WHISPER" then
-		-- A real person whispered: /r belongs to them again.
-		run.lastMessenger = "player"
 	elseif event == "PLAYER_LOGIN" then
 		if not db then InitDB() end
 		BuildUI()
@@ -2562,9 +2558,11 @@ ev:SetScript("OnEvent", function(self, event, arg1)
 		WoWGrok.ArmAutoRefresh()
 		WoWGrok.UpdateDot()
 		if db.settings.longchat then ApplyLongChat() end
-		HookReplyCommand()
 		C_Timer.NewTicker(TICK_SECONDS, Tick)
 		C_Timer.After(3, WoWGrok.SayHello)
+	elseif event == "DISPLAY_SIZE_CHANGED" or event == "UI_SCALE_CHANGED" then
+		ApplyStripScale()
+		if run and run.stripShown then RefreshStrip() end
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		if WoWGrok.reloadAfterCombat then
 			WoWGrok.reloadAfterCombat = nil

@@ -60,6 +60,18 @@ def _stop_child(p: subprocess.Popen) -> None:
             pass
 
 
+def _sweep_app_processes(reason: str) -> None:
+    """Stop leftover WoWGrok helpers (capture, orphans) when the supervisor exits."""
+    if sys.platform != "darwin":
+        return
+    try:
+        from . import proc_cleanup
+
+        proc_cleanup.stop_other_app_processes(reason, log=lambda m: print(m, flush=True))
+    except Exception as e:  # noqa: BLE001
+        print(f"supervisor cleanup failed: {e}", flush=True)
+
+
 def run_supervised(bridge_argv: Sequence[str] | None = None) -> int:
     """Spawn bridge as a child; restart after 3s on crash."""
     stopping = {"v": False}
@@ -70,6 +82,9 @@ def run_supervised(bridge_argv: Sequence[str] | None = None) -> int:
         p = child["p"]
         if p is not None:
             _stop_child(p)
+        # The bridge runs in its own session, and orphaned capture helpers
+        # (PPID 1) are in neither group: sweep every other process of this app.
+        _sweep_app_processes("supervisor signal exit")
         sys.exit(0)
 
     signal.signal(signal.SIGINT, stop)
@@ -84,8 +99,12 @@ def run_supervised(bridge_argv: Sequence[str] | None = None) -> int:
         code = child["p"].wait()
         child["p"] = None
         if stopping["v"]:
+            _sweep_app_processes("supervisor exit")
             return 0
         if code in (0, 2):
+            # Clean Quit from the menu bar (bridge exit 0): make sure no
+            # helper or orphaned capture process outlives the app.
+            _sweep_app_processes("supervisor exit after bridge")
             return code
         if code == RESTART_EXIT_CODE:
             print("\nbridge restarting to apply new setup", flush=True)
