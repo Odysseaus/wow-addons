@@ -16,7 +16,7 @@
 ## AddonCompartmentFunc: Valhalla_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: Valhalla_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: Valhalla_OnAddonCompartmentLeave
-## Version: 1.2.87
+## Version: 1.2.88
 ## SavedVariables: ValhallaDB, ValhallaInvestDB
 ## SavedVariablesPerCharacter: ValhallaCharDB
 ## OptionalDeps: Questie, Leatrix_Maps, BetterMaps, HighFidelityWorldMap, HiddenMaps, Mapster, Magnify
@@ -148,5 +148,10 @@ Investments\AHPanel.lua
 
 # For other addons (docs/api.md)
 API.lua
+
+# The Threat & DPS Meter (1.2.88): threat on your target and the game's own Damage Meter, shown in combat only; off by default
+Meter\Data.lua
+Meter\View.lua
+Meter\Core.lua
 
 Init.lua

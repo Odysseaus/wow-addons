@@ -1237,6 +1237,50 @@ local function BuildSettings(page)
 	page.tabPos = Place(V.Radio(body, L["Tabs:"], { { "bottom", L["Bottom"] }, { "top", L["Top"] }, { "side", L["Side icons"] } },
 		function() return S.tabPos end, function(v) S.tabPos = v if T.Layout then T.Layout() end end))
 	page.tabNote = Note(L["M, L and anything else that opens the window open it on Map & Quest Log."])
+	-- (1.2.88) the Threat & DPS Meter (Meter/): off by default; shown in combat only; ValhallaDB.meter
+	local meter = ns:GetModule("meter")
+	local MM = meter and meter.M
+	if MM then
+		local function MDB() return meter.db or {} end
+		Section(L["Threat & DPS Meter"])
+		page.meterOn = Place(V.Check(body, L["Enable meter"], function() return MDB().enabled == true end, function(v) MM.SetEnabled(v) end))
+		page.meterTheme = Place(V.Radio(body, L["Theme:"], MM.Themes(), function() return MDB().theme end, function(v) MM.SetTheme(v) end))
+		page.meterLock = Place(V.Check(body, L["Lock position (untick to drag it; it shows while unlocked)"], function() return MDB().locked ~= false end, function(v) MM.SetLocked(v) end))
+		-- the scale: a slider from 0.6 to 1.6 (steps of 0.05)
+		local holder = CreateFrame("Frame", nil, body)
+		holder:SetSize(420, 22)
+		local sl = Text(holder, 12)
+		sl:SetPoint("LEFT")
+		local slider = CreateFrame("Slider", nil, holder)
+		slider:SetOrientation("HORIZONTAL")
+		slider:SetSize(180, 14)
+		slider:SetPoint("LEFT", 150, 0)
+		slider:SetMinMaxValues(0.6, 1.6)
+		slider:SetValueStep(0.05)
+		if slider.SetObeyStepOnDrag then slider:SetObeyStepOnDrag(true) end
+		local track = slider:CreateTexture(nil, "BACKGROUND")
+		track:SetPoint("LEFT") track:SetPoint("RIGHT") track:SetHeight(4)
+		track:SetColorTexture(0.25, 0.22, 0.18, 1)
+		slider:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+		local function ScaleText() sl:SetText(L["Scale: %.2f"]:format(MDB().scale or 1)) end
+		local syncing = false
+		slider:SetScript("OnValueChanged", function(_, v)
+			if syncing then return end
+			MM.SetScale(v)
+			ScaleText()
+		end)
+		function holder.Update()
+			syncing = true
+			slider:SetValue(MDB().scale or 1)
+			syncing = false
+			ScaleText()
+		end
+		holder.slider = slider
+		holder.Update()
+		page.meterScale = Place(holder, 26)
+		page.meterTest = Place(V.Check(body, L["Test mode (example bars out of combat)"], function() return MDB().test == true end, function(v) MM.SetTest(v) end))
+		page.meterNote = Note(L["The meter comes up when you or your group enter combat and fades out about 4 seconds after the fight. Threat: each group member and your pet on your target (or your focus, then your mouseover), with the pull-aggro line (110% in melee, 130% at range). DPS: the game's own Damage Meter, Current or Overall. Click Threat / DPS and Current / Overall on the meter. Also /vmeter."])
+	end
 	Section(L["Diagnostic"])
 	local run = V.Button(body, L["Run diagnostic"], 150, 22, function() I.RunDiag() end)
 	local function Tip(b, lines)

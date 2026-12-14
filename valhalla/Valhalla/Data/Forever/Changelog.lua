@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.88", date = "2026-12-13", heads = { [1] = "New", }, items = {
+		"|cff6e2c0aThreat & DPS Meter|r. A new meter, off until you turn it on: Settings tab > Threat & DPS Meter > Enable meter (or /vmeter). It comes up only in combat (when you or anyone in your group enter combat) and fades out about 4 seconds after the fight, so the last numbers can be read. Threat tab: every group member and your pet on your target (or your focus, then your mouseover), sorted, with class icons and colours, the percent and the threat, your own row in gold, and the pull-aggro line (110% in melee, 130% at range). DPS tab: the game's own Damage Meter, damage and DPS for each member, Current fight or Overall, the fight time and the group total. Click Threat / DPS and Current / Overall on the meter. Three looks: Dungeon Fire (carved stone, gold trim, a parchment header, a flame on the top bar; the default), Arcane Ring (a big ring of your own threat, or your DPS share, with a Top 3 list) and Ember Forge (dark iron with ember seams, the fight time and a group total). Lock or unlock it to move it, a scale slider, and a test mode with example bars out of combat.",
+	} },
 	{ version = "1.2.87", date = "2026-12-12", heads = { [1] = "New", }, items = {
 		"|cff6e2c0aObjectives: item levels in the Character window|r. Each gear slot of the Character window shows the equipped item's item level, in the item's quality colour, on a small dark backing. Left column: just right of the slot. Right column: just left of it. Main hand, off hand and ranged: centred above the slot. Shirt, Tabard, Ammo and empty slots show none. If a slot shows gem sockets, the number moves past them. The numbers update when you change gear and when the window opens. Turn them off with Item levels in Character window on the Settings tab, under Quest on item tooltips; they go away or come back at once.",
 	} },
