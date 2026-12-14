@@ -9,14 +9,15 @@ local _, ns = ...
 local L = ns.L
 local D = ns.MeterData
 
-local THEMES = { dungeonfire = true, arcanering = true, emberforge = true, valhalla = true }
+local THEMES = { valhalla = true, dungeonfire = true, emberforge = true }
+-- (Arcane Ring was removed; a saved "arcanering" moves to the Valhalla theme)
 -- (Norse: the Valhalla theme's other name; it is saved as "valhalla")
 local ALIAS = { norse = "valhalla" }
 local function ThemeKey(k) k = ALIAS[k] or k return THEMES[k] and k or nil end
 
 local mod = ns:NewModule("meter", { defaults = {
 	enabled = false,            -- 1.2.88: off until turned on
-	theme = "dungeonfire",      -- dungeonfire | arcanering | emberforge | valhalla (alias norse)
+	theme = "valhalla",         -- valhalla (alias norse) | dungeonfire | emberforge
 	locked = true,              -- unlocked: drag it by its header (shown out of combat with example bars)
 	combatOnly = true,          -- show only in combat; off: always on screen (last fight, or the empty state)
 	scale = 1,                  -- 0.6 - 1.6
@@ -51,7 +52,7 @@ local function DB() return mod.db or {} end
 -- old or hand-edited saves: anything out of range goes back to its default
 function M.Sanitize(db)
 	db = db or DB()
-	db.theme = ThemeKey(db.theme) or "dungeonfire"
+	db.theme = ThemeKey(db.theme) or "valhalla"
 	if type(db.scale) ~= "number" or db.scale ~= db.scale then db.scale = 1 end
 	db.scale = math.max(0.6, math.min(1.6, db.scale))
 	if db.tab ~= "dps" then db.tab = "threat" end
@@ -240,10 +241,10 @@ function M.SavePos(point, relPoint, x, y)
 end
 function M.ResetPos() local p = DB().pos p.point, p.relPoint, p.x, p.y = "CENTER", "CENTER", 360, 0 Apply() end
 function M.Themes()
-	return { { "dungeonfire", L["Dungeon Fire"] }, { "arcanering", L["Arcane Ring"] }, { "emberforge", L["Ember Forge"] }, { "valhalla", L["Valhalla"] } }
+	return { { "valhalla", L["Valhalla"] }, { "dungeonfire", L["Dungeon Fire"] }, { "emberforge", L["Ember Forge"] } }
 end
 
--- /vmeter on | off | lock | unlock | combat | test | theme <dungeonfire|arcanering|emberforge|valhalla|norse> | scale <0.6-1.6> | reset
+-- /vmeter on | off | lock | unlock | combat | test | theme <valhalla|norse|dungeonfire|emberforge> | scale <0.6-1.6> | reset
 function M.Slash(msg)
 	msg = (msg or ""):lower()
 	local cmd, arg = msg:match("^(%S*)%s*(.-)$")
@@ -254,12 +255,15 @@ function M.Slash(msg)
 	elseif cmd == "unlock" then M.SetLocked(false)
 	elseif cmd == "test" then M.SetTest(not db.test)
 	elseif cmd == "combat" then M.SetCombatOnly(db.combatOnly == false)
+	elseif cmd == "theme" and arg == "arcanering" then
+		if ns.Print then ns:Print(L["meter: the Arcane Ring theme was removed."]) end
+		return
 	elseif cmd == "theme" and ThemeKey(arg) then M.SetTheme(arg)
 	elseif cmd == "scale" and tonumber(arg) then M.SetScale(arg)
 	elseif cmd == "reset" then M.ResetPos()
 	elseif cmd == "" then M.SetEnabled(not db.enabled)
 	else
-		if ns.Print then ns:Print(L["meter: /vmeter on | off | lock | unlock | combat (show only in combat on/off) | test | theme dungeonfire|arcanering|emberforge|valhalla (or norse) | scale 0.6-1.6 | reset"]) end
+		if ns.Print then ns:Print(L["meter: /vmeter on | off | lock | unlock | combat (show only in combat on/off) | test | theme valhalla (or norse)|dungeonfire|emberforge | scale 0.6-1.6 | reset"]) end
 		return
 	end
 	if ns.Print then

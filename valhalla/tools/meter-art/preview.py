@@ -175,7 +175,7 @@ CLASS = {"WARRIOR": (0.78, 0.61, 0.43), "MAGE": (0.41, 0.8, 0.94), "ROGUE": (1.0
 SAMPLE = [("Thargan", "WARRIOR"), ("You", "MAGE"), ("Vexxin", "ROGUE"), ("Malzerek", "WARLOCK"), ("Korrash", "HUNTER"), ("Seliora", "PRIEST")]
 def lighter(c, k): return tuple(k + (1 - k) * v for v in c)
 
-SELF = {"dungeonfire": ((1, 0.78, 0.35), 1), "emberforge": ((1, 0.55, 0.12), 2), "arcanering": ((0.72, 0.42, 1), 1),
+SELF = {"dungeonfire": ((1, 0.78, 0.35), 1), "emberforge": ((1, 0.55, 0.12), 2),
         "valhalla": ((1, 0.8, 0.35), 1)}
 def self_hl(cv, theme, x, y, w, h):
     """View.lua's LayoutSelf: your row's outline (the look's colour), a softer 4 px one outside, a faint ADD glow"""
@@ -186,8 +186,8 @@ def self_hl(cv, theme, x, y, w, h):
 
 def tab_row(cv, theme, x, y, tabs, session, mode, sesname, right_x):
     """the Threat / DPS tabs and (DPS tab) the Current / Overall pill whose right edge is right_x"""
-    lit_tint = {"dungeonfire": None, "emberforge": (1.0, 0.62, 0.36), "arcanering": (1.0, 0.92, 1.0)}.get(theme)
-    off_tint = {"dungeonfire": None, "emberforge": (0.8, 0.8, 0.8), "arcanering": (0.45, 0.38, 0.62)}.get(theme)
+    lit_tint = {"dungeonfire": None, "emberforge": (1.0, 0.62, 0.36)}.get(theme)
+    off_tint = {"dungeonfire": None, "emberforge": (0.8, 0.8, 0.8)}.get(theme)
     for i, (key, label) in enumerate((("threat", "Threat"), ("dps", "DPS"))):
         tx = x + i * (tabs["w"] + tabs["gap"])
         lit = key == mode
@@ -196,7 +196,7 @@ def tab_row(cv, theme, x, y, tabs, session, mode, sesname, right_x):
             cv.text(label, tx + tabs["w"] / 2, y + tabs["h"] / 2 + 1, font(TITLE_FONT, tabs["text"]), NORSE["selected"] if lit else NORSE["dim"],
                     "mm", shadow=((0, 0, 0), 1, 1, 0.8))
             continue
-        three(cv, "TabOn" if lit and theme != "arcanering" else "TabOff", tx, y, tabs["w"], tabs["h"], tabs["cap"], lit_tint if lit else off_tint)
+        three(cv, "TabOn" if lit else "TabOff", tx, y, tabs["w"], tabs["h"], tabs["cap"], lit_tint if lit else off_tint)
         cv.text(label, tx + tabs["w"] / 2, y + tabs["h"] / 2, font(BODY_FONT, tabs["text"]), (1, 1, 1) if lit else (1, 0.82, 0.45), "mm",
                 outline=0.7 if lit else 0, shadow=None if lit else ((0, 0, 0), 1, 1, 0.55))
     if session and mode == "dps":
@@ -235,20 +235,13 @@ def rows_for(mode):
             out.append(dict(name=name, cls=cls, value=dps, big="{:,}".format(dps), small=short(total), total=total, you=name == "You"))
     return out
 
-def flame(cv, cx, bottom, size, frame=5):
-    """two additive passes of one atlas frame (View.lua's flame and flame2)"""
-    im = tex("Flame")
-    col, row = frame % 4, frame // 4
-    for _ in range(2):
-        cv.put(im, cx - size / 2, bottom - size, size, size, add=True, crop=(col / 4, (col + 1) / 4, row / 4, (row + 1) / 4))
-
 def vmax_for(rows, mode, ring=False):
     if mode == "threat":
         v = max(PULL * 1.15, rows[0]["value"] + 5)
         return max(PULL, v / 1.15) if ring else v
     return rows[0]["value"] * (1 if ring else 1.08)
 
-def thick_rows(cv, theme, R, rows, mode, W, n, flame_on):
+def thick_rows(cv, theme, R, rows, mode, W, n):
     """the 'thick' rows (Dungeon Fire, Valhalla): emblem, a thick textured bar with the name inside, values stacked"""
     vmax = vmax_for(rows, mode)
     bar_x_rel = R["ring"] + 8
@@ -279,9 +272,6 @@ def thick_rows(cv, theme, R, rows, mode, W, n, flame_on):
         cv.text(big, vx, y + R["h"] / 2 + 1, font(NUM_FONT, R["pct"]), lighter(col, 0.4), "rs", outline=0.8)
         cv.text(small, vx, y + R["h"] / 2 + 2, font(NUM_FONT, R["raw"]), (0.86, 0.84, 0.8), "ra", outline=0.8)
         tips.append((tip, by, R["barH"]))
-    if flame_on and tips:
-        tip, by, bh = tips[0]
-        flame(cv, tip - R["flame"] * 0.3, by + bh / 2 + bh * 0.45, R["flame"])
     return vmax, R["x"] + bar_x_rel, bar_w
 
 def pull_line(cv, T, R, body, vmax, bx, bw):
@@ -320,8 +310,7 @@ def dungeonfire(mode, empty=False, locked=True):
     if empty:
         empty_text(sub, W, R, body, (0.93, 0.8, 0.55))
     else:
-        vmax, bx, bw = thick_rows(sub, "dungeonfire", R, rows_for(mode), mode, W, n, True)
-        # (the tabs and the pill sit above the flame)
+        vmax, bx, bw = thick_rows(sub, "dungeonfire", R, rows_for(mode), mode, W, n)
         tab_row(sub, "dungeonfire", T["tabs"]["x"], T["tabs"]["y"], T["tabs"], T["session"], mode, "current", W - T["session"]["right"])
         lock(sub, T["lock"], W, H, locked)
         if mode == "threat":
@@ -392,70 +381,6 @@ def emberforge(mode, empty=False, locked=True):
     cv.img.alpha_composite(sub.img, (pad * S, pad * S))
     return cv
 
-def arcanering(mode, empty=False, locked=True):
-    T = L["arcanering"]; W, H = T["width"], T["height"]; Rg = T["ring"]; P = T["panel"]; R = T["rows"]
-    cv, sub = framed(W, H, 20, (6, 4, 10))
-    tw = 2 * T["tabs"]["w"] + T["tabs"]["gap"]
-    tab_row(sub, "arcanering", (W - tw) / 2, T["tabs"]["y"], T["tabs"], None, mode, "current", W)
-    if mode == "dps":
-        S2 = T["session"]; sx = 18; sy = T["tabs"]["y"] + (T["tabs"]["h"] - S2["h"]) / 2
-        three(sub, "TabOff", sx, sy, S2["w"], S2["h"], 0.085, (0.45, 0.38, 0.62))
-        for i, label in enumerate(("Current", "Overall")):
-            sub.text(label, sx + S2["w"] * (0.25 + 0.5 * i), sy + S2["h"] / 2, font(BODY_FONT, S2["text"]), (1, 0.86, 0.5) if i == 0 else (0.62, 0.6, 0.56), "mm")
-        sub.rect(sx + S2["w"] / 2, sy + 6, 1, S2["h"] - 12, (0.55, 0.45, 0.3), 0.8)
-    lock(sub, T["lock"], W, H, locked)
-    rows = rows_for(mode)
-    you = next(r for r in rows if r["you"])
-    es = Rg["size"] * Rg["energy"]; ex = Rg["x"] + (Rg["size"] - es) / 2; ey = Rg["y"] + (Rg["size"] - es) / 2
-    sub.put(tex("Energy"), ex, ey, es, es, alpha=0.9, add=True)
-    sub.put(tex("Energy"), ex, ey, es, es, alpha=0.6, add=True, flipx=True)
-    sub.put(tex("Ring"), Rg["x"], Rg["y"], Rg["size"], Rg["size"])
-    sub.put(tex("Ring"), Rg["x"], Rg["y"], Rg["size"], Rg["size"], alpha=Rg.get("ringGlow", 0.35), add=True)
-    ccx, ccy = Rg["x"] + Rg["size"] / 2, Rg["y"] + Rg["size"] / 2
-    if empty:
-        big, label = "--", "No target"
-    else:
-        big, label = you["big"], ("Threat" if mode == "threat" else "DPS")
-    size = Rg["value"] if (mode == "threat" or empty) else Rg["value"] * 0.72
-    sub.text(big, ccx, ccy - 6, font(TITLE_FONT, size), (1, 1, 1), "mm", shadow=((0.1, 0.02, 0.2), 1, 1, 0.9))
-    sub.text(label, ccx, ccy + 30, font(TITLE_FONT, Rg["label"]), (0.8, 0.66, 1.0), "mm", shadow=((0, 0, 0), 1, 1, 0.8))
-    lw = 60 if label == "Threat" else 50
-    sub.rect(ccx - lw - 34, ccy + 30, 34, 1, (0.6, 0.45, 0.9), 0.8); sub.rect(ccx + lw, ccy + 30, 34, 1, (0.6, 0.45, 0.9), 0.8)
-    sub.rect(P["x"], P["y"], P["w"], P["h"], (0.035, 0.02, 0.06), 0.92)
-    sub.outline(P["x"], P["y"], P["w"], P["h"], (0.55, 0.42, 0.24), 1, 0.9)
-    c = P["corner"]
-    for k, (x, y) in {"TL": (P["x"] - 3, P["y"] - 3), "TR": (P["x"] + P["w"] - c + 3, P["y"] - 3),
-                      "BL": (P["x"] - 3, P["y"] + P["h"] - c + 3), "BR": (P["x"] + P["w"] - c + 3, P["y"] + P["h"] - c + 3)}.items():
-        sub.put(tex("DF_" + k), x, y, c, c)
-    sub.text("TOP THREAT" if mode == "threat" else "TOP DAMAGE", P["x"] + P["w"] / 2, P["y"] + 20, font(TITLE_FONT, P["title"]), (0.95, 0.82, 0.55), "mm")
-    sub.rect(P["x"] + 24, P["y"] + 34, P["w"] - 48, 1, (0.55, 0.42, 0.24), 0.7)
-    if empty:
-        sub.text("Waiting for combat", P["x"] + P["w"] / 2, P["y"] + P["h"] / 2, font(BODY_FONT, 13), (0.66, 0.6, 0.72), "mm")
-    else:
-        top3 = rows[:3]
-        vmax = vmax_for(top3, mode, ring=True)
-        for i, r in enumerate(top3):
-            y = R["y"] + i * (R["h"] + R["gap"])
-            col = CLASS[r["cls"]]
-            three(sub, "TabOff", R["x"], y, R["w"], R["h"], 0.085, (0.78, 0.55, 1.0) if r["you"] else (0.5, 0.42, 0.72))
-            ink = (0.16, 0.06, 0.28, 0.7) if r["you"] else (0.02, 0.01, 0.04, 0.55)
-            sub.rect(R["x"] + 8, y + 6, R["w"] - 16, R["h"] - 12, ink[:3], ink[3])
-            if r["you"]:
-                self_hl(sub, "arcanering", R["x"], y, R["w"], R["h"])
-            class_icon(sub, r["cls"], R["x"] + 12 + R["ring"] / 2, y + R["h"] / 2, R["icon"])
-            nx = R["x"] + 22 + R["ring"]
-            sub.text(r["name"], nx, y + R["h"] / 2, font(NAME_FONT, R["name"]), (1, 1, 1), "ls", outline=0.7)
-            sub.text(r["big"], R["x"] + R["w"] - 16, y + R["h"] / 2, font(NUM_FONT, R["pct"]), (1, 1, 1), "rs", outline=0.7)
-            bw = R["x"] + R["w"] - 16 - nx
-            by = y + R["h"] / 2 + 4
-            sub.rect(nx, by, bw, R["barH"], (0, 0, 0), 0.95)
-            fw = bw * min(1, r["value"] / vmax)
-            sub.put(tex("BarFill"), nx, by, fw, R["barH"], tint=col)
-            sub.put(tex("Spark"), nx + fw - 12, by + R["barH"] / 2 - 12, 24, 24, add=True, tint=lighter(col, 0.55))
-        sub.text("Updated live in combat", P["x"] + P["w"] / 2, P["y"] + P["h"] - 16, font(BODY_FONT, 11), (0.6, 0.55, 0.68), "mm")
-    cv.img.alpha_composite(sub.img, (20 * S, 20 * S))
-    return cv
-
 def valhalla(mode, empty=False, locked=True):
     T = L["valhalla"]; W = T["width"]; R = T["rows"]; Hd = T["header"]
     n = 0 if empty else 5
@@ -475,7 +400,7 @@ def valhalla(mode, empty=False, locked=True):
     if empty:
         empty_text(sub, W, R, body, (1, 0.82, 0))
     else:
-        vmax, bx, bw = thick_rows(sub, "valhalla", R, rows_for(mode), mode, W, n, False)
+        vmax, bx, bw = thick_rows(sub, "valhalla", R, rows_for(mode), mode, W, n)
         if mode == "threat":
             pull_line(sub, T, R, body, vmax, bx, bw)
         else:
@@ -504,7 +429,7 @@ NAME_FONT = BODY_FONT   # names: FRIZQT__ with an outline in game
 
 os.makedirs(OUT, exist_ok=True)
 jobs = {}
-for th, fn in (("dungeonfire", dungeonfire), ("emberforge", emberforge), ("arcanering", arcanering), ("valhalla", valhalla)):
+for th, fn in (("dungeonfire", dungeonfire), ("emberforge", emberforge), ("valhalla", valhalla)):
     jobs[th + "-threat"] = (lambda fn=fn: fn("threat"))
     jobs[th + "-dps"] = (lambda fn=fn: fn("dps"))
     jobs[th + "-empty"] = (lambda fn=fn: fn("threat", empty=True))
@@ -512,10 +437,10 @@ for name, fn in jobs.items():
     fn().img.convert("RGB").save(os.path.join(OUT, name + ".png"))
 
 # side by side: the concept (or, for Valhalla, the existing Valhalla window) on the left, the preview on the right
-REFS = {"dungeonfire": "concept-1-dungeonfire.jpg", "arcanering": "concept-2-arcanering.jpg", "emberforge": "concept-3-emberforge.jpg"}
+REFS = {"dungeonfire": "concept-1-dungeonfire.jpg", "emberforge": "concept-3-emberforge.jpg"}
 REF_DIR = os.environ.get("METER_REFS", "/workspace/meter-art-src")
 VH_REF = os.environ.get("VALHALLA_WINDOW", "/workspace/valhalla/ui-previews/option-C-norse.png")
-for th in ("dungeonfire", "arcanering", "emberforge", "valhalla"):
+for th in ("dungeonfire", "emberforge", "valhalla"):
     ref = Image.open(os.path.join(REF_DIR, REFS[th]) if th in REFS else VH_REF).convert("RGB")
     pv = Image.open(os.path.join(OUT, th + "-threat.png")).convert("RGB")
     h = 900
@@ -528,4 +453,4 @@ for th in ("dungeonfire", "arcanering", "emberforge", "valhalla"):
     d.text((10, 12), "Existing Valhalla window (Norse look render)" if th == "valhalla" else "Concept", font=lf, fill=(230, 210, 170))
     d.text((ref.size[0] + 40, 12), "Meter preview (shipped TGAs, real layout)", font=lf, fill=(230, 210, 170))
     out.save(os.path.join(OUT, "compare-" + th + ".png"))
-print("wrote", len(jobs), "previews and 4 comparisons to", OUT)
+print("wrote", len(jobs), "previews and 3 comparisons to", OUT)

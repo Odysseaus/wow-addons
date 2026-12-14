@@ -2,8 +2,7 @@
 """Valhalla 1.2.88 meter art: slice the HD source JPGs (AI art on black) into WoW-ready TGAs.
 
 Usage: bake_meter_art.py SRCDIR OUTDIR
-SRCDIR holds dungeonfire-frame.jpg, dungeonfire-parts.jpg, flame-sheet-4x3.jpg, arcane-ring.jpg,
-arcane-energy.jpg, emberforge-frame.jpg (tools/meter-art/src/ in the repo). Every output is a 32-bit
+SRCDIR holds dungeonfire-frame.jpg, dungeonfire-parts.jpg, emberforge-frame.jpg (tools/meter-art/src/ in the repo). Every output is a 32-bit
 uncompressed power-of-two TGA. Frames become 9-slice pieces (corners, edges, centre) with the outside black
 keyed to alpha and the dark interior kept as a semi-opaque backdrop; glow art (flame, spark, energy) keeps its
 colour on black for SetBlendMode("ADD"). The few small pieces with no source (icon ring, padlocks) are drawn here.
@@ -113,52 +112,6 @@ keep = np.maximum(np.clip((44 - np.abs(yy)) / 10.0, 0, 1), np.clip((5 - np.abs(x
 fall = (fall * keep)[..., None]
 save(glow(spc * fall), "Spark", (128, 128))
 
-# ---- flame: 12 frames (4x3) into a 4x4 atlas of 128x128 cells (ADD)
-fl = np.pad(load("flame-sheet-4x3.jpg"), ((200, 200), (200, 200), (0, 0)))
-cols = [(53, 210), (309, 461), (560, 713), (811, 965)]
-rows = [(46, 312), (365, 631), (684, 950)]
-atlas = np.zeros((512, 512, 4), np.float32)
-for r, (ya, yb) in enumerate(rows):
-    for c, (xa, xb) in enumerate(cols):
-        cx = (xa + xb) // 2 + 200
-        h = (yb - ya) + 8
-        bot = yb + 200 + 4
-        cell = fl[bot - h:bot, cx - h // 2:cx + h // 2]
-        im = Image.fromarray(np.clip(cell, 0, 255).astype(np.uint8)).resize((128, 128), Image.LANCZOS)
-        g = glow(np.asarray(im).astype(np.float32))
-        i = r * 4 + c
-        atlas[(i // 4) * 128:(i // 4) * 128 + 128, (i % 4) * 128:(i % 4) * 128 + 128] = g
-save(atlas, "Flame", (512, 512))
-
-# ---- Arcane Ring: the bronze ring (keyed by brightness) and the energy band (ADD)
-ring = load("arcane-ring.jpg")
-ring_a = lum_alpha(ring[0:1024, 0:1024], 20, 60)   # (the art's near-black backdrop drops out)
-# the floating rune glyphs around the ring, cut from the Arcane Ring concept board (purple on black) and laid into
-# the ring texture's empty margin: same art, no new texture. The concept's ring (centre 347,426; its gems 257-270 px
-# out) is this ring at 1/1.36 (centre 512,486 here), so the runes land where the concept has them.
-c2 = load("concept-2-arcanering.jpg")
-CX, CY, K, TCX, TCY = 347.0, 426.0, 1.36, 512.0, 486.0
-rr, gg, bb = c2[..., 0], c2[..., 1], c2[..., 2]
-ra = np.clip(((bb - gg) - 25) / 50.0, 0, 1) * np.clip(((rr - gg) - 5) / 35.0, 0, 1)
-yy, xx = np.mgrid[0:c2.shape[0], 0:c2.shape[1]]
-ra[np.hypot(xx - CX, yy - CY) < 292] = 0          # not the ring, its gems or the energy inside it
-ra[(xx > 640) | (yy < 80)] = 0                    # not the Top Threat panel or the tabs
-rc = np.clip(c2 * 1.7, 0, 255)                    # (brighter: they glow in the concept)
-runes = Image.fromarray(np.dstack([rc, ra * 255]).astype(np.uint8), "RGBA").transform(
-    (1024, 1024), Image.AFFINE, (1 / K, 0, CX - TCX / K, 0, 1 / K, CY - TCY / K), resample=Image.BICUBIC)
-runes = np.asarray(runes).astype(np.float32)
-fa, ba_ = runes[..., 3:4] / 255, ring_a[..., 3:4] / 255
-oa = fa + ba_ * (1 - fa)
-ring_rgb = (runes[..., :3] * fa + ring_a[..., :3] * ba_ * (1 - fa)) / np.maximum(oa, 1e-6)
-save(np.dstack([ring_rgb, oa * 255]), "Ring", (512, 512))
-en = load("arcane-energy.jpg")
-def lum_glow(rgb, black=6):
-    """alpha = brightness, colour boosted back: draws right with normal blending (the Cooldown swipe) and ADD"""
-    c = np.clip((rgb - black) * 255.0 / (255 - black), 0, 255)
-    a = c.max(axis=2, keepdims=True)
-    col = np.where(a > 0, c * 255.0 / np.maximum(a, 1), 0)
-    return np.dstack([col, a[..., 0]])
-save(lum_glow(en[0:1024, 0:1024]), "Energy", (256, 256))
 
 # ---- drawn: a gold ring for the class icons, padlocks (locked / open)
 # ---- drawn: padlocks (locked / open)

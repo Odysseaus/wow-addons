@@ -149,7 +149,7 @@ ns:InitDB()
 local db = ValhallaDB.meter
 ok(db ~= nil and mod.db == db, "a new install gets ValhallaDB.meter")
 ok(db.enabled == false, "the meter is off by default")
-ok(db.theme == "dungeonfire" and db.locked == true and db.scale == 1 and db.test == false, "defaults: Dungeon Fire, locked, scale 1, no test mode")
+ok(db.theme == "valhalla" and db.locked == true and db.scale == 1 and db.test == false, "defaults: Valhalla, locked, scale 1, no test mode")
 ok(db.tab == "threat" and db.session == "current", "defaults: Threat tab, Current fight")
 ok(db.combatOnly == true, "defaults: Show only in combat is on")
 ok(type(db.pos) == "table" and db.pos.point == "CENTER" and db.pos.x == 360, "defaults: a saved position")
@@ -157,7 +157,7 @@ ok(type(db.pos) == "table" and db.pos.point == "CENTER" and db.pos.x == 360, "de
 -- an existing user (older save, no meter key at all) and a partial meter save
 ValhallaDB = { worldmap = { icons = true }, objectives = { charItemLevel = false } }
 ns:InitDB()
-ok(ValhallaDB.meter.enabled == false and ValhallaDB.meter.theme == "dungeonfire", "an existing save without the meter gets its defaults")
+ok(ValhallaDB.meter.enabled == false and ValhallaDB.meter.theme == "valhalla", "an existing save without the meter gets its defaults")
 ok(ValhallaDB.objectives.charItemLevel == false, "the rest of an existing save is untouched")
 ValhallaDB = { meter = { theme = "emberforge", pos = { point = "TOP", x = 5 } } }
 ns:InitDB()
@@ -168,7 +168,7 @@ ValhallaDB = { meter = { theme = "bogus", scale = 9, tab = "x", session = 4, pos
 ns:InitDB()
 M.Sanitize(mod.db)
 db = mod.db
-ok(db.theme == "dungeonfire" and db.scale == 1.6 and db.tab == "threat" and db.session == "current", "bad values go back to defaults (scale clamped)")
+ok(db.theme == "valhalla" and db.scale == 1.6 and db.tab == "threat" and db.session == "current", "bad values go back to defaults (scale clamped)")
 ok(type(db.pos) == "table" and db.pos.point == "CENTER" and db.enabled == false and db.locked == true, "a broken position and flags are repaired")
 ValhallaDB = { meter = { combatOnly = "maybe" } }
 ns:InitDB()
@@ -426,7 +426,7 @@ for _ = 1, 20 do D.CollectThreat() end
 ok(D.threat.spare[1] == e1 and #D.threat.spare == nspare, "threat entries are pooled (no new tables per refresh)")
 
 --------------------------------------------------------------------------------
--- rendering threat: rows, the self highlight, the flame, the pull line, pooled rows
+-- rendering threat: rows, the self highlight, the pull line, pooled rows
 --------------------------------------------------------------------------------
 M.SetTheme("dungeonfire")
 p = D.CollectThreat()
@@ -436,15 +436,9 @@ ok(#rows == V.MAX_ROWS, "rows are pooled (built once)")
 ok(rows[1]:IsShown() and rows[3]:IsShown() and not rows[4]:IsShown(), "one row per entry")
 ok(rows[1].name._text == "Thargan" and rows[1].v1._text == "100%" and rows[1].v2._text == "1,742", "row text: name, scaled percent, raw threat", tostring(rows[1].name._text) .. "|" .. tostring(rows[1].v1._text) .. "|" .. tostring(rows[1].v2._text))
 ok(rows[2].v1._text == "66%" and rows[2].v2._text == "1,220", "row text: your scaled percent and threat", tostring(rows[2].v1._text))
-ok(rows[1].flame:IsShown() and not rows[2].flame:IsShown(), "Dungeon Fire: the flame on the leader (top row) only")
-ok(rows[1].flame._blend == "ADD" and rows[1].spark._blend == "ADD", "flame and spark draw additive")
+ok(rows[1].flame == nil and rows[1].flame2 == nil and V.FlameCoords == nil, "Dungeon Fire: no flame on the leader (removed)")
+ok(rows[1].spark._blend == "ADD", "the spark draws additive")
 ok(rows[1].spark:IsShown() and rows[1].spark._points[1][2] == rows[1].bar:GetStatusBarTexture(), "the spark rides the bar's tip")
-local c1, _, _, _, fr0 = V.FlameCoords(0)
-local _, _, _, _, fr1 = V.FlameCoords(1 / V.FLAME_FPS + 1e-6)
-local _, _, _, _, frw = V.FlameCoords(V.FLAME_FRAMES / V.FLAME_FPS + 1e-6)
-ok(fr0 == 0 and fr1 == 1 and frw == 0 and V.FLAME_FPS >= 12 and V.FLAME_FPS <= 15, "the flame atlas: 12 frames at 12-15 fps, looping")
-local a5, b5, c5, d5 = V.FlameCoords(5 / V.FLAME_FPS + 1e-6)
-ok(a5 == 0.25 and b5 == 0.5 and c5 == 0.25 and d5 == 0.5, "frame 5 is the 4x4 atlas cell (1, 1)")
 ok(rows[1].icon._tex:find("Meter\\Media\\Class_WARRIOR", 1, true) and rows[1].icon._tc[1] == 0 and rows[1].icon._tc[2] == 1, "class icon: the painted Warrior emblem, whole", tostring(rows[1].icon._tex))
 for _, cls in ipairs({ "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }) do
 	local e = V.ClassEmblem(cls)
@@ -459,7 +453,6 @@ do -- an unknown class: the game's class circles; a pet: the pet icon
 	ok(rows[2].icon._tex:find("Ability_Hunter_Pet", 1, true), "a pet shows the pet icon", tostring(rows[2].icon._tex))
 	V.Render(p, "threat")
 end
-ok(rows[1].flame2:IsShown() and rows[1].flame2._blend == "ADD" and not rows[2].flame2:IsShown(), "the flame is drawn twice, additive, for a vivid flame")
 ok(rows[1].bar._sbc and rows[1].bar._sbc[1] == 0.78, "the grey bar strip is tinted in the class colour")
 ok(rows[1].bar._max == V.ThreatScale(p) and rows[1].bar._value == 100, "bar value: the percent against the threat scale")
 ok(f.pull:IsShown() and f.pullLabel._text == "PULL AGGRO", "the pull-aggro line and its label")
@@ -512,7 +505,7 @@ q, mode = M.Collect()
 ok(q.session == "current" and q.n == 3, "and the data follows")
 V.Render(q, mode)
 ok(rows[1].v1._text == "1,610" and rows[1].v2._text == "96.6k", "DPS row text (Dungeon Fire): DPS and damage", tostring(rows[1].v1._text) .. "|" .. tostring(rows[1].v2._text))
-ok(math.abs(rows[1].bar._max - 96600 * 1.08) < 1e-6 and rows[1].bar._value == 96600 and rows[3].bar._value == 53100, "DPS bars: damage against the top amount (plus room for the flame)")
+ok(math.abs(rows[1].bar._max - 96600 * 1.08) < 1e-6 and rows[1].bar._value == 96600 and rows[3].bar._value == 53100, "DPS bars: damage against the top amount (a little room past it)")
 ok(f.footer:IsShown() and f.footerVal._text == "319k   5,313 DPS", "the group total footer", f.footerVal._text)
 ok(not f.pull:IsShown() and f.ses:IsShown(), "DPS: no pull line; Current / Overall shown")
 f.tabThreat:GetScript("OnClick")()
@@ -545,7 +538,7 @@ M.SetTheme("emberforge")
 ok(db.theme == "emberforge" and V.applied == "emberforge", "Ember Forge applies")
 V.Render(D.CollectDPS("current"), "dps")
 ok(f.clockPlate:IsShown() and f.clock._text == "1:00" and f.clockLabel._text == "Fight Time:", "Ember Forge: the fight time in the header")
-ok(f.ef.TL:IsShown() and not f.df.TL:IsShown() and f.ef.TL._tex:find("EF_TL", 1, true) and not f.embTop:IsShown() and not rows[1].flame:IsShown(), "Ember Forge: the iron 9-slice frame, no emblems, no flame")
+ok(f.ef.TL:IsShown() and not f.df.TL:IsShown() and f.ef.TL._tex:find("EF_TL", 1, true) and not f.embTop:IsShown(), "Ember Forge: the iron 9-slice frame, no emblems")
 ok(rows[1].panel.TL:IsShown() and rows[1].panelInk:IsShown(), "Ember Forge: dark row panels")
 ok(rows[3].self[1]:IsShown() and not rows[1].self[1]:IsShown(), "Ember Forge: your row is lit in ember orange")
 ok(rows[3].self[1]._vc[2] == 0.55 and rows[3].selfGlow:IsShown(), "Ember Forge: the outline is ember orange, with the glow")
@@ -553,24 +546,23 @@ ok(rows[1].track._vc[4] > 0.9, "Ember Forge: its dark bar tracks stay")
 ok(rows[1].v1._text == "96.6k" and rows[1].v2._text == "1,610 DPS", "Ember Forge row text: damage and DPS", tostring(rows[1].v1._text) .. "|" .. tostring(rows[1].v2._text))
 V.Render(D.CollectThreat(), "threat")
 ok(f.footer:IsShown() and f.footer._text == "Target", "Ember Forge: the footer in the Threat tab too")
+-- Arcane Ring was removed: its code is gone, saved values move to Valhalla
+ok(V.THEMES.arcanering == nil and ns.MeterLayout.arcanering == nil and f.ring == nil and V.RenderRing == nil, "Arcane Ring: the theme, its layout and its frames are gone")
 M.SetTheme("arcanering")
-ok(f.ring:IsShown() and not f.ef.TL:IsShown() and not f.df.TL:IsShown(), "Arcane Ring: the ring is shown, no frame")
-ok(f.ringTex._tex:find("Ring", 1, true) and f.energy._blend == "ADD" and f.energy2._blend == "ADD", "the ring art over the additive energy, twice")
-ok(f.energy2._tc and f.energy2._tc[1] == 1 and f.energy2._tc[2] == 0, "the second energy is mirrored: the band fills evenly, no gap")
-ok(f.ringGlow._blend == "ADD" and f.ringGlow._tex:find("Ring", 1, true), "the gold ring glows (drawn again, additive)")
-ok(f.arc == nil and V.SetArc == nil, "no arc: the energy band is always full")
-p = D.CollectThreat()
-V.Render(p, "threat")
-ok(f.ringValue._text == "66%", "the ring: your scaled threat %", f.ringValue._text)
-ok(V.share == 66 and f.ringLabel._text == "Threat", "the ring: your share, labelled Threat", tostring(V.share))
-ok(rows[1]:IsShown() and rows[3]:IsShown() and not rows[4]:IsShown(), "the Top 3 list beside it")
-ok(rows[2].self[1]:IsShown() and rows[2].self[1]._vc[3] == 1 and rows[2].self[1]._vc[1] < 0.8, "Arcane Ring: your entry has the purple frame")
-ok(rows[2].panelInk._vc[3] > rows[1].panelInk._vc[3] and not rows[1].self[1]:IsShown(), "Arcane Ring: your entry's panel is tinted purple")
-ok(f.listTitle._text == "TOP THREAT", "Top Threat title")
-V.Render(D.CollectDPS("current"), "dps")
-ok(f.ringValue._text == "885" and f.ringLabel._text == "DPS", "the ring in DPS: your DPS", f.ringValue._text)
+ok(db.theme == "emberforge", "SetTheme arcanering does nothing (the theme is gone)", db.theme)
 M.SetTheme("nope")
-ok(db.theme == "arcanering", "an unknown theme is ignored")
+ok(db.theme == "emberforge", "an unknown theme is ignored")
+printed = {}
+ns.Print = function(_, msg) printed[#printed + 1] = tostring(msg) end
+M.Slash("theme arcanering")
+ok(db.theme == "emberforge" and #printed == 1 and printed[1]:find("Arcane Ring theme was removed", 1, true), "/vmeter theme arcanering: a short 'removed' message, theme unchanged", table.concat(printed, " | "))
+ns.Print = function(_, ...) end
+ValhallaDB.meter.theme = "arcanering"
+M.Sanitize(ValhallaDB.meter)
+ok(ValhallaDB.meter.theme == "valhalla", "a saved arcanering moves to valhalla")
+ValhallaDB.meter.theme = "bogus"
+M.Sanitize(ValhallaDB.meter)
+ok(ValhallaDB.meter.theme == "valhalla", "an unknown saved theme moves to valhalla")
 M.Slash("theme dungeonfire")
 ok(db.theme == "dungeonfire", "/vmeter theme")
 -- Ember Forge's extras: the glowing cracks and the lion in the header
@@ -646,9 +638,9 @@ good, perr = pcall(V.Render, p, "dps")
 ok(good, "rendering secret DPS works", perr)
 ok(rows[1].bar._max == sM and rows[1].bar._value == sA and rows[1].v2._text == sA, "secret damage goes straight to the bar and the text")
 ok(f.footerVal._text == sT, "the secret group total goes straight to the footer")
-M.SetTheme("arcanering")
+M.SetTheme("valhalla")
 good, perr = pcall(V.Render, p, "dps")
-ok(good and f.ringValue._text == "#2" and f.ringLabel._text == "DPS rank", "the ring with secret DPS shows your rank", perr)
+ok(good, "rendering secret DPS works in the Valhalla theme", perr)
 M.SetTheme("dungeonfire")
 
 --------------------------------------------------------------------------------
@@ -682,14 +674,14 @@ ok(sect:find("MM.SetTest", 1, true), "Settings: test mode")
 ok(sect:find("MM.SetCombatOnly", 1, true) and sect:find('L["Show only in combat', 1, true), "Settings: Show only in combat")
 ok(sect:find("MM.OnChange", 1, true) and sect:find("page.meterLock", 1, true), "Settings: the Lock checkbox follows the meter's lock button")
 local themes = M.Themes()
-ok(#themes == 4 and themes[1][1] == "dungeonfire" and themes[2][1] == "arcanering" and themes[3][1] == "emberforge" and themes[4][1] == "valhalla", "four themes, Dungeon Fire first, Valhalla last")
+ok(#themes == 3 and themes[1][1] == "valhalla" and themes[2][1] == "dungeonfire" and themes[3][1] == "emberforge", "three themes: Valhalla first, then Dungeon Fire and Ember Forge")
 local toc = read("Valhalla.toc")
 ok(toc:find("## Version: 1.2.88", 1, true) ~= nil, "TOC: version 1.2.88")
 local a0 = toc:find("Meter\\Layout.lua", 1, true)
 local a1, a2, a3, api = toc:find("Meter\\Data.lua", 1, true), toc:find("Meter\\View.lua", 1, true), toc:find("Meter\\Core.lua", 1, true), toc:find("API.lua", 1, true)
 ok(a0 and a1 and a2 and a3 and a0 < a1 and a1 < a2 and a2 < a3 and api < a1 and a3 < toc:find("Init.lua", 1, true), "TOC: the meter's files load after API.lua and before Init.lua")
 local total = 0
-local ART = { "Banner", "TabOff", "TabOn", "BarFill", "Spark", "Flame", "Ring", "Energy", "Gem", "Locked", "Unlocked", "DF_EmblemTop", "DF_EmblemBottom" }
+local ART = { "Banner", "TabOff", "TabOn", "BarFill", "Spark", "Gem", "Locked", "Unlocked", "DF_EmblemTop", "DF_EmblemBottom" }
 for _, k in ipairs({ "TL", "TR", "BL", "BR", "T", "B", "L", "R", "C" }) do ART[#ART + 1] = "DF_" .. k ART[#ART + 1] = "EF_" .. k end
 for _, k in ipairs({ "TL", "TR", "BL", "BR", "T", "B", "L", "R" }) do ART[#ART + 1] = "EFG_" .. k end
 for _, cls in ipairs({ "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }) do ART[#ART + 1] = "Class_" .. cls end
@@ -706,25 +698,9 @@ for _, name in ipairs(ART) do
 		ok(data:byte(3) == 2 and data:byte(17) == 32 and pow2(w) and pow2(h) and w <= 512 and h <= 512, "art: " .. name .. " is a 32-bit uncompressed TGA, power-of-two size, 512 px at most", w .. "x" .. h)
 	end
 end
-ok(total > 3 * 1000 * 1000 and total < 7 * 1000 * 1000, "art: 3-7 MB in all", total)
--- the rune glyphs around the Arcane Ring are in its ring art: purple pixels outside the bronze ring
-do
-	local fh = io.open(root .. "Meter/Media/Ring.tga", "rb")
-	local data = fh:read("*a") fh:close()
-	local w, h = data:byte(13) + data:byte(14) * 256, data:byte(15) + data:byte(16) * 256
-	local topDown = math.floor(data:byte(18) / 32) % 2 == 1
-	local base = 18 + data:byte(1)
-	local runes = 0
-	for y = 0, h - 1, 2 do
-		for x = 0, w - 1, 2 do
-			local i = base + (y * w + x) * 4
-			local b, g, r, a = data:byte(i + 1, i + 4)
-			local yy = topDown and y or (h - 1 - y)
-			local d = math.sqrt((x - w / 2) ^ 2 + (yy - h * 486 / 1024) ^ 2)
-			if a > 100 and b > g + 60 and r > g + 20 and d > w * 0.4 then runes = runes + 1 end
-		end
-	end
-	ok(runes > 150, "art: the Arcane Ring's runes float around the ring (purple outside it)", runes)
+ok(total > 2 * 1000 * 1000 and total < 7 * 1000 * 1000, "art: 2-7 MB in all", total)
+for _, gone in ipairs({ "Flame", "Ring", "Energy" }) do
+	ok(io.open(root .. "Meter/Media/" .. gone .. ".tga", "rb") == nil, "art: " .. gone .. ".tga no longer ships")
 end
 -- every texture the code names ships, and nothing ships that the code does not use
 local code = read("Meter/View.lua")
