@@ -34,3 +34,15 @@ jobs:
         working-directory: wow-grok
       - run: python -m unittest bridge_py.tests.test_secret_store -v
         working-directory: wow-grok
+  windows-capture-reader:
+    # Real capture.ps1 under Windows PowerShell 5.1 and pwsh, decoding finder and legacy strips.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pillow
+        working-directory: wow-grok
+      - run: python -m unittest bridge_py.tests.test_capture_ps1 -v
+        working-directory: wow-grok
