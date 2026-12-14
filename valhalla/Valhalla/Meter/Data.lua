@@ -18,9 +18,10 @@ D.MELEE_PULL, D.RANGED_PULL = 110, 130
 D.RANGED = { MAGE = true, WARLOCK = true, PRIEST = true, HUNTER = true }
 
 --------------------------------------------------------------------------------
--- threat scale: the game documents rawThreat as threat x100 (UnitDetailedThreatSituation), so it is divided by 100
+-- threat scale: on WoW Forever rawThreat is already in threat points (a tank on a fresh pull shows about 1,700), so
+-- it is shown as is. (1.2.88's first build divided it by 100 - once - as the retail docs describe, which showed 17.)
 --------------------------------------------------------------------------------
-D.THREAT_DIVISOR = 100
+D.THREAT_DIVISOR = 1
 function D.ThreatDivisor() return D.THREAT_DIVISOR end
 
 function D.Reset() end
@@ -102,6 +103,20 @@ local function ByValue(a, b)
 end
 D.ByValue = ByValue
 
+-- threat order: the scaled threat % (the tank = 100%, whoever reaches 100% pulls), the tank first on a tie, then the
+-- raw threat; secret rows go last in roster order
+local function ByThreat(a, b)
+	if a.secret ~= b.secret then return not a.secret end
+	if not a.secret then
+		if a.pct ~= b.pct then return a.pct > b.pct end
+		if (a.isTanking and true or false) ~= (b.isTanking and true or false) then return a.isTanking and true or false end
+		if a.value ~= b.value then return a.value > b.value end
+	end
+	if (a.order or 0) ~= (b.order or 0) then return (a.order or 0) < (b.order or 0) end
+	return (a.name or "") < (b.name or "")
+end
+D.ByThreat = ByThreat
+
 local seen = {}
 function D.CollectThreat()
 	local p = D.threat
@@ -133,18 +148,22 @@ function D.CollectThreat()
 						me = (not IsSecret(same)) and same and true or false
 					end
 					e.isPlayer = me
-					if IsSecret(rawThreat) or IsSecret(rawPct) or IsSecret(isTanking) then
+					if IsSecret(rawThreat) or IsSecret(scaled) or IsSecret(isTanking) then
 						-- passed through untouched to the bar and the text
 						e.secret, e.value, e.pct = true, 0, 0
-						e.rawSecret, e.pctSecret = rawThreat, rawPct
+						e.rawSecret, e.pctSecret = rawThreat, scaled
 					else
+						e.secret = false
 						e.isTanking = isTanking and true or false
 						e.status = status or 0
 						e.value = (type(rawThreat) == "number") and rawThreat / D.ThreatDivisor() or 0
-						e.pct = type(rawPct) == "number" and rawPct or 0
-						if e.isPlayer and type(scaled) == "number" and scaled > 0 and type(rawPct) == "number" and rawPct > 0 then
+						-- shown and sorted by the scaled %: the tank is 100%, and 100% is where anyone pulls aggro
+						-- (rawPercentage is against the tank and, for the tank, against the next one: 255% and the like)
+						e.pct = (type(scaled) == "number") and scaled or 0
+						e.rawPct = (not IsSecret(rawPct) and type(rawPct) == "number") and rawPct or nil
+						if e.isPlayer and type(scaled) == "number" and scaled > 0 and e.rawPct and e.rawPct > 0 and not e.isTanking then
 							-- scaledPercentage is rawPercentage against what pulls aggro at your range: 110% melee, 130% range
-							local ratio = rawPct / scaled * 100
+							local ratio = e.rawPct / scaled * 100
 							p.pull = (ratio >= 120) and D.RANGED_PULL or D.MELEE_PULL
 						end
 					end
@@ -153,12 +172,14 @@ function D.CollectThreat()
 		end
 	end
 	Trim(p, n)
-	if n > 1 then table.sort(p.list, ByValue) end
-	-- no tank flagged (all on 0) : the top one counts as 100%
-	if n > 0 and not p.list[1].secret then
-		local top = p.list[1]
-		if top.pct <= 0 and top.value > 0 then
-			for i = 1, n do local e = p.list[i] if not e.secret then e.pct = e.value / top.value * 100 end end
+	if n > 1 then table.sort(p.list, ByThreat) end
+	-- no scaled % from the game (nobody tanked yet, all 0): the highest raw threat counts as 100%, the rest against it
+	if n > 0 and not p.list[1].secret and p.list[1].pct <= 0 then
+		local top = 0
+		for i = 1, n do local e = p.list[i] if not e.secret and e.value > top then top = e.value end end
+		if top > 0 then
+			for i = 1, n do local e = p.list[i] if not e.secret then e.pct = e.value / top * 100 end end
+			table.sort(p.list, ByThreat)
 		end
 	end
 	if not p.pull then
@@ -243,8 +264,8 @@ end
 -- example bars (test mode, unlocked): a fixed roster that drifts slowly
 --------------------------------------------------------------------------------
 D.SAMPLE = {
-	{ "Thargan", "WARRIOR", 1.00, 1240 }, { "You", "MAGE", 0.86, 1420, true }, { "Vexxin", "ROGUE", 0.61, 1610 },
-	{ "Malzerek", "WARLOCK", 0.44, 1150 }, { "Korrash", "HUNTER", 0.33, 980 }, { "Seliora", "PRIEST", 0.18, 210 },
+	{ "Thargan", "WARRIOR", 1.00, 1820 }, { "You", "MAGE", 0.86, 1610, true }, { "Vexxin", "ROGUE", 0.78, 1207 },
+	{ "Malzerek", "WARLOCK", 0.64, 982 }, { "Korrash", "HUNTER", 0.51, 885 }, { "Seliora", "PRIEST", 0.32, 630 },
 }
 function D.CollectSample(mode, now)
 	local p = (mode == "dps") and D.dps or D.threat
@@ -261,13 +282,14 @@ function D.CollectSample(mode, now)
 			e.amount = math.floor(e.perSec * (t + 1))
 			e.value = e.amount
 		else
-			e.pct = (i == 1) and 100 or math.floor(s[3] * 100 * wobble)
-			e.value = math.floor(142000 * e.pct / 100)
+			e.pct = (i == 1) and 100 or math.min(99, math.floor(s[3] * 100 * wobble))
+			e.value = math.floor(1742 * e.pct / 100)
 			e.isTanking = (i == 1)
+			e.secret = false
 		end
 	end
 	Trim(p, n)
-	table.sort(p.list, ByValue)
+	table.sort(p.list, (mode == "dps") and ByValue or ByThreat)
 	if mode == "dps" then
 		local total = 0
 		for i = 1, n do total = total + p.list[i].value p.list[i].rank = i if p.list[i].isPlayer then p.myRank = i end end

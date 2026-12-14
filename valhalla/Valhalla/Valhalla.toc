@@ -149,7 +149,8 @@ Investments\AHPanel.lua
 # For other addons (docs/api.md)
 API.lua
 
-# The Threat & DPS Meter (1.2.88): threat on your target and the game's own Damage Meter, shown in combat only; off by default
+# The Threat & DPS Meter (1.2.88): threat on your target and the game's own Damage Meter, shown in combat (or always); off by default
+Meter\Layout.lua
 Meter\Data.lua
 Meter\View.lua
 Meter\Core.lua

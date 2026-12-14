@@ -1,140 +1,179 @@
 #!/usr/bin/env python3
-"""Bake Valhalla 1.2.88 meter art (original, generated on the box; no game art copied).
-Usage: bake_meter_art.py OUTDIR [PREVIEWDIR]"""
+"""Valhalla 1.2.88 meter art: slice the HD source JPGs (AI art on black) into WoW-ready TGAs.
+
+Usage: bake_meter_art.py SRCDIR OUTDIR
+SRCDIR holds dungeonfire-frame.jpg, dungeonfire-parts.jpg, flame-sheet-4x3.jpg, arcane-ring.jpg,
+arcane-energy.jpg, emberforge-frame.jpg (tools/meter-art/src/ in the repo). Every output is a 32-bit
+uncompressed power-of-two TGA. Frames become 9-slice pieces (corners, edges, centre) with the outside black
+keyed to alpha and the dark interior kept as a semi-opaque backdrop; glow art (flame, spark, energy) keeps its
+colour on black for SetBlendMode("ADD"). The few small pieces with no source (icon ring, padlocks) are drawn here.
+"""
 import os, sys, math
 import numpy as np
 from PIL import Image
+from scipy import ndimage as nd
 
-OUT = sys.argv[1]; PREV = sys.argv[2] if len(sys.argv) > 2 else None
+SRC, OUT = sys.argv[1], sys.argv[2]
 os.makedirs(OUT, exist_ok=True)
-rng = np.random.default_rng(1288)
+written = []
 
-def save(arr, name):
-    a = np.clip(arr, 0, 255).astype(np.uint8)
-    Image.fromarray(a, "RGBA").save(os.path.join(OUT, name + ".tga"), format="TGA", rle=False)
-    if PREV:
-        os.makedirs(PREV, exist_ok=True)
-        im = Image.fromarray(a, "RGBA"); bg = Image.new("RGBA", im.size, (40, 40, 48, 255)); bg.alpha_composite(im)
-        bg.convert("RGB").save(os.path.join(PREV, name + ".png"))
+def load(name):
+    return np.asarray(Image.open(os.path.join(SRC, name)).convert("RGB")).astype(np.float32)
 
-def fbm(w, h, oct=5, seed=0, tile=True):
-    r = np.random.default_rng(seed); out = np.zeros((h, w)); amp = 1.0; tot = 0
-    for o in range(oct):
-        n = 2 ** (o + 2)
-        g = r.random((n, n))
-        img = Image.fromarray((g * 255).astype(np.uint8)).resize((w, h), Image.BICUBIC)
-        out += np.asarray(img, float) / 255 * amp; tot += amp; amp *= 0.5
-    return out / tot
+def save(arr, name, size):
+    im = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGBA")
+    if im.size != size:
+        im = im.resize(size, Image.LANCZOS)
+    im.save(os.path.join(OUT, name + ".tga"), format="TGA", rle=False)
+    written.append(name)
 
-def rgba(h, w): return np.zeros((h, w, 4), float)
+def keyed_frame(rgb, box, interior_alpha=0.9, lo=6, hi=26):
+    """Outside the frame's outer box: alpha from brightness (keeps protruding emblems and ornaments, drops the
+    black). Inside the box: the frame opaque, the dark interior a semi-opaque backdrop."""
+    lum = rgb.max(axis=2)
+    a = np.clip((lum - lo) / float(hi - lo), 0, 1)
+    x0, y0, x1, y1 = box
+    inner = np.zeros(lum.shape, bool)
+    inner[y0:y1, x0:x1] = True
+    a = np.where(inner, np.maximum(a, interior_alpha), a)
+    return np.dstack([rgb, a * 255])
 
-# ---- Flame: 4x4 flipbook of 64x64, Fireplace-style tongues (yellow core, orange edge), 16-frame loop
-FW = 64; FR = 16
-noise = fbm(128, 128, 5, 3)
-flame = rgba(256, 256)
-yy, xx = np.mgrid[0:FW, 0:FW].astype(float)
-u = (xx - 31.5) / 32.0; v = 1 - yy / 63.0          # v=0 bottom, 1 top
-for f in range(FR):
-    t = f / FR * 2 * math.pi
-    ny = ((yy * 1.0 + f * 128 / FR * 2) % 128).astype(int)   # noise scrolls up 2x per loop (seamless)
-    nx = ((xx * 1.6 + 8 * math.sin(t)) % 128).astype(int)
-    n = noise[ny, nx]
-    # three tongues licking slowly
-    width = np.zeros_like(u)
-    for k, (cx, amp, ph, hgt) in enumerate([(-0.36, 0.36, 0.0, 0.72), (0.0, 0.55, 2.1, 0.97), (0.38, 0.34, 4.2, 0.64), (-0.15, 0.3, 3.3, 0.5), (0.18, 0.3, 1.2, 0.55)]):
-        sway = cx + 0.08 * np.sin(t + ph + v * 3.0) * v
-        h = hgt * (0.9 + 0.1 * math.sin(t * 1 + ph))
-        prof = amp * np.clip(1 - v / h, 0, 1) ** 0.7
-        width = np.maximum(width, prof - np.abs(u - sway))
-    heat = np.clip(width * 2.6, 0, 1) * (0.55 + 0.9 * n)
-    heat = np.clip(heat, 0, 1)
-    heat *= np.clip(v * 6, 0, 1)
-    a = np.clip(heat * 2.2, 0, 1) * (width > 0)
-    r = 255 * np.clip(0.6 + heat * 0.8, 0, 1)
-    g = 255 * np.clip(heat * 1.25 - 0.1, 0, 1) ** 1.2
-    b = 255 * np.clip(heat * 2 - 1.3, 0, 1)
-    cell = np.dstack([r, g, b, a * 255])
-    cy, cxp = (f // 4) * FW, (f % 4) * FW
-    flame[cy:cy + FW, cxp:cxp + FW] = cell
-save(flame, "Flame")
+def glow(rgb, black=8):
+    """colour on black for ADD blending: black level removed, alpha full"""
+    c = np.clip((rgb - black) * 255.0 / (255 - black), 0, 255)
+    return np.dstack([c, np.full(c.shape[:2], 255.0)])
 
-# ---- Spark: soft star glow, white (tinted in game, ADD)
-S = 64; y, x = np.mgrid[0:S, 0:S].astype(float); dx = (x - 31.5) / 31.5; dy = (y - 31.5) / 31.5
-rad = np.sqrt(dx * dx + dy * dy)
-core = np.exp(-rad * rad * 18)
-rays = np.exp(-np.abs(dx) * 22) * np.exp(-np.abs(dy) * 2.2) + np.exp(-np.abs(dy) * 22) * np.exp(-np.abs(dx) * 2.2)
-glow = np.exp(-rad * 3.5) * 0.45
-al = np.clip(core + rays * 0.8 + glow, 0, 1) * np.clip(1 - rad, 0, 1)
-save(np.dstack([np.full_like(al, 255), np.full_like(al, 255), np.full_like(al, 255), al * 255]), "Spark")
+def lum_alpha(rgb, lo=10, hi=60):
+    lum = rgb.max(axis=2)
+    a = np.clip((lum - lo) / (hi - lo), 0, 1)
+    return np.dstack([rgb, a * 255])
 
-# ---- Stone: dark carved stone, 256x128 (frame + well material)
-n1 = fbm(256, 128, 6, 11); n2 = fbm(256, 128, 3, 12)
-cracks = np.clip(1 - np.abs(n2 - 0.5) * 40, 0, 1) * 0.5
-base = 30 + n1 * 45 - cracks * 25
-save(np.dstack([base * 1.0, base * 0.96, base * 0.9, np.full_like(base, 255)]), "Stone")
+def nine(rgba, box, c, prefix, edge_px=(512, 64), corner_px=128, mirror_right=False, clean=None):
+    """9-slice: box = (x0, y0, x1, y1) outer frame; c = corner size (source px)."""
+    x0, y0, x1, y1 = box
+    crop = lambda a, b, cc, d: rgba[b:d, a:cc].copy()
+    tl = crop(x0, y0, x0 + c, y0 + c)
+    bl = crop(x0, y1 - c, x0 + c, y1)
+    tr = tl[:, ::-1] if mirror_right else crop(x1 - c, y0, x1, y0 + c)
+    br = bl[:, ::-1] if mirror_right else crop(x1 - c, y1 - c, x1, y1)
+    top = crop(x0 + c, y0, x1 - c, y0 + c)
+    bot = crop(x0 + c, y1 - c, x1 - c, y1)
+    left = crop(x0, y0 + c, x0 + c, y1 - c)
+    right = left[:, ::-1] if mirror_right else crop(x1 - c, y0 + c, x1, y1 - c)
+    centre = crop(x0 + c, y0 + c, x1 - c, y1 - c)
+    if clean:  # (a, b) source x-range of the emblem on top/bottom: fill it with copies of the clean edge left of it
+        a, b = clean[0] - (x0 + c), clean[1] - (x0 + c)
+        for strip in (top, bot):
+            seg = strip[:, max(0, a - (b - a)):a].copy()
+            w = seg.shape[1]
+            x = a
+            while x < b:
+                n = min(w, b - x)
+                strip[:, x:x + n] = seg[:, :n]
+                x += n
+    save(tl, prefix + "_TL", (corner_px, corner_px)); save(tr, prefix + "_TR", (corner_px, corner_px))
+    save(bl, prefix + "_BL", (corner_px, corner_px)); save(br, prefix + "_BR", (corner_px, corner_px))
+    save(top, prefix + "_T", edge_px); save(bot, prefix + "_B", edge_px)
+    save(left, prefix + "_L", (edge_px[1], edge_px[0])); save(right, prefix + "_R", (edge_px[1], edge_px[0]))
+    save(centre, prefix + "_C", (64, 64))
 
-# ---- Iron: dark iron plate with rivets, 256x128
-n1 = fbm(256, 128, 6, 21); y, x = np.mgrid[0:128, 0:256].astype(float)
-base = 26 + n1 * 30
-for cx in range(16, 256, 48):
-    for cy in (10, 117):
-        d = np.sqrt((x - cx) ** 2 + (y - cy) ** 2)
-        base += np.clip(1 - d / 5, 0, 1) * 60 - np.clip(1 - np.abs(d - 5.5) / 1.2, 0, 1) * 15
-save(np.dstack([base * 1.0, base * 1.02, base * 1.08, np.full_like(base, 255)]), "Iron")
+# ---- Dungeon Fire frame (1152x864): stone and gold, skull emblems top and bottom
+DF_BOX, DF_C = (133, 70, 1033, 754), 112
+df = keyed_frame(load("dungeonfire-frame.jpg"), (140, 78, 1026, 746), interior_alpha=0.9)
+EMB = (386, 768)                          # the emblems' x-range
+nine(df, DF_BOX, DF_C, "DF", clean=EMB)
+def emblem(y0, y1, inner):
+    """the emblem overlay: its part over the frame's dark interior is keyed by brightness, so only the carving stays"""
+    e = df[y0:y1, EMB[0]:EMB[1]].copy()
+    raw = load("dungeonfire-frame.jpg")[y0:y1, EMB[0]:EMB[1]].astype(float)
+    lum = np.clip((raw.max(axis=2) - 16) / 24.0, 0, 1) * 255
+    e[inner, :, 3] = np.minimum(e[inner, :, 3], lum[inner])
+    return e
+save(emblem(8, 132, slice(86 - 8, None)), "DF_EmblemTop", (256, 128))
+save(emblem(690, 812, slice(None, 740 - 690)), "DF_EmblemBottom", (256, 128))
 
-# ---- Embers: glowing seams on transparent, 256x64 (ADD)
-n = fbm(256, 64, 4, 31); n2 = fbm(256, 64, 5, 32)
-seam = np.clip(1 - np.abs(n - 0.5) * 22, 0, 1) * np.clip((n2 - 0.35) * 3, 0, 1)
-save(np.dstack([np.full_like(seam, 255), 110 + seam * 120, 20 + seam * 30, seam * 255]), "Embers")
+# ---- Ember Forge frame: iron with ember cracks; the baked-in X (top right) goes: the right side mirrors the left
+ef = keyed_frame(load("emberforge-frame.jpg"), (40, 24, 1122, 828), interior_alpha=0.92)
+nine(ef, (34, 18, 1128, 834), 150, "EF", mirror_right=True)
 
-# ---- Parchment header, 256x64, torn edges
-n = fbm(256, 64, 6, 41); y, x = np.mgrid[0:64, 0:256].astype(float)
-edge = fbm(256, 64, 4, 42)
-mx = np.minimum(np.minimum(x, 255 - x), np.minimum(y, 63 - y) * 4)
-al = np.clip((mx - 4 - edge * 10) / 3, 0, 1)
-tone = 0.75 + n * 0.3 - np.clip(1 - mx / 30, 0, 1) * 0.25
-save(np.dstack([215 * tone, 190 * tone, 140 * tone, al * 255]), "Parchment")
+# ---- parts: parchment banner, tabs, a tintable bar strip, the spark
+parts = load("dungeonfire-parts.jpg")
+pk = keyed_frame(parts, (0, 0, 0, 0), interior_alpha=0.0, lo=8, hi=30)
+save(pk[36:170, 100:1185], "Banner", (512, 64))
+save(pk[192:281, 101:627], "TabOff", (256, 64))
+save(pk[191:281, 654:1180], "TabOn", (256, 64))
+bar = parts[604:654, 150:1000].mean(axis=2)
+bar = bar / max(1.0, np.percentile(bar, 97)) * 255
+save(np.dstack([bar, bar, bar, np.full(bar.shape, 255.0)]), "BarFill", (512, 64))
+sp = parts.copy()
+sp[305:372, :1097] = 0                    # the bar under the spark
+spc = sp[331 - 90:331 + 90, 1114 - 90:1114 + 90].copy()
+spc[:, :90] = spc[:, 179:89:-1]           # the left half (over the bar's end) mirrors the clean right half
+yy, xx = np.mgrid[-90:90, -90:90]
+fall = np.clip(1 - np.sqrt(xx ** 2 + yy ** 2) / 90.0, 0, 1)
+keep = np.maximum(np.clip((44 - np.abs(yy)) / 10.0, 0, 1), np.clip((5 - np.abs(xx)) / 3.0, 0, 1))  # drop the next bar's edge
+fall = (fall * keep)[..., None]
+save(glow(spc * fall), "Spark", (128, 128))
 
-# ---- Gold corner bracket 64x64 (top-left orientation; flipped by texcoords)
-y, x = np.mgrid[0:64, 0:64].astype(float); n = fbm(64, 64, 4, 51)
-arm = ((x < 12) & (y < 60)) | ((y < 12) & (x < 60))
-inner = ((x > 3) & (x < 9) & (y > 3) & (y < 56)) | ((y > 3) & (y < 9) & (x > 3) & (x < 56))
-d = np.sqrt((x - 16) ** 2 + (y - 16) ** 2); boss = d < 9
-al = (arm | boss).astype(float)
-lum = np.where(inner | (d < 5), 1.0, 0.65) * (0.8 + n * 0.4)
-save(np.dstack([235 * lum, 180 * lum, 80 * lum, al * 255]), "Corner")
+# ---- flame: 12 frames (4x3) into a 4x4 atlas of 128x128 cells (ADD)
+fl = np.pad(load("flame-sheet-4x3.jpg"), ((200, 200), (200, 200), (0, 0)))
+cols = [(53, 210), (309, 461), (560, 713), (811, 965)]
+rows = [(46, 312), (365, 631), (684, 950)]
+atlas = np.zeros((512, 512, 4), np.float32)
+for r, (ya, yb) in enumerate(rows):
+    for c, (xa, xb) in enumerate(cols):
+        cx = (xa + xb) // 2 + 200
+        h = (yb - ya) + 8
+        bot = yb + 200 + 4
+        cell = fl[bot - h:bot, cx - h // 2:cx + h // 2]
+        im = Image.fromarray(np.clip(cell, 0, 255).astype(np.uint8)).resize((128, 128), Image.LANCZOS)
+        g = glow(np.asarray(im).astype(np.float32))
+        i = r * 4 + c
+        atlas[(i // 4) * 128:(i // 4) * 128 + 128, (i % 4) * 128:(i % 4) * 128 + 128] = g
+save(atlas, "Flame", (512, 512))
 
-# ---- Emblem 64x64: carved stone skull-shield for the top centre
-y, x = np.mgrid[0:64, 0:64].astype(float); n = fbm(64, 64, 4, 61)
-shield = (np.abs(x - 31.5) < 26 - np.clip(y - 34, 0, 99) * 0.9) & (y > 4) & (y < 62)
-skull = ((x - 31.5) ** 2 / 15 ** 2 + (y - 28) ** 2 / 14 ** 2) < 1
-jaw = (np.abs(x - 31.5) < 9) & (y > 36) & (y < 46)
-eyes = (((x - 25) ** 2 + (y - 28) ** 2) < 16) | (((x - 38) ** 2 + (y - 28) ** 2) < 16)
-lum = np.where(shield, 70 + n * 40, 0)
-lum = np.where(skull | jaw, 150 + n * 50, lum); lum = np.where(eyes, 15, lum)
-save(np.dstack([lum, lum * 0.95, lum * 0.88, (shield | skull | jaw).astype(float) * 255]), "Emblem")
+# ---- Arcane Ring: the bronze ring (keyed by brightness) and the energy band (ADD)
+ring = load("arcane-ring.jpg")
+save(lum_alpha(ring[0:1024, 0:1024], 10, 50), "Ring", (512, 512))
+en = load("arcane-energy.jpg")
+def lum_glow(rgb, black=6):
+    """alpha = brightness, colour boosted back: draws right with normal blending (the Cooldown swipe) and ADD"""
+    c = np.clip((rgb - black) * 255.0 / (255 - black), 0, 255)
+    a = c.max(axis=2, keepdims=True)
+    col = np.where(a > 0, c * 255.0 / np.maximum(a, 1), 0)
+    return np.dstack([col, a[..., 0]])
+save(lum_glow(en[0:1024, 0:1024]), "Energy", (256, 256))
 
-# ---- Ring track 256x256: bronze rim + dark well + rune ticks (centre transparent)
-S = 256; y, x = np.mgrid[0:S, 0:S].astype(float); dx = x - 127.5; dy = y - 127.5
-r = np.sqrt(dx * dx + dy * dy); ang = np.arctan2(dy, dx); n = fbm(S, S, 5, 71)
-rim = np.clip(1 - np.abs(r - 118) / 8, 0, 1)
-inner_rim = np.clip(1 - np.abs(r - 84) / 3, 0, 1)
-well = ((r > 86) & (r < 112)).astype(float)
-ticks = ((np.abs(np.sin(ang * 20)) > 0.97) & (r > 106) & (r < 112)).astype(float)
-R = rim * (150 + n * 60) + inner_rim * 140 + well * 12 + ticks * 140
-G = rim * (110 + n * 40) + inner_rim * 100 + well * 8 + ticks * 80
-B = rim * (55 + n * 20) + inner_rim * 60 + well * 22 + ticks * 230
-A = np.clip(rim + inner_rim + well * 0.92 + ticks, 0, 1)
-save(np.dstack([R, G, B, A * 255]), "RingTrack")
+# ---- drawn: a gold ring for the class icons, padlocks (locked / open)
+S = 128
+y, x = np.mgrid[0:S, 0:S].astype(np.float32)
+r = np.sqrt((x - 63.5) ** 2 + (y - 63.5) ** 2)
+band = np.clip(1 - np.abs(r - 58) / 6.5, 0, 1)
+shade = 0.75 + 0.35 * np.clip((63.5 - y) / 63.5, -1, 1)
+inner = np.clip(1 - np.abs(r - 52.5) / 1.2, 0, 1) * 0.6
+lit = np.clip(band * shade + inner * 0.3, 0, 1.2)
+save(np.dstack([235 * lit, 185 * lit, 90 * lit, np.clip(band + inner, 0, 1) * 255]), "IconRing", (128, 128))
 
-# ---- Ring segment 128x128: one wedge pointing up (white; tinted, rotated in game). 40 segments = 9 deg; wedge 7.2 deg
-S = 128; y, x = np.mgrid[0:S, 0:S].astype(float); dx = x - 63.5; dy = 63.5 - y
-r = np.sqrt(dx * dx + dy * dy) / 63.5 * 128; ang = np.degrees(np.arctan2(dx, dy))
-wedge = np.clip(1 - (np.abs(ang) - 3.0) / 0.8, 0, 1) * np.clip(1 - np.abs(r - 99) / 12, 0, 1)
-save(np.dstack([np.full_like(r, 255), np.full_like(r, 255), np.full_like(r, 255), wedge * 255]), "RingSeg")
+def padlock(open_):
+    S = 64
+    a = np.zeros((S, S)); y, x = np.mgrid[0:S, 0:S].astype(np.float32)
+    body = (x > 14) & (x < 50) & (y > 28) & (y < 58)
+    cx, cy = 32, 28
+    rr = np.sqrt((x - cx) ** 2 + (y - cy) ** 2)
+    shackle = (np.abs(rr - 11) < 3.2) & (y < cy + 1)
+    if open_:
+        shackle = (np.abs(np.sqrt((x - cx - 12) ** 2 + (y - cy + 4) ** 2) - 11) < 3.2) & (y < cy - 3)
+    legs = ((np.abs(x - 21) < 3.2) | (np.abs(x - 43) < 3.2)) & (y >= cy) & (y < 32)
+    if open_:
+        legs = (np.abs(x - 43) < 3.2) & (y >= cy - 4) & (y < 32)
+    hole = (np.sqrt((x - 32) ** 2 + (y - 41) ** 2) < 3.5) | ((np.abs(x - 32) < 1.5) & (y > 41) & (y < 49))
+    m = (body | shackle | legs) & ~hole
+    a = nd.gaussian_filter(m.astype(np.float32), 0.6)
+    shade = 0.7 + 0.4 * (1 - y / S)
+    return np.dstack([240 * shade, 200 * shade, 110 * shade, a * 255])
+save(padlock(False), "Locked", (64, 64))
+save(padlock(True), "Unlocked", (64, 64))
 
-# ---- Glow 128x128: soft violet halo ring (ADD)
-r = np.sqrt((x - 63.5) ** 2 + (y - 63.5) ** 2) / 63.5
-g = np.exp(-((r - 0.78) / 0.14) ** 2) + np.exp(-r * 2.5) * 0.25
-save(np.dstack([np.full_like(r, 190), np.full_like(r, 120), np.full_like(r, 255), np.clip(g, 0, 1) * 255]), "Glow")
-print("baked", sorted(os.listdir(OUT)))
+total = sum(os.path.getsize(os.path.join(OUT, n + ".tga")) for n in written)
+print("wrote %d textures, %.2f MB" % (len(written), total / 1048576.0))
+print(" ".join(written))

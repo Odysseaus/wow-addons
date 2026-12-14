@@ -1245,7 +1245,8 @@ local function BuildSettings(page)
 		Section(L["Threat & DPS Meter"])
 		page.meterOn = Place(V.Check(body, L["Enable meter"], function() return MDB().enabled == true end, function(v) MM.SetEnabled(v) end))
 		page.meterTheme = Place(V.Radio(body, L["Theme:"], MM.Themes(), function() return MDB().theme end, function(v) MM.SetTheme(v) end))
-		page.meterLock = Place(V.Check(body, L["Lock position (untick to drag it; it shows while unlocked)"], function() return MDB().locked ~= false end, function(v) MM.SetLocked(v) end))
+		page.meterLock = Place(V.Check(body, L["Lock position (untick, or click the lock on the meter, to drag it by its header)"], function() return MDB().locked ~= false end, function(v) MM.SetLocked(v) end))
+		page.meterCombat = Place(V.Check(body, L["Show only in combat (untick to keep it on screen)"], function() return MDB().combatOnly ~= false end, function(v) MM.SetCombatOnly(v) end))
 		-- the scale: a slider from 0.6 to 1.6 (steps of 0.05)
 		local holder = CreateFrame("Frame", nil, body)
 		holder:SetSize(420, 22)
@@ -1279,7 +1280,12 @@ local function BuildSettings(page)
 		holder.Update()
 		page.meterScale = Place(holder, 26)
 		page.meterTest = Place(V.Check(body, L["Test mode (example bars out of combat)"], function() return MDB().test == true end, function(v) MM.SetTest(v) end))
-		page.meterNote = Note(L["The meter comes up when you or your group enter combat and fades out about 4 seconds after the fight. Threat: each group member and your pet on your target (or your focus, then your mouseover), with the pull-aggro line (110% in melee, 130% at range). DPS: the game's own Damage Meter, Current or Overall. Click Threat / DPS and Current / Overall on the meter. Also /vmeter."])
+		page.meterNote = Note(L["The meter comes up when you or your group enter combat and fades out about 4 seconds after the fight (or stays up with Show only in combat unticked). Threat: each group member and your pet on your target (or your focus, then your mouseover), as the game's threat % where the tank is 100% and reaching 100% pulls aggro (the red line). DPS: the game's own Damage Meter, Current or Overall. Click Threat / DPS and Current / Overall on the meter; locked, the rest of it lets clicks through. Also /vmeter."])
+		-- the lock button and /vmeter change these too
+		MM.OnChange = function()
+			for _, w in ipairs({ page.meterOn, page.meterLock, page.meterCombat, page.meterTest }) do if w and w.Update then w.Update() end end
+			if holder.Update then holder.Update() end
+		end
 	end
 	Section(L["Diagnostic"])
 	local run = V.Button(body, L["Run diagnostic"], 150, 22, function() I.RunDiag() end)

@@ -59,6 +59,10 @@ function Frame:SetHeight(h) self._h = h end
 function Frame:GetWidth() return self._w or 100 end
 function Frame:GetHeight() return self._h or 20 end
 function Frame:EnableMouse(v) self._mouse = v end
+function Frame:SetCooldown(start, dur) self._cd = { start, dur } self._paused = false end
+function Frame:Pause() self._paused = true end
+function Frame:SetBlendMode(m) self._blend = m end
+function Frame:SetStatusBarColor(r, g, b) self._sbc = { r, g, b } end
 function Frame:SetRotation(r) self._rot = r end
 function Frame:SetFont() return true end
 function Frame:GetStringHeight() return 13 end
@@ -127,6 +131,7 @@ local function Load(rel)
 end
 Load("Core.lua")
 ns.Print = function(_, ...) end
+Load("Meter/Layout.lua")
 Load("Meter/Data.lua")
 Load("Meter/View.lua")
 Load("Meter/Core.lua")
@@ -146,6 +151,7 @@ ok(db ~= nil and mod.db == db, "a new install gets ValhallaDB.meter")
 ok(db.enabled == false, "the meter is off by default")
 ok(db.theme == "dungeonfire" and db.locked == true and db.scale == 1 and db.test == false, "defaults: Dungeon Fire, locked, scale 1, no test mode")
 ok(db.tab == "threat" and db.session == "current", "defaults: Threat tab, Current fight")
+ok(db.combatOnly == true, "defaults: Show only in combat is on")
 ok(type(db.pos) == "table" and db.pos.point == "CENTER" and db.pos.x == 360, "defaults: a saved position")
 
 -- an existing user (older save, no meter key at all) and a partial meter save
@@ -164,6 +170,14 @@ M.Sanitize(mod.db)
 db = mod.db
 ok(db.theme == "dungeonfire" and db.scale == 1.6 and db.tab == "threat" and db.session == "current", "bad values go back to defaults (scale clamped)")
 ok(type(db.pos) == "table" and db.pos.point == "CENTER" and db.enabled == false and db.locked == true, "a broken position and flags are repaired")
+ValhallaDB = { meter = { combatOnly = "maybe" } }
+ns:InitDB()
+M.Sanitize(mod.db)
+ok(mod.db.combatOnly == true, "a broken Show only in combat goes back to on")
+ValhallaDB = { meter = { combatOnly = false } }
+ns:InitDB()
+M.Sanitize(mod.db)
+ok(mod.db.combatOnly == false, "Show only in combat turned off is kept")
 
 -- fresh again for the rest
 ValhallaDB, ValhallaCharDB = nil, nil
@@ -250,12 +264,49 @@ Tick(10)
 ok(f:IsShown(), "test mode stays up")
 M.SetTest(false)
 ok(not f:IsShown(), "test mode off: hidden out of combat")
+local function Pad(t) return (t or ""):match("[\\/](%a+)$") end
 M.SetLocked(false)
-ok(f:IsShown() and f._mouse == true, "unlocked: shown and draggable")
-f:GetScript("OnDragStop")(f)
+ok(f:IsShown() and f.header._mouse == true and f._mouse == false, "unlocked: shown; dragged by its header")
+ok(Pad(f.lock.icon._tex) == "Unlocked", "unlocked: the lock button shows the open padlock", f.lock.icon._tex)
+ok(f.header:GetScript("OnDragStart") ~= nil, "the header starts the drag")
+f.header:GetScript("OnDragStop")(f.header)
 ok(db.pos.point == "TOPLEFT" and db.pos.relPoint == "BOTTOMLEFT" and db.pos.x == 812 and db.pos.y == 641, "dragging saves the position (whole numbers)")
 M.SetLocked(true)
-ok(not f:IsShown() and f._mouse == false, "locked: hidden out of combat, no mouse")
+ok(not f:IsShown() and f._mouse == false and f.header._mouse == false, "locked: hidden out of combat; clicks pass through (header too)")
+ok(Pad(f.lock.icon._tex) == "Locked", "locked: the closed padlock")
+ok(f.lock._mouse == true and f.tabThreat._mouse == true and f.tabDps._mouse == true and f.sesCur._mouse == true, "locked: the tabs and the lock button still take clicks")
+-- the lock button on the header, and the Settings checkbox kept in step
+local told = 0
+M.OnChange = function() told = told + 1 end
+f.lock:GetScript("OnClick")()
+ok(db.locked == false and f.header._mouse == true and f:IsShown(), "clicking the lock unlocks it (shown to move)")
+ok(told == 1, "the Settings tab is told (its Lock checkbox follows)")
+f.lock:GetScript("OnClick")()
+ok(db.locked == true and f.header._mouse == false and told == 2, "clicking it again locks it")
+M.Slash("unlock")
+ok(db.locked == false and Pad(f.lock.icon._tex) == "Unlocked" and told == 3, "/vmeter unlock: the button and Settings follow")
+M.Slash("lock")
+M.OnChange = function() error("a broken listener") end
+local okLock = pcall(M.SetLocked, false)
+ok(okLock and db.locked == false, "a failing Settings listener never breaks the lock")
+M.OnChange = nil
+M.SetLocked(true)
+-- Show only in combat
+ok(not f:IsShown(), "Show only in combat (default): hidden out of combat")
+M.SetCombatOnly(false)
+ok(db.combatOnly == false and f:IsShown() and f._alpha == 1, "Show only in combat off: on screen out of combat")
+Tick(10)
+ok(f:IsShown(), "and it stays")
+ok(not M.UseSample(), "it shows the real numbers (last fight or the empty state), not example bars")
+U.player.combat = true Fire("PLAYER_REGEN_DISABLED") U.player.combat = false Fire("PLAYER_REGEN_ENABLED") Tick(6) Tick(1)
+ok(f:IsShown() and f._alpha == 1, "after a fight it does not fade out")
+M.SetCombatOnly(true)
+Tick(6) Tick(1)
+ok(not f:IsShown(), "back on: hidden out of combat")
+M.Slash("combat")
+ok(db.combatOnly == false, "/vmeter combat turns it off")
+M.Slash("combat")
+ok(db.combatOnly == true and not f:IsShown(), "and on again")
 M.SetScale(1.23)
 ok(db.scale == 1.25 and f._scale == 1.25, "the scale snaps to 0.05 steps and applies")
 M.SetScale(5)
@@ -286,17 +337,19 @@ U.party1 = { name = "Thargan", class = "WARRIOR", guid = "P-2", combat = true }
 U.party2 = { name = "Vexxin", class = "ROGUE", guid = "P-3", combat = true }
 U.pet = { name = "Wolf", class = nil, guid = "Pet-1", combat = true }
 U.target = { name = "Boss", hostile = true, guid = "C-1" }
-threat.player = { false, 1, 78.2, 86, 12200000 }      -- a mage: scaled = raw / 1.1? no: range 130 -> 86/1.3 = 66.2
+threat.player = { false, 1, 78.2, 86, 1220 }      -- a mage: scaled = raw / 1.1? no: range 130 -> 86/1.3 = 66.2
 threat.player[3] = 86 / 1.3
-threat.party1 = { true, 3, 100, 100, 14200000 }
-threat.party2 = { false, 1, 61 / 1.1, 61, 8660000 }
-threat.pet = { false, 0, 10, 10, 1420000 }
+threat.party1 = { true, 3, 100, 100, 1742 }
+threat.party2 = { false, 1, 61 / 1.1, 61, 866 }
+threat.pet = { false, 0, 10, 10, 142 }
 local p = D.CollectThreat()
 ok(p.n == 4, "threat: you, two party members and your pet", p.n)
-ok(p.list[1].name == "Thargan" and p.list[2].name == "You" and p.list[3].name == "Vexxin" and p.list[4].name == "Wolf", "threat: sorted highest first")
+ok(p.list[1].name == "Thargan" and p.list[2].name == "You" and p.list[3].name == "Vexxin" and p.list[4].name == "Wolf", "threat: sorted by the scaled %, highest first")
 ok(p.list[2].isPlayer and not p.list[1].isPlayer, "threat: your own row is marked")
-ok(math.abs(p.list[1].value - 142000) < 1e-6, "threat: raw threat divided by 100 (x100 convention)", p.list[1].value)
-ok(p.list[2].pct == 86, "threat: the percent is the game's rawPercentage")
+ok(p.list[1].value == 1742, "threat: raw threat shown as the game gives it (Forever: threat points, not x100)", p.list[1].value)
+ok(D.ThreatDivisor() == 1, "threat: no divisor")
+ok(p.list[1].pct == 100 and math.abs(p.list[2].pct - 86 / 1.3) < 1e-9, "threat: the percent is the scaled % (the tank is 100%)", p.list[2].pct)
+ok(p.list[2].rawPct == 86, "threat: rawPercentage is kept beside it")
 ok(p.pull == 130, "pull line: 130% at range (from scaledPercentage)", p.pull)
 ok(p.list[4].isPet and p.list[4].class == "PET", "your pet's threat is listed")
 threat.player[3] = 86 / 1.1
@@ -325,10 +378,34 @@ U.mouseover = nil
 U.target = { name = "Boss", hostile = true, guid = "C-1", dead = true }
 ok(D.ThreatMob() == nil, "a dead target is skipped")
 U.target = { name = "Boss", hostile = true, guid = "C-1" }
--- the x100 convention holds for small numbers too (no guessing from a small first tick)
+-- small numbers stay as they are too (no guessing from a small first tick)
 threat.player = { true, 3, 100, 100, 75 }
 p = D.CollectThreat()
-ok(p.list[1].value == 0.75, "raw threat is always divided by 100")
+ok(p.list[1].value == 75, "raw threat is never divided")
+-- the 1.2.88 bug (Odysseaus's screenshot): the tank Dave shows rawPercentage 255% (against the next one), Loosegoose
+-- at range has 101% of the tank's raw threat but has not pulled (130% at range). The tank leads at 100%, flame on him.
+inGroup, members = true, 2
+U.party1 = { name = "Dave", class = "WARRIOR", guid = "P-7" }
+U.party2 = { name = "Loosegoose", class = "MAGE", guid = "P-8" }
+threat.party1 = { true, 3, 100, 255, 1712 }
+threat.party2 = { false, 2, 101 / 1.3, 101, 1729 }
+threat.player = { false, 1, 20, 26, 445 }
+members = 3
+p = D.CollectThreat()
+ok(p.list[1].name == "Dave" and p.list[1].pct == 100 and p.list[1].isTanking, "the tank leads at 100% (not 255%)", p.list[1].name .. " " .. tostring(p.list[1].pct))
+ok(p.list[2].name == "Loosegoose" and math.floor(p.list[2].pct + 0.5) == 78 and p.list[2].value == 1729, "more raw threat but not pulling: second at 78%")
+ok(p.list[3].isPlayer and p.list[3].pct == 20, "then you")
+-- a tie at 100% (aggro just changing hands): the one tanking first
+threat.party2 = { false, 3, 100, 130, 2226 }
+p = D.CollectThreat()
+ok(p.list[1].name == "Dave" and p.list[2].name == "Loosegoose", "a tie at 100%: the tank first")
+-- nobody tanked yet (no scaled % from the game): the highest raw threat is 100%, the rest against it
+threat.party1 = { false, 0, 0, 0, 400 } threat.party2 = { false, 0, 0, 0, 800 } threat.player = { false, 0, 0, 0, 200 }
+p = D.CollectThreat()
+ok(p.list[1].name == "Loosegoose" and p.list[1].pct == 100 and p.list[2].pct == 50 and p.list[3].pct == 25, "no scaled % yet: against the highest raw threat")
+inGroup, members = false, 0
+U.party1, U.party2 = nil, nil
+threat.player = { true, 3, 100, 100, 75 }
 -- raid tokens with the player in them are deduped by GUID
 inRaid, members = true, 2
 U.raid1 = U.player
@@ -341,8 +418,8 @@ U.raid1, U.raid2 = nil, nil
 -- pooling: the same entry tables are refilled
 inGroup, members = true, 3
 U.party1 = { name = "Thargan", class = "WARRIOR", guid = "P-2" } U.party2 = { name = "Vexxin", class = "ROGUE", guid = "P-3" }
-threat.party1 = { true, 3, 100, 100, 14200000 } threat.party2 = { false, 1, 55, 61, 8660000 }
-threat.player = { false, 1, 66, 86, 12200000 }
+threat.party1 = { true, 3, 100, 100, 1742 } threat.party2 = { false, 1, 55, 61, 866 }
+threat.player = { false, 1, 66, 86, 1220 }
 p = D.CollectThreat()
 local e1, nspare = p.spare[1], #p.spare
 for _ = 1, 20 do D.CollectThreat() end
@@ -357,14 +434,22 @@ V.Render(p, "threat")
 local rows = V.rows
 ok(#rows == V.MAX_ROWS, "rows are pooled (built once)")
 ok(rows[1]:IsShown() and rows[3]:IsShown() and not rows[4]:IsShown(), "one row per entry")
-ok(rows[1].name._text == "Thargan" and rows[1].v1._text == "100%" and rows[1].v2._text == "142k", "row text: name, percent, threat", tostring(rows[1].name._text) .. "|" .. tostring(rows[1].v1._text) .. "|" .. tostring(rows[1].v2._text))
-ok(rows[2].hl:IsShown() and not rows[1].hl:IsShown(), "your own row is highlighted")
-ok(rows[1].flame:IsShown() and not rows[2].flame:IsShown(), "Dungeon Fire: a flame on the top bar only")
+ok(rows[1].name._text == "Thargan" and rows[1].v1._text == "100%" and rows[1].v2._text == "1,742", "row text: name, scaled percent, raw threat", tostring(rows[1].name._text) .. "|" .. tostring(rows[1].v1._text) .. "|" .. tostring(rows[1].v2._text))
+ok(rows[2].v1._text == "66%" and rows[2].v2._text == "1,220", "row text: your scaled percent and threat", tostring(rows[2].v1._text))
+ok(rows[1].flame:IsShown() and not rows[2].flame:IsShown(), "Dungeon Fire: the flame on the leader (top row) only")
+ok(rows[1].flame._blend == "ADD" and rows[1].spark._blend == "ADD", "flame and spark draw additive")
+ok(rows[1].spark:IsShown() and rows[1].spark._points[1][2] == rows[1].bar:GetStatusBarTexture(), "the spark rides the bar's tip")
+local c1, _, _, _, fr0 = V.FlameCoords(0)
+local _, _, _, _, fr1 = V.FlameCoords(1 / V.FLAME_FPS + 1e-6)
+local _, _, _, _, frw = V.FlameCoords(V.FLAME_FRAMES / V.FLAME_FPS + 1e-6)
+ok(fr0 == 0 and fr1 == 1 and frw == 0 and V.FLAME_FPS >= 12 and V.FLAME_FPS <= 15, "the flame atlas: 12 frames at 12-15 fps, looping")
+local a5, b5, c5, d5 = V.FlameCoords(5 / V.FLAME_FPS + 1e-6)
+ok(a5 == 0.25 and b5 == 0.5 and c5 == 0.25 and d5 == 0.5, "frame 5 is the 4x4 atlas cell (1, 1)")
 ok(rows[1].icon._tc and rows[1].icon._tc[2] == 0.25 and rows[1].icon._tex:find("UI%-Classes%-Circles"), "class icon from the game's class circles and its coords")
-ok(rows[1].fill._vc[1] == 0.78, "the bar is class coloured")
+ok(rows[1].bar._sbc and rows[1].bar._sbc[1] == 0.78, "the grey bar strip is tinted in the class colour")
 ok(rows[1].bar._max == V.ThreatScale(p) and rows[1].bar._value == 100, "bar value: the percent against the threat scale")
-ok(f.pull:IsShown() and f.pullLabel._text == "PULL AGGRO (130%)", "the pull-aggro line and its label")
-ok(math.abs(V.pullFrac - 130 / V.ThreatScale(p)) < 1e-9, "the pull line sits at 130% of the bar scale")
+ok(f.pull:IsShown() and f.pullLabel._text == "PULL AGGRO", "the pull-aggro line and its label")
+ok(math.abs(V.pullFrac - 100 / V.ThreatScale(p)) < 1e-9 and V.ThreatScale(p) > 100, "the pull line sits at 100% (where anyone takes aggro), with room past it")
 local before = created
 for _ = 1, 50 do V.Render(D.CollectThreat(), "threat") end
 ok(created == before, "50 refreshes create no frames or textures", created - before)
@@ -404,15 +489,14 @@ ok(db.session == "current", "clicking Current switches the session")
 q, mode = M.Collect()
 ok(q.session == "current" and q.n == 3, "and the data follows")
 V.Render(q, mode)
-ok(rows[1].v1._text == "96.6k" and rows[1].v2._text == "1,610 DPS", "DPS row text: damage and DPS", tostring(rows[1].v1._text) .. "|" .. tostring(rows[1].v2._text))
-ok(rows[1].bar._max == 96600 and rows[1].bar._value == 96600 and rows[3].bar._value == 53100, "DPS bars: damage against the top amount")
-ok(rows[3].hl:IsShown(), "DPS: your row is highlighted")
+ok(rows[1].v1._text == "1,610" and rows[1].v2._text == "96.6k", "DPS row text (Dungeon Fire): DPS and damage", tostring(rows[1].v1._text) .. "|" .. tostring(rows[1].v2._text))
+ok(math.abs(rows[1].bar._max - 96600 * 1.08) < 1e-6 and rows[1].bar._value == 96600 and rows[3].bar._value == 53100, "DPS bars: damage against the top amount (plus room for the flame)")
 ok(f.footer:IsShown() and f.footerVal._text == "319k   5,313 DPS", "the group total footer", f.footerVal._text)
-ok(not f.pull:IsShown() and f.sesCur:IsShown(), "DPS: no pull line; Current / Overall shown")
+ok(not f.pull:IsShown() and f.ses:IsShown(), "DPS: no pull line; Current / Overall shown")
 f.tabThreat:GetScript("OnClick")()
 ok(db.tab == "threat", "clicking Threat switches the tab")
 V.Render(D.CollectThreat(), "threat")
-ok(not f.sesCur:IsShown() and not f.footer:IsShown(), "Threat (Dungeon Fire): no session switch, no footer")
+ok(not f.ses:IsShown() and not f.footer:IsShown(), "Threat (Dungeon Fire): no session switch, no footer")
 f.tabDps:GetScript("OnClick")()
 ok(db.tab == "dps", "clicking DPS switches back")
 -- events mark it dirty
@@ -424,7 +508,12 @@ ok(M.dirty == true, "a threat update too")
 C_DamageMeter.IsDamageMeterAvailable = function() return false, "no" end
 p = D.CollectDPS("current")
 V.Render(p, "dps")
-ok(p.n == 0 and p.unavailable and f.empty._text == "The game's Damage Meter is not available", "an unavailable Damage Meter says so")
+ok(p.n == 0 and p.unavailable and f.empty._text == "Damage Meter not available" and f.hint._text ~= "", "an unavailable Damage Meter says so")
+U.target = { name = "Friend", hostile = false }
+V.Render(D.CollectThreat(), "threat")
+ok(f.empty._text == "No hostile target" and f.hint._text == "Target an enemy to see the threat on it" and not f.pull:IsShown(), "the empty state: a title and a hint, no pull line")
+ok(f._h == V.Theme().layout.rows.y + V.BodyH(V.Theme().layout.rows, 0) + V.Theme().layout.pull.below + V.Theme().layout.bottom, "the empty meter keeps room for its message", f._h)
+U.target = { name = "Boss", hostile = true, guid = "C-1" }
 C_DamageMeter.IsDamageMeterAvailable = function() return true, "" end
 
 --------------------------------------------------------------------------------
@@ -433,21 +522,29 @@ C_DamageMeter.IsDamageMeterAvailable = function() return true, "" end
 M.SetTheme("emberforge")
 ok(db.theme == "emberforge" and V.applied == "emberforge", "Ember Forge applies")
 V.Render(D.CollectDPS("current"), "dps")
-ok(f.clock:IsShown() and f.clock._text == "Fight Time: 1:00", "Ember Forge: the fight time in the header")
-ok(f.embers:IsShown() and not f.corners[1]:IsShown() and not rows[1].flame:IsShown(), "Ember Forge: ember seams, no gold corners, no flame")
+ok(f.clockPlate:IsShown() and f.clock._text == "1:00" and f.clockLabel._text == "Fight Time:", "Ember Forge: the fight time in the header")
+ok(f.ef.TL:IsShown() and not f.df.TL:IsShown() and f.ef.TL._tex:find("EF_TL", 1, true) and not f.embTop:IsShown() and not rows[1].flame:IsShown(), "Ember Forge: the iron 9-slice frame, no emblems, no flame")
+ok(rows[1].panel.TL:IsShown() and rows[1].panelInk:IsShown(), "Ember Forge: dark row panels")
+ok(rows[3].self[1]:IsShown() and not rows[1].self[1]:IsShown(), "Ember Forge: your row is lit in ember orange")
+ok(rows[1].v1._text == "96.6k" and rows[1].v2._text == "1,610 DPS", "Ember Forge row text: damage and DPS", tostring(rows[1].v1._text) .. "|" .. tostring(rows[1].v2._text))
 V.Render(D.CollectThreat(), "threat")
 ok(f.footer:IsShown() and f.footer._text == "Target", "Ember Forge: the footer in the Threat tab too")
 M.SetTheme("arcanering")
-ok(f.ring:IsShown() and not f.embers:IsShown(), "Arcane Ring: the ring is shown")
+ok(f.ring:IsShown() and not f.ef.TL:IsShown() and not f.df.TL:IsShown(), "Arcane Ring: the ring is shown, no frame")
+ok(f.ringTex._tex:find("Ring", 1, true) and f.energy._blend == "ADD", "the ring art over the additive energy")
 p = D.CollectThreat()
 V.Render(p, "threat")
-ok(f.ringValue._text == "86%" and V.lit == V.SegmentsFor(86) and V.lit == 34, "the ring: your threat % and its lit segments", V.lit)
+ok(f.ringValue._text == "66%", "the ring: your scaled threat %", f.ringValue._text)
+ok(math.abs(V.arcFrac - 0.66) < 0.01 and f.arc._paused and f.arc._cd[2] > 0 and math.abs((GetTime() - f.arc._cd[1]) / f.arc._cd[2] - (1 - V.arcFrac)) < 1e-9, "the arc: a paused Cooldown swipe revealing 66% of the energy")
+ok(f.arc._kind == "Cooldown", "the arc is a Cooldown frame (SetSwipeTexture with the energy)")
 ok(rows[1]:IsShown() and rows[3]:IsShown() and not rows[4]:IsShown(), "the Top 3 list beside it")
 ok(f.listTitle._text == "TOP THREAT", "Top Threat title")
-ok(f.segs[1]._rot ~= nil and f.segs[V.NSEG]._rot ~= nil, "the segments are rotated around the ring (SetRotation)")
 V.Render(D.CollectDPS("current"), "dps")
-ok(f.ringValue._text == "17%" and f.ringLabel._text == "DPS share", "the ring in DPS: your share of the damage", f.ringValue._text)
-ok(V.SegmentsFor(150) == V.NSEG and V.SegmentsFor(0) == 0, "the ring is clamped")
+ok(f.ringValue._text == "885" and f.ringLabel._text == "DPS" and math.abs(V.arcFrac - 53100 / 318800) < 0.005, "the ring in DPS: your DPS, the arc your share of the damage", f.ringValue._text)
+V.SetArc(1.5)
+ok(V.arcFrac == 1, "the arc is clamped at full")
+V.SetArc(0)
+ok(V.arcFrac == 0 and f.arc._cd[1] == 0 and f.arc._cd[2] == 0, "an empty arc clears the swipe")
 M.SetTheme("nope")
 ok(db.theme == "arcanering", "an unknown theme is ignored")
 M.Slash("theme dungeonfire")
@@ -456,22 +553,22 @@ ok(db.theme == "dungeonfire", "/vmeter theme")
 --------------------------------------------------------------------------------
 -- secret values: passed straight to SetValue / SetText, never compared or added
 --------------------------------------------------------------------------------
-local sRaw, sPct, sTank = Secret(1), Secret(2), Secret(3)
-threat.party1 = { sTank, 3, Secret(4), sPct, sRaw }
+local sRaw, sPct, sTank, sScaled = Secret(1), Secret(2), Secret(3), Secret(4)
+threat.party1 = { sTank, 3, sScaled, sPct, sRaw }
 local good, perr = pcall(D.CollectThreat)
 ok(good, "threat with secret values: no maths on them", perr)
 p = D.threat
 local se
 for i = 1, p.n do if p.list[i].secret then se = p.list[i] end end
-ok(se and se.rawSecret == sRaw and se.pctSecret == sPct, "the secret row keeps the values untouched")
+ok(se and se.rawSecret == sRaw and se.pctSecret == sScaled, "the secret row keeps the values untouched (the scaled %)")
 ok(p.list[p.n].secret, "secret rows sort last (no comparisons)")
 M.SetTheme("dungeonfire")
 good, perr = pcall(V.Render, p, "threat")
 ok(good, "rendering secret threat works", perr)
 local sr
 for i = 1, p.n do if rows[i].name._text == "Thargan" then sr = rows[i] end end
-ok(sr and sr.bar._value == sPct and sr.v1._text == sPct and sr.v2._text == sRaw, "secret threat goes straight to SetValue and SetText")
-threat.party1 = { true, 3, 100, 100, 14200000 }
+ok(sr and sr.bar._value == sScaled and sr.v1._text == sScaled and sr.v2._text == sRaw, "secret threat goes straight to SetValue and SetText")
+threat.party1 = { true, 3, 100, 100, 1742 }
 local sA, sB, sT, sM = Secret(10), Secret(20), Secret(30), Secret(40)
 sessions[1][0] = { totalAmount = sT, maxAmount = sM, combatSources = {
 	{ name = Secret("n1"), classFilename = "WARRIOR", totalAmount = sA, amountPerSecond = Secret(5), isLocalPlayer = false },
@@ -485,7 +582,7 @@ ok(p.n == 2 and p.list[1].amount == sA and p.list[2].amount == sB and p.myRank =
 ok(issecretvalue(p.groupDps), "group DPS falls back to the game's Dps session total (passed through)")
 good, perr = pcall(V.Render, p, "dps")
 ok(good, "rendering secret DPS works", perr)
-ok(rows[1].bar._max == sM and rows[1].bar._value == sA and rows[1].v1._text == sA, "secret damage goes straight to the bar and the text")
+ok(rows[1].bar._max == sM and rows[1].bar._value == sA and rows[1].v2._text == sA, "secret damage goes straight to the bar and the text")
 ok(f.footerVal._text == sT, "the secret group total goes straight to the footer")
 M.SetTheme("arcanering")
 good, perr = pcall(V.Render, p, "dps")
@@ -520,14 +617,20 @@ ok(sect:find('L["Enable meter"]', 1, true) and sect:find("MM.SetEnabled", 1, tru
 ok(sect:find('L["Theme:"]', 1, true) and sect:find("MM.Themes()", 1, true), "Settings: the theme choice")
 ok(sect:find("MM.SetLocked", 1, true) and sect:find("MM.SetScale", 1, true) and sect:find('CreateFrame("Slider"', 1, true), "Settings: lock and a scale slider")
 ok(sect:find("MM.SetTest", 1, true), "Settings: test mode")
+ok(sect:find("MM.SetCombatOnly", 1, true) and sect:find('L["Show only in combat', 1, true), "Settings: Show only in combat")
+ok(sect:find("MM.OnChange", 1, true) and sect:find("page.meterLock", 1, true), "Settings: the Lock checkbox follows the meter's lock button")
 local themes = M.Themes()
 ok(#themes == 3 and themes[1][1] == "dungeonfire" and themes[2][1] == "arcanering" and themes[3][1] == "emberforge", "three themes, Dungeon Fire first")
 local toc = read("Valhalla.toc")
 ok(toc:find("## Version: 1.2.88", 1, true) ~= nil, "TOC: version 1.2.88")
+local a0 = toc:find("Meter\\Layout.lua", 1, true)
 local a1, a2, a3, api = toc:find("Meter\\Data.lua", 1, true), toc:find("Meter\\View.lua", 1, true), toc:find("Meter\\Core.lua", 1, true), toc:find("API.lua", 1, true)
-ok(a1 and a2 and a3 and a1 < a2 and a2 < a3 and api < a1 and a3 < toc:find("Init.lua", 1, true), "TOC: the meter's files load after API.lua and before Init.lua")
+ok(a0 and a1 and a2 and a3 and a0 < a1 and a1 < a2 and a2 < a3 and api < a1 and a3 < toc:find("Init.lua", 1, true), "TOC: the meter's files load after API.lua and before Init.lua")
 local total = 0
-for _, name in ipairs({ "Flame", "Spark", "Stone", "Iron", "Embers", "Parchment", "Corner", "Emblem", "RingTrack", "RingSeg", "Glow" }) do
+local ART = { "Banner", "TabOff", "TabOn", "BarFill", "Spark", "Flame", "Ring", "Energy", "IconRing", "Locked", "Unlocked", "DF_EmblemTop", "DF_EmblemBottom" }
+for _, k in ipairs({ "TL", "TR", "BL", "BR", "T", "B", "L", "R", "C" }) do ART[#ART + 1] = "DF_" .. k ART[#ART + 1] = "EF_" .. k end
+local biggest = 0
+for _, name in ipairs(ART) do
 	local fh = io.open(root .. "Meter/Media/" .. name .. ".tga", "rb")
 	ok(fh ~= nil, "art: " .. name .. ".tga ships")
 	if fh then
@@ -536,10 +639,23 @@ for _, name in ipairs({ "Flame", "Spark", "Stone", "Iron", "Embers", "Parchment"
 		local w = data:byte(13) + data:byte(14) * 256
 		local h = data:byte(15) + data:byte(16) * 256
 		local function pow2(x) return x > 0 and math.floor(math.log(x) / math.log(2) + 0.5) == math.log(x) / math.log(2) end
-		ok(data:byte(3) == 2 and data:byte(17) == 32 and pow2(w) and pow2(h), "art: " .. name .. " is a 32-bit uncompressed TGA, power-of-two size", w .. "x" .. h)
+		ok(data:byte(3) == 2 and data:byte(17) == 32 and pow2(w) and pow2(h) and w <= 512 and h <= 512, "art: " .. name .. " is a 32-bit uncompressed TGA, power-of-two size, 512 px at most", w .. "x" .. h)
 	end
 end
-ok(total < 2 * 1024 * 1024, "art: under 2 MB in all", total)
+ok(total > 3 * 1000 * 1000 and total < 5 * 1000 * 1000, "art: 3-5 MB in all", total)
+-- every texture the code names ships, and nothing ships that the code does not use
+local code = read("Meter/View.lua")
+local fhList = io.popen('ls "' .. root .. 'Meter/Media"')
+local shipped = {}
+for line in fhList:lines() do if line:match("%.tga$") then shipped[#shipped + 1] = line:gsub("%.tga$", "") end end
+fhList:close()
+ok(#shipped == #ART, "art: exactly the textures the meter uses ship", #shipped)
+local nineUsed = code:find('Set("DF"', 1, true) and code:find('Set("EF"', 1, true)
+for _, name in ipairs(ART) do
+	local used = code:find('"' .. name .. '"', 1, true) or (name:match("^[DE]F_[TLBRC][LR]?$") and nineUsed)
+	if not used then ok(false, "art: " .. name .. " is used by the code") end
+end
+ok(code:find('"Fonts\\\\MORPHEUS.TTF"', 1, true) ~= nil, "titles in the Morpheus font")
 
 print(("\n%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

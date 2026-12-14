@@ -1,7 +1,9 @@
 -- Valhalla 1.2.88: the Threat & DPS Meter (Meter/). Settings: ValhallaDB.meter (Settings tab > Threat & DPS Meter, or
 -- /vmeter). Off by default; while off it registers no events and does no work.
--- Shown only in combat: it comes up when you (or anyone in your group) enter combat and fades out about 4 s after the
--- group leaves combat. Test mode and an unlocked meter (to move it) show it out of combat with example bars.
+-- Show only in combat (on by default): it comes up when you (or anyone in your group) enter combat and fades out about
+-- 4 s after the group leaves combat. Turned off, it stays on screen with the last fight (or its empty state).
+-- Test mode and an unlocked meter (to move it) show it out of combat with example bars.
+-- Locked, it lets clicks through except its tabs and its lock button; unlocked, drag it by its header.
 -- Plain frames only (no secure templates), so showing and hiding it in combat never taints anything.
 local _, ns = ...
 local L = ns.L
@@ -12,7 +14,8 @@ local THEMES = { dungeonfire = true, arcanering = true, emberforge = true }
 local mod = ns:NewModule("meter", { defaults = {
 	enabled = false,            -- 1.2.88: off until turned on
 	theme = "dungeonfire",      -- dungeonfire | arcanering | emberforge
-	locked = true,              -- unlocked: drag it to move (shown out of combat with example bars)
+	locked = true,              -- unlocked: drag it by its header (shown out of combat with example bars)
+	combatOnly = true,          -- show only in combat; off: always on screen (last fight, or the empty state)
 	scale = 1,                  -- 0.6 - 1.6
 	test = false,               -- example bars out of combat
 	tab = "threat",             -- threat | dps
@@ -58,13 +61,15 @@ function M.Sanitize(db)
 	if type(p.y) ~= "number" or p.y ~= p.y then p.y = 0 end
 	db.enabled = db.enabled == true
 	db.locked = db.locked ~= false
+	db.combatOnly = db.combatOnly ~= false
 	db.test = db.test == true
 	return db
 end
 
+-- shown regardless of combat: test mode, an unlocked meter, or Show only in combat turned off
 function M.Forced()
 	local db = DB()
-	return db.test == true or db.locked == false
+	return db.test == true or db.locked == false or db.combatOnly == false
 end
 
 function M.IsRunning() return M.running == true end
@@ -188,8 +193,10 @@ end
 --------------------------------------------------------------------------------
 -- the data the view draws
 --------------------------------------------------------------------------------
+-- example bars: test mode or an unlocked meter, out of combat (Show only in combat off shows the real last fight)
 function M.UseSample()
-	return M.Forced() and not (UnitAffectingCombat and UnitAffectingCombat("player"))
+	local db = DB()
+	return (db.test == true or db.locked == false) and not (UnitAffectingCombat and UnitAffectingCombat("player"))
 end
 
 function M.Collect()
@@ -203,11 +210,18 @@ end
 --------------------------------------------------------------------------------
 -- settings (Settings tab and /vmeter)
 --------------------------------------------------------------------------------
-local function Apply() if M.running and ns.MeterView then ns.MeterView.ApplyAll() end M.dirty = true M.UpdateShown() end
+-- the Settings tab sets M.OnChange to refresh its checkboxes when the meter (lock button, /vmeter) changes something
+local function Apply()
+	if M.running and ns.MeterView then ns.MeterView.ApplyAll() end
+	M.dirty = true
+	M.UpdateShown()
+	if M.OnChange then pcall(M.OnChange) end
+end
 
 function M.SetTheme(key) if THEMES[key] then DB().theme = key Apply() end end
 function M.SetLocked(v) DB().locked = v and true or false Apply() end
 function M.SetTest(v) DB().test = v and true or false Apply() end
+function M.SetCombatOnly(v) DB().combatOnly = v and true or false Apply() end
 function M.SetScale(v)
 	v = tonumber(v) or 1
 	v = math.floor(v / 0.05 + 0.5) * 0.05
@@ -223,7 +237,7 @@ end
 function M.ResetPos() local p = DB().pos p.point, p.relPoint, p.x, p.y = "CENTER", "CENTER", 360, 0 Apply() end
 function M.Themes() return { { "dungeonfire", L["Dungeon Fire"] }, { "arcanering", L["Arcane Ring"] }, { "emberforge", L["Ember Forge"] } } end
 
--- /vmeter on | off | lock | unlock | test | theme <dungeonfire|arcanering|emberforge> | scale <0.6-1.6> | reset
+-- /vmeter on | off | lock | unlock | combat | test | theme <dungeonfire|arcanering|emberforge> | scale <0.6-1.6> | reset
 function M.Slash(msg)
 	msg = (msg or ""):lower()
 	local cmd, arg = msg:match("^(%S*)%s*(.-)$")
@@ -233,16 +247,18 @@ function M.Slash(msg)
 	elseif cmd == "lock" then M.SetLocked(true)
 	elseif cmd == "unlock" then M.SetLocked(false)
 	elseif cmd == "test" then M.SetTest(not db.test)
+	elseif cmd == "combat" then M.SetCombatOnly(db.combatOnly == false)
 	elseif cmd == "theme" and THEMES[arg] then M.SetTheme(arg)
 	elseif cmd == "scale" and tonumber(arg) then M.SetScale(arg)
 	elseif cmd == "reset" then M.ResetPos()
 	elseif cmd == "" then M.SetEnabled(not db.enabled)
 	else
-		if ns.Print then ns:Print(L["meter: /vmeter on | off | lock | unlock | test | theme dungeonfire|arcanering|emberforge | scale 0.6-1.6 | reset"]) end
+		if ns.Print then ns:Print(L["meter: /vmeter on | off | lock | unlock | combat (show only in combat on/off) | test | theme dungeonfire|arcanering|emberforge | scale 0.6-1.6 | reset"]) end
 		return
 	end
 	if ns.Print then
-		ns:Print(L["meter: %s, %s, %s%s"]:format(db.enabled and L["on"] or L["off"], db.theme, db.locked and L["locked"] or L["unlocked"], db.test and L[", test mode"] or ""))
+		ns:Print(L["meter: %s, %s, %s, %s%s"]:format(db.enabled and L["on"] or L["off"], db.theme, db.locked and L["locked"] or L["unlocked"],
+			db.combatOnly == false and L["always shown"] or L["only in combat"], db.test and L[", test mode"] or ""))
 	end
 end
 
