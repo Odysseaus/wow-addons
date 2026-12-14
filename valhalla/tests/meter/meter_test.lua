@@ -445,7 +445,21 @@ local _, _, _, _, frw = V.FlameCoords(V.FLAME_FRAMES / V.FLAME_FPS + 1e-6)
 ok(fr0 == 0 and fr1 == 1 and frw == 0 and V.FLAME_FPS >= 12 and V.FLAME_FPS <= 15, "the flame atlas: 12 frames at 12-15 fps, looping")
 local a5, b5, c5, d5 = V.FlameCoords(5 / V.FLAME_FPS + 1e-6)
 ok(a5 == 0.25 and b5 == 0.5 and c5 == 0.25 and d5 == 0.5, "frame 5 is the 4x4 atlas cell (1, 1)")
-ok(rows[1].icon._tc and rows[1].icon._tc[2] == 0.25 and rows[1].icon._tex:find("UI%-Classes%-Circles"), "class icon from the game's class circles and its coords")
+ok(rows[1].icon._tex:find("Meter\\Media\\Class_WARRIOR", 1, true) and rows[1].icon._tc[1] == 0 and rows[1].icon._tc[2] == 1, "class icon: the painted Warrior emblem, whole", tostring(rows[1].icon._tex))
+for _, cls in ipairs({ "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }) do
+	local e = V.ClassEmblem(cls)
+	ok(e and e:sub(-#("Class_" .. cls)) == "Class_" .. cls, "emblem: " .. cls .. " has its own", tostring(e))
+end
+ok(V.ClassEmblem("DEATHKNIGHT") == nil and V.ClassEmblem(nil) == nil and V.ClassEmblem("PET") == nil, "emblem: none for other classes, pets or nil")
+do -- an unknown class: the game's class circles; a pet: the pet icon
+	CLASS_ICON_TCOORDS.DEATHKNIGHT = { 0.25, 0.49609375, 0.5, 0.75 }
+	local list = { n = 2, pull = 110, list = { { name = "Dk", class = "DEATHKNIGHT", value = 50, pct = 50 }, { name = "Wolf", class = "PET", value = 20, pct = 20 } } }
+	V.Render(list, "threat")
+	ok(rows[1].icon._tex:find("UI%-Classes%-Circles") and rows[1].icon._tc[2] ~= 1, "an unknown class falls back to the game's class circles", tostring(rows[1].icon._tex))
+	ok(rows[2].icon._tex:find("Ability_Hunter_Pet", 1, true), "a pet shows the pet icon", tostring(rows[2].icon._tex))
+	V.Render(p, "threat")
+end
+ok(rows[1].flame2:IsShown() and rows[1].flame2._blend == "ADD" and not rows[2].flame2:IsShown(), "the flame is drawn twice, additive, for a vivid flame")
 ok(rows[1].bar._sbc and rows[1].bar._sbc[1] == 0.78, "the grey bar strip is tinted in the class colour")
 ok(rows[1].bar._max == V.ThreatScale(p) and rows[1].bar._value == 100, "bar value: the percent against the threat scale")
 ok(f.pull:IsShown() and f.pullLabel._text == "PULL AGGRO", "the pull-aggro line and its label")
@@ -531,24 +545,59 @@ V.Render(D.CollectThreat(), "threat")
 ok(f.footer:IsShown() and f.footer._text == "Target", "Ember Forge: the footer in the Threat tab too")
 M.SetTheme("arcanering")
 ok(f.ring:IsShown() and not f.ef.TL:IsShown() and not f.df.TL:IsShown(), "Arcane Ring: the ring is shown, no frame")
-ok(f.ringTex._tex:find("Ring", 1, true) and f.energy._blend == "ADD", "the ring art over the additive energy")
+ok(f.ringTex._tex:find("Ring", 1, true) and f.energy._blend == "ADD" and f.energy2._blend == "ADD", "the ring art over the additive energy, twice")
+ok(f.energy2._tc and f.energy2._tc[1] == 1 and f.energy2._tc[2] == 0, "the second energy is mirrored: the band fills evenly, no gap")
+ok(f.ringGlow._blend == "ADD" and f.ringGlow._tex:find("Ring", 1, true), "the gold ring glows (drawn again, additive)")
+ok(f.arc == nil and V.SetArc == nil, "no arc: the energy band is always full")
 p = D.CollectThreat()
 V.Render(p, "threat")
 ok(f.ringValue._text == "66%", "the ring: your scaled threat %", f.ringValue._text)
-ok(math.abs(V.arcFrac - 0.66) < 0.01 and f.arc._paused and f.arc._cd[2] > 0 and math.abs((GetTime() - f.arc._cd[1]) / f.arc._cd[2] - (1 - V.arcFrac)) < 1e-9, "the arc: a paused Cooldown swipe revealing 66% of the energy")
-ok(f.arc._kind == "Cooldown", "the arc is a Cooldown frame (SetSwipeTexture with the energy)")
+ok(V.share == 66 and f.ringLabel._text == "Threat", "the ring: your share, labelled Threat", tostring(V.share))
 ok(rows[1]:IsShown() and rows[3]:IsShown() and not rows[4]:IsShown(), "the Top 3 list beside it")
 ok(f.listTitle._text == "TOP THREAT", "Top Threat title")
 V.Render(D.CollectDPS("current"), "dps")
-ok(f.ringValue._text == "885" and f.ringLabel._text == "DPS" and math.abs(V.arcFrac - 53100 / 318800) < 0.005, "the ring in DPS: your DPS, the arc your share of the damage", f.ringValue._text)
-V.SetArc(1.5)
-ok(V.arcFrac == 1, "the arc is clamped at full")
-V.SetArc(0)
-ok(V.arcFrac == 0 and f.arc._cd[1] == 0 and f.arc._cd[2] == 0, "an empty arc clears the swipe")
+ok(f.ringValue._text == "885" and f.ringLabel._text == "DPS", "the ring in DPS: your DPS", f.ringValue._text)
 M.SetTheme("nope")
 ok(db.theme == "arcanering", "an unknown theme is ignored")
 M.Slash("theme dungeonfire")
 ok(db.theme == "dungeonfire", "/vmeter theme")
+-- Ember Forge's extras: the glowing cracks and the lion in the header
+M.SetTheme("emberforge")
+ok(f.efg.TL:IsShown() and f.efg.TL._tex:find("EFG_TL", 1, true) and f.efg.TL._blend == "ADD", "Ember Forge: the cracks glow (additive ember pass)")
+ok(f.efEmblem:IsShown() and f.efEmblem._tex:find("Class_WARRIOR", 1, true), "Ember Forge: the lion emblem in the header")
+-- Valhalla: the same Norse look Valhalla's own windows use (UI/Style.lua)
+local vhAtlas = {}
+ns.Style = { THEMES = { norse = V.NorseTheme() },
+	Art = function(t, name) t._atlas = name vhAtlas[name] = true return true end,
+	Sub = function(t, name, x0, x1, y0, y1) t._atlas = name t._sub = { x0, x1, y0, y1 } vhAtlas[name] = true return true end }
+M.SetTheme("valhalla")
+ok(db.theme == "valhalla" and V.applied == "valhalla", "Valhalla applies")
+V.Render(D.CollectThreat(), "threat")
+ok(f.vh.bg:IsShown() and f.vh.bg._atlas == "heavybronze-frame-background-c60", "Valhalla: the heavy bronze background", tostring(f.vh.bg._atlas))
+ok(f.vh.n[1]:IsShown() and f.vh.n[1]._atlas == "heavybronze-frame-basic-c60" and f.vh.n[1]._sub[2] == 0.3, "Valhalla: the heavy bronze border, cut like Valhalla's frames")
+ok(vhAtlas["heavybronze-horz-cornerbracket-tl-c60"] and vhAtlas["heavybronze-horz-cornerbracket-br-c60"], "Valhalla: the corner brackets")
+ok(f.vh.rule:IsShown() and f.vh.band:IsShown(), "Valhalla: the title band and the bronze rule")
+ok(not f.df.TL:IsShown() and not f.ef.TL:IsShown() and not f.efg.TL:IsShown() and not f.embTop:IsShown(), "Valhalla: none of the other frames")
+ok(f.tabThreat.iron.bg:IsShown() and f.tabThreat.iron.lit and not f.tabDps.iron.lit, "Valhalla: Valhalla's iron tabs, the active one lit")
+ok(f.pull:IsShown(), "Valhalla: the pull line")
+M.SetTheme("dungeonfire")
+ok(not f.vh.bg:IsShown() and not f.tabThreat.iron.bg:IsShown(), "leaving Valhalla hides its frame and iron tabs")
+ns.Style = nil
+M.SetTheme("valhalla")
+ok(f.vh.bg:IsShown() and f.vh.n[1]:IsShown(), "Valhalla without UI/Style: plain bronze fallback, nothing breaks")
+M.SetTheme("dungeonfire")
+-- Norse is another name for it
+M.SetTheme("norse")
+ok(db.theme == "valhalla", "SetTheme norse: the Valhalla theme")
+M.Slash("theme dungeonfire")
+M.Slash("theme norse")
+ok(db.theme == "valhalla", "/vmeter theme norse")
+ValhallaDB.meter.theme = "norse"
+M.Sanitize(ValhallaDB.meter)
+ok(ValhallaDB.meter.theme == "valhalla", "a saved norse becomes valhalla")
+M.Slash("theme dungeonfire")
+local styleSrc = read("UI/Style.lua")
+ok(styleSrc:find('"heavybronze-frame-basic-c60"', 1, true) and styleSrc:find('"heavybronze-frame-background-c60"', 1, true), "the art names match Valhalla's own Style.lua")
 
 --------------------------------------------------------------------------------
 -- secret values: passed straight to SetValue / SetText, never compared or added
@@ -620,15 +669,17 @@ ok(sect:find("MM.SetTest", 1, true), "Settings: test mode")
 ok(sect:find("MM.SetCombatOnly", 1, true) and sect:find('L["Show only in combat', 1, true), "Settings: Show only in combat")
 ok(sect:find("MM.OnChange", 1, true) and sect:find("page.meterLock", 1, true), "Settings: the Lock checkbox follows the meter's lock button")
 local themes = M.Themes()
-ok(#themes == 3 and themes[1][1] == "dungeonfire" and themes[2][1] == "arcanering" and themes[3][1] == "emberforge", "three themes, Dungeon Fire first")
+ok(#themes == 4 and themes[1][1] == "dungeonfire" and themes[2][1] == "arcanering" and themes[3][1] == "emberforge" and themes[4][1] == "valhalla", "four themes, Dungeon Fire first, Valhalla last")
 local toc = read("Valhalla.toc")
 ok(toc:find("## Version: 1.2.88", 1, true) ~= nil, "TOC: version 1.2.88")
 local a0 = toc:find("Meter\\Layout.lua", 1, true)
 local a1, a2, a3, api = toc:find("Meter\\Data.lua", 1, true), toc:find("Meter\\View.lua", 1, true), toc:find("Meter\\Core.lua", 1, true), toc:find("API.lua", 1, true)
 ok(a0 and a1 and a2 and a3 and a0 < a1 and a1 < a2 and a2 < a3 and api < a1 and a3 < toc:find("Init.lua", 1, true), "TOC: the meter's files load after API.lua and before Init.lua")
 local total = 0
-local ART = { "Banner", "TabOff", "TabOn", "BarFill", "Spark", "Flame", "Ring", "Energy", "IconRing", "Locked", "Unlocked", "DF_EmblemTop", "DF_EmblemBottom" }
+local ART = { "Banner", "TabOff", "TabOn", "BarFill", "Spark", "Flame", "Ring", "Energy", "Locked", "Unlocked", "DF_EmblemTop", "DF_EmblemBottom" }
 for _, k in ipairs({ "TL", "TR", "BL", "BR", "T", "B", "L", "R", "C" }) do ART[#ART + 1] = "DF_" .. k ART[#ART + 1] = "EF_" .. k end
+for _, k in ipairs({ "TL", "TR", "BL", "BR", "T", "B", "L", "R" }) do ART[#ART + 1] = "EFG_" .. k end
+for _, cls in ipairs({ "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }) do ART[#ART + 1] = "Class_" .. cls end
 local biggest = 0
 for _, name in ipairs(ART) do
 	local fh = io.open(root .. "Meter/Media/" .. name .. ".tga", "rb")
@@ -642,7 +693,7 @@ for _, name in ipairs(ART) do
 		ok(data:byte(3) == 2 and data:byte(17) == 32 and pow2(w) and pow2(h) and w <= 512 and h <= 512, "art: " .. name .. " is a 32-bit uncompressed TGA, power-of-two size, 512 px at most", w .. "x" .. h)
 	end
 end
-ok(total > 3 * 1000 * 1000 and total < 5 * 1000 * 1000, "art: 3-5 MB in all", total)
+ok(total > 3 * 1000 * 1000 and total < 7 * 1000 * 1000, "art: 3-7 MB in all", total)
 -- every texture the code names ships, and nothing ships that the code does not use
 local code = read("Meter/View.lua")
 local fhList = io.popen('ls "' .. root .. 'Meter/Media"')
@@ -651,8 +702,11 @@ for line in fhList:lines() do if line:match("%.tga$") then shipped[#shipped + 1]
 fhList:close()
 ok(#shipped == #ART, "art: exactly the textures the meter uses ship", #shipped)
 local nineUsed = code:find('Set("DF"', 1, true) and code:find('Set("EF"', 1, true)
+local glowUsed = code:find('Set("EFG"', 1, true)
+local emblemsUsed = code:find('"Class_" .. class', 1, true)
 for _, name in ipairs(ART) do
 	local used = code:find('"' .. name .. '"', 1, true) or (name:match("^[DE]F_[TLBRC][LR]?$") and nineUsed)
+		or (name:match("^EFG_") and glowUsed) or (name:match("^Class_") and emblemsUsed)
 	if not used then ok(false, "art: " .. name .. " is used by the code") end
 end
 ok(code:find('"Fonts\\\\MORPHEUS.TTF"', 1, true) ~= nil, "titles in the Morpheus font")

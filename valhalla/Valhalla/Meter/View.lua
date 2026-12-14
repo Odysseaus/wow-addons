@@ -1,15 +1,18 @@
 -- Valhalla 1.2.88: the Threat & DPS Meter's frames and its three looks (Meter/).
 -- Art: Valhalla's own TGAs in Meter/Media, sliced from the HD concept art by tools/meter-art/bake_meter_art.py
 -- (9-slice frames, separate skull emblems, parchment banner, tab plates, a grey bar strip tinted per class, a spark,
--- a 12-frame flame atlas, the arcane ring and its energy), plus the game's round class icons (UI-Classes-Circles).
+-- a 12-frame flame atlas, the arcane ring and its energy, painted class emblems; the game's round class icons only
+-- for a class without an emblem).
 -- Flame, spark and energy draw additive (SetBlendMode "ADD"). The layout numbers live in Meter/Layout.lua, which the
 -- box's preview renderer (tools/meter-art/preview.py) reads too. Plain frames only; rows are pooled and refilled.
 --   Dungeon Fire: stone and gold frame, skull emblems, parchment header, thick class bars on black, the flame on the
 --     leader's tip, the pull-aggro line.
 --   Ember Forge: the iron frame, a fight-time plate, dark row panels with thin bars, your row lit in ember orange,
 --     a group total footer.
---   Arcane Ring: the ring over swirling energy revealed as an arc (a Cooldown swipe with the energy texture) around
---     your own number, and a Top 3 panel beside it.
+--   Arcane Ring: the gold ring over a full band of swirling energy around your own number, and a Top 3 panel.
+--   Valhalla (alias Norse): Valhalla's own Norse window look (UI/Style.lua): the game's heavy bronze frame and
+--     background atlases, corner brackets, dark iron tabs with a bronze edge (gold and glowing when chosen), a gold
+--     Morpheus title over a dark band and a bronze rule.
 -- Locked: the meter lets clicks through, except its tabs and the lock button. Unlocked: drag it by its header.
 local _, ns = ...
 local L = ns.L
@@ -27,7 +30,6 @@ local TITLE_FONT = "Fonts\\MORPHEUS.TTF"
 local FONT = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
 local MAX_ROWS = 8
 local FLAME_FPS, FLAME_FRAMES = 14, 12     -- the flame atlas: 12 frames in a 4x4 grid
-local ARC_SPAN = 1000                      -- the arc's paused Cooldown: a long span, so the swipe fraction is exact
 local TAB_ASPECT = 256 / 64                -- TabOn / TabOff texture width / height
 local DPS_ROOM = 1.08                      -- DPS bars: the top one fills 1 / 1.08 of the track
 local PULL_AT = 100                        -- scaled threat %: whoever reaches it takes aggro (the tank sits at 100)
@@ -50,6 +52,11 @@ function V.ClassColor(class)
 	c = FALLBACK_COLORS[class] or FALLBACK_COLORS.WARRIOR
 	return c[1], c[2], c[3]
 end
+-- the painted class emblems (Meter/Media/Class_<CLASS>.tga, gold-ringed); other classes: the game's class circles
+V.EMBLEMS = { WARRIOR = true, PALADIN = true, HUNTER = true, ROGUE = true, PRIEST = true, SHAMAN = true, MAGE = true, WARLOCK = true, DRUID = true }
+function V.ClassEmblem(class)
+	if class and V.EMBLEMS[class] then return MEDIA .. "Class_" .. class end
+end
 function V.ClassCoords(class)
 	return (CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]) or COORDS[class]
 end
@@ -65,6 +72,11 @@ V.THEMES = {
 		key = "emberforge", layout = LY.emberforge, style = "panel", frame = "EF", clock = true,
 		title = "Threat Meter", dpsTitle = "DPS Meter", titleColor = { 0.93, 0.9, 0.85 }, titleShadow = { 0, 0, 0, 0.9 },
 		litTex = "TabOn", litTint = { 1, 0.62, 0.36 }, offTint = { 0.8, 0.8, 0.8 }, emptyColor = { 1, 0.7, 0.35 },
+	},
+	valhalla = {
+		key = "valhalla", layout = LY.valhalla, style = "thick", frame = "VH", tiles = true,
+		title = "Threat Meter", dpsTitle = "DPS Meter", titleColor = { 1, 0.82, 0 }, titleShadow = { 0, 0, 0, 0.9 },
+		emptyColor = { 1, 0.82, 0 }, trackEdge = { 0.5, 0.36, 0.18, 1 },
 	},
 	arcanering = {
 		key = "arcanering", layout = LY.arcanering, style = "plate", ring = true,
@@ -83,7 +95,11 @@ local function DB()
 	return (mod and mod.db) or {}
 end
 local function M() local mod = ns:GetModule("meter") return mod and mod.M end
-local function Theme() return V.THEMES[DB().theme] or V.THEMES.dungeonfire end
+local function Theme()
+	local k = DB().theme
+	if k == "norse" then k = "valhalla" end
+	return V.THEMES[k] or V.THEMES.dungeonfire
+end
 V.Theme = Theme
 
 --------------------------------------------------------------------------------
@@ -124,14 +140,16 @@ local function Nine(parent, layer, sub)
 		n.TR:SetPoint("TOPRIGHT") n.TR:SetSize(c, c)
 		n.BL:SetPoint("BOTTOMLEFT") n.BL:SetSize(c, c)
 		n.BR:SetPoint("BOTTOMRIGHT") n.BR:SetSize(c, c)
-		n.T:SetPoint("TOPLEFT", c, 0) n.T:SetPoint("TOPRIGHT", -c, 0) n.T:SetHeight(c / 2)
-		n.B:SetPoint("BOTTOMLEFT", c, 0) n.B:SetPoint("BOTTOMRIGHT", -c, 0) n.B:SetHeight(c / 2)
-		n.L:SetPoint("TOPLEFT", 0, -c) n.L:SetPoint("BOTTOMLEFT", 0, c) n.L:SetWidth(c / 2)
-		n.R:SetPoint("TOPRIGHT", 0, -c) n.R:SetPoint("BOTTOMRIGHT", 0, c) n.R:SetWidth(c / 2)
-		n.C:SetPoint("TOPLEFT", c / 2, -c / 2) n.C:SetPoint("BOTTOMRIGHT", -c / 2, c / 2)
+		n.T:SetPoint("TOPLEFT", c, 0) n.T:SetPoint("TOPRIGHT", -c, 0) n.T:SetHeight(c)
+		n.B:SetPoint("BOTTOMLEFT", c, 0) n.B:SetPoint("BOTTOMRIGHT", -c, 0) n.B:SetHeight(c)
+		n.L:SetPoint("TOPLEFT", 0, -c) n.L:SetPoint("BOTTOMLEFT", 0, c) n.L:SetWidth(c)
+		n.R:SetPoint("TOPRIGHT", 0, -c) n.R:SetPoint("BOTTOMRIGHT", 0, c) n.R:SetWidth(c)
+		n.C:SetPoint("TOPLEFT", c, -c) n.C:SetPoint("BOTTOMRIGHT", -c, c)
 		n.C:SetShown(center ~= false)
+		n.hasCenter = center ~= false
 	end
-	function n.SetShown(on) for _, k in ipairs(NINE) do n[k]:SetShown(on) end end
+	function n.Blend(mode) for _, k in ipairs(NINE) do n[k]:SetBlendMode(mode) end end
+	function n.SetShown(on) for _, k in ipairs(NINE) do n[k]:SetShown(on and (k ~= "C" or n.hasCenter ~= false)) end end
 	return n
 end
 
@@ -154,10 +172,67 @@ local function Three(parent, layer, sub)
 	return t
 end
 
+-- Valhalla's look (UI/Style.lua, its Norse theme): colours and art names straight from ns.Style.THEMES.norse
+local function NorseTheme()
+	local S = ns.Style
+	return S and S.THEMES and S.THEMES.norse or {
+		iron = { top = { 0.25, 0.22, 0.19 }, bottom = { 0.10, 0.09, 0.08 } }, edge = { 0.69, 0.5, 0.25 }, edgeOn = { 1, 0.8, 0.35 },
+		glow = { 1, 0.72, 0.25, 0.22 }, text = { 1, 0.82, 0 }, selected = { 1, 0.95, 0.72 }, dim = { 0.7, 0.62, 0.45 },
+		frame = { border = "heavybronze-frame-basic-c60", corner = 0.3, cornerPx = 22, bg = "heavybronze-frame-background-c60",
+			bracket = "heavybronze-horz-cornerbracket-%s-c60", bracketPx = 30, shade = 0.12 },
+		tile = { 0.11, 0.1, 0.09, 0.95 }, panel = { edge = { 0.5, 0.36, 0.18 } }, titleFont = TITLE_FONT,
+	}
+end
+V.NorseTheme = NorseTheme
+
+local function Gradient(tex, top, bottom)
+	tex:SetTexture(WHITE)
+	local ok = false
+	if tex.SetGradient and CreateColor then
+		ok = pcall(tex.SetGradient, tex, "VERTICAL", CreateColor(bottom[1], bottom[2], bottom[3], 1), CreateColor(top[1], top[2], top[3], 1))
+	end
+	if not ok then tex:SetVertexColor((top[1] + bottom[1]) / 2, (top[2] + bottom[2]) / 2, (top[3] + bottom[3]) / 2, 1) end
+end
+
+local function IronParts(w)
+	local p = { bg = w:CreateTexture(nil, "BACKGROUND", nil, -7), bevel = w:CreateTexture(nil, "BORDER", nil, 2),
+		glow = w:CreateTexture(nil, "BORDER", nil, 3), e = {} }
+	p.bg:SetAllPoints()
+	p.bevel:SetTexture(WHITE)
+	p.bevel:SetPoint("TOPLEFT", 2, -2) p.bevel:SetPoint("TOPRIGHT", -2, -2) p.bevel:SetHeight(1)
+	p.bevel:SetVertexColor(1, 0.9, 0.7, 0.12)
+	p.glow:SetTexture(WHITE)
+	p.glow:SetPoint("TOPLEFT", 1, -1) p.glow:SetPoint("BOTTOMRIGHT", -1, 1)
+	p.glow:SetBlendMode("ADD")
+	for k = 1, 4 do p.e[k] = w:CreateTexture(nil, "BORDER", nil, 1) p.e[k]:SetTexture(WHITE) end
+	p.e[1]:SetPoint("TOPLEFT") p.e[1]:SetPoint("TOPRIGHT") p.e[1]:SetHeight(1)
+	p.e[2]:SetPoint("BOTTOMLEFT") p.e[2]:SetPoint("BOTTOMRIGHT") p.e[2]:SetHeight(1)
+	p.e[3]:SetPoint("TOPLEFT") p.e[3]:SetPoint("BOTTOMLEFT") p.e[3]:SetWidth(1)
+	p.e[4]:SetPoint("TOPRIGHT") p.e[4]:SetPoint("BOTTOMRIGHT") p.e[4]:SetWidth(1)
+	function p.SetShown(on) p.bg:SetShown(on) p.bevel:SetShown(on) p.glow:SetShown(on and p.lit or false) for k = 1, 4 do p.e[k]:SetShown(on) end end
+	p.SetShown(false)
+	return p
+end
+
+-- Style.lua's Iron(): the chosen one a gold edge and a glow, the others dimmer
+local function PaintIron(p, lit, dim)
+	local th = NorseTheme()
+	local top, bottom = th.iron.top, th.iron.bottom
+	if dim then top, bottom = { top[1] * 0.7, top[2] * 0.7, top[3] * 0.7 }, { bottom[1] * 0.7, bottom[2] * 0.7, bottom[3] * 0.7 } end
+	Gradient(p.bg, top, bottom)
+	local e = lit and th.edgeOn or th.edge
+	local k = dim and 0.6 or 1
+	for i = 1, 4 do p.e[i]:SetVertexColor(e[1] * k, e[2] * k, e[3] * k, 1) end
+	p.lit = lit and true or false
+	p.glow:SetVertexColor(th.glow[1], th.glow[2], th.glow[3], th.glow[4] or 0.22)
+	p.SetShown(true)
+end
+
 -- a tab on its plate (Threat / DPS)
 local function Tab(parent, label, onClick)
 	local b = CreateFrame("Button", nil, parent)
 	b.plate = Three(b, "BACKGROUND")
+	b.iron = IronParts(b)
 	b.text = FS(b, FONT, 14, false)
 	b.text:SetPoint("CENTER", 0, 1)
 	b.text:SetText(label)
@@ -167,8 +242,22 @@ local function Tab(parent, label, onClick)
 end
 
 -- lit tab: white with a thin outline (legible on gold); unlit: gold with a light shadow
+local function ShowPlate(t, on) for _, k in ipairs({ "l", "m", "r" }) do t[k]:SetShown(on) end end
 local function PaintTab(b, on, th, size)
 	local T = th.layout.tabs
+	if th.frame == "VH" then
+		-- Valhalla: its iron tab; the chosen one a gold edge and glow; labels in its gold / selected colours
+		ShowPlate(b.plate, false)
+		PaintIron(b.iron, on, not on)
+		local nt = NorseTheme()
+		local c = on and nt.selected or nt.dim
+		b.text:SetFont(nt.titleFont or TITLE_FONT, size or T.text, "")
+		b.text:SetTextColor(c[1], c[2], c[3])
+		SoftShadow(b.text, 0, 0, 0, 0.8)
+		return
+	end
+	b.iron.SetShown(false)
+	ShowPlate(b.plate, true)
 	b.plate.Set(on and th.litTex or "TabOff", T.cap, T.h, on and th.litTint or th.offTint)
 	b.text:SetFont(FONT, size or T.text, on and "OUTLINE" or "")
 	if on then
@@ -198,8 +287,10 @@ local function BuildRow(i)
 	r.plate = Three(r, "BACKGROUND", 0)         -- Arcane Ring's entry plate
 	r.self = {}                                 -- your row's ember outline (Ember Forge)
 	for k = 1, 8 do r.self[k] = Line(r, "BORDER") end
+	r.tile = r:CreateTexture(nil, "BACKGROUND", nil, -1)  -- Valhalla's row tile
+	r.tile:SetTexture(WHITE)
+	r.tile:SetAllPoints()
 	r.icon = r:CreateTexture(nil, "ARTWORK", nil, 1)
-	r.ring = Tex(r, "ARTWORK", "IconRing", 2)
 	r.trackEdge = r:CreateTexture(nil, "ARTWORK", nil, -2)
 	r.trackEdge:SetTexture(WHITE)
 	r.trackEdge:SetVertexColor(0.32, 0.25, 0.16, 0.9)
@@ -221,6 +312,11 @@ local function BuildRow(i)
 	r.flame:SetBlendMode("ADD")
 	r.flame:SetTexCoord(0, 0.25, 0, 0.25)
 	r.flame:Hide()
+	r.flame2 = Tex(r.fx, "OVERLAY", "Flame", 2)   -- drawn twice, additive: a vivid flame
+	r.flame2:SetBlendMode("ADD")
+	r.flame2:SetTexCoord(0, 0.25, 0, 0.25)
+	r.flame2:SetAllPoints(r.flame)
+	r.flame2:Hide()
 	r.tip = tip
 	r.name = FS(r.fx, FONT, 15, true)
 	r.name:SetJustifyH("LEFT")
@@ -266,15 +362,14 @@ end
 local function LayoutRow(r, th, W)
 	local R = th.layout.rows
 	local style = th.style
-	for _, k in ipairs({ "icon", "ring", "track", "trackEdge", "bar", "name", "v1", "v2", "panelInk" }) do r[k]:ClearAllPoints() end
+	for _, k in ipairs({ "icon", "track", "trackEdge", "bar", "name", "v1", "v2", "panelInk" }) do r[k]:ClearAllPoints() end
+	r.tile:SetShown(th.tiles == true)
 	r:SetHeight(R.h)
 	r.panel.SetShown(style == "panel")
 	r.panelInk:SetShown(style == "panel")
 	for _, k in ipairs({ "l", "m", "r" }) do r.plate[k]:SetShown(style == "plate") end
 	r.trackEdge:SetShown(style == "thick")
 	r.icon:SetSize(R.icon, R.icon)
-	r.ring:SetSize(R.ring, R.ring)
-	r.ring:SetPoint("CENTER", r.icon, "CENTER")
 	r.spark:SetSize(R.spark or 24, R.spark or 24)
 	if style == "thick" then
 		-- Dungeon Fire: icon, a thick bar with the name inside, % and raw threat to the right
@@ -284,6 +379,8 @@ local function LayoutRow(r, th, W)
 		r.icon:SetPoint("CENTER", r, "LEFT", R.ring / 2, 0)
 		r.track:SetPoint("LEFT", barX, 0) r.track:SetSize(barW, R.barH)
 		r.trackEdge:SetPoint("TOPLEFT", r.track, -1, 1) r.trackEdge:SetPoint("BOTTOMRIGHT", r.track, 1, -1)
+		local te = th.trackEdge or { 0.32, 0.25, 0.16, 0.9 }
+		r.trackEdge:SetVertexColor(te[1], te[2], te[3], te[4] or 1)
 		r.bar:SetPoint("TOPLEFT", r.track, 1, -1) r.bar:SetPoint("BOTTOMRIGHT", r.track, -1, 1)
 		r.name:SetPoint("LEFT", r.track, "LEFT", 10, 0)
 		r.name:SetPoint("RIGHT", r.track, "RIGHT", -6, 0)
@@ -291,9 +388,11 @@ local function LayoutRow(r, th, W)
 		Font(r.v1, FONT, R.pct, true) Font(r.v2, FONT, R.raw, true)
 		r.v1:SetPoint("BOTTOMRIGHT", r, "RIGHT", 0, 1)
 		r.v2:SetPoint("TOPRIGHT", r, "RIGHT", 0, -2)
-		r.flame:SetSize(R.flame, R.flame)
-		r.flame:ClearAllPoints()
-		r.flame:SetPoint("BOTTOM", r.tip, "BOTTOMRIGHT", -2, -R.barH * 0.05)
+		if R.flame then   -- (Dungeon Fire's leader flame; Valhalla has none)
+			r.flame:SetSize(R.flame, R.flame)
+			r.flame:ClearAllPoints()
+			r.flame:SetPoint("BOTTOM", r.tip, "RIGHT", -R.flame * 0.3, -R.barH * 0.45)   -- on the bar's end, licking up above it
+		end
 		r.barX, r.barW = barX, barW
 	elseif style == "panel" then
 		-- Ember Forge: a dark panel; name over a thin bar; total and per-second to the right
@@ -337,7 +436,7 @@ local function LayoutRow(r, th, W)
 	end
 	r.v2:SetShown(style ~= "plate")
 	if style ~= "panel" then SetSelf(r, false) end
-	if style ~= "thick" then r.flame:Hide() end
+	if not th.flame then r.flame:Hide() r.flame2:Hide() end
 end
 
 --------------------------------------------------------------------------------
@@ -361,6 +460,13 @@ function V.Build()
 
 	f.df = Nine(f, "BORDER", 0)
 	f.ef = Nine(f, "BORDER", 0)
+	f.efg = Nine(f, "BORDER", 1)                -- Ember Forge's cracks again, additive: they glow
+	f.efEmblem = Tex(f, "ARTWORK", "Class_WARRIOR", 3)   -- the lion, Ember Forge's header emblem
+	-- Valhalla: its heavy bronze 9-slice, background, brackets, title band and rule (built once, art set in ApplyAll)
+	f.vh = { bg = f:CreateTexture(nil, "BACKGROUND", nil, -8), shade = f:CreateTexture(nil, "BACKGROUND", nil, -7),
+		band = f:CreateTexture(nil, "BACKGROUND", nil, -6), rule = f:CreateTexture(nil, "BORDER", nil, 0), n = {}, k = {} }
+	for i = 1, 8 do f.vh.n[i] = f:CreateTexture(nil, "BORDER", nil, -2) end
+	for _, k in ipairs({ "tl", "tr", "bl", "br" }) do f.vh.k[k] = f:CreateTexture(nil, "OVERLAY", nil, 6) end
 	f.embTop = Tex(f, "ARTWORK", "DF_EmblemTop", 3)
 	f.embBot = Tex(f, "ARTWORK", "DF_EmblemBottom", 3)
 	f.banner = Tex(f, "ARTWORK", "Banner", 0)
@@ -407,6 +513,7 @@ function V.Build()
 	f.tabDps = Tab(f, L["DPS"], Click(function(m) m.SetTab("dps") end))
 	f.ses = CreateFrame("Frame", nil, f)
 	f.ses.plate = Three(f.ses, "BACKGROUND")
+	f.ses.iron = IronParts(f.ses)
 	f.ses.div = Line(f.ses, "ARTWORK")
 	f.ses.div:SetVertexColor(0.55, 0.45, 0.3, 0.8)
 	f.sesCur = CreateFrame("Button", nil, f.ses)
@@ -429,13 +536,15 @@ function V.Build()
 	f.clock = FS(f.clockPlate, FONT, 14, false)
 	f.clockLabel:SetTextColor(0.8, 0.78, 0.72)
 	f.clock:SetTextColor(1, 0.72, 0.25)
-	f.clockLabel:SetPoint("RIGHT", f.clockPlate, "CENTER", 6, 0)
-	f.clock:SetPoint("LEFT", f.clockPlate, "CENTER", 10, 0)
+	f.clockLabel:SetPoint("RIGHT", f.clockPlate, "CENTER", 16, 0)
+	f.clock:SetPoint("LEFT", f.clockPlate, "CENTER", 20, 0)
 
 	-- the list
 	f.list = CreateFrame("Frame", nil, f)
 	f.list:SetPoint("TOPLEFT") f.list:SetPoint("BOTTOMRIGHT")
 	for i = 1, MAX_ROWS do rows[i] = BuildRow(i) end
+	-- the tabs, the Current / Overall pill and the lock stay above the leader's flame
+	for _, w in ipairs({ f.tabThreat, f.tabDps, f.ses, f.lock }) do w:SetFrameLevel(f.list:GetFrameLevel() + 12) end
 
 	-- the pull-aggro line
 	f.over = CreateFrame("Frame", nil, f)
@@ -460,21 +569,20 @@ function V.Build()
 	f.hint = FS(f.over, FONT, 12, false)
 	f.hint:SetTextColor(0.66, 0.62, 0.56)
 
-	-- Arcane Ring: dim energy, the revealed arc, the ring, your number; the Top 3 panel
+	-- Arcane Ring: the energy band (twice, mirrored, additive), the gold ring (and its glow), your number; Top 3
 	f.ring = CreateFrame("Frame", nil, f)
-	f.energy = Tex(f.ring, "BACKGROUND", "Energy")
+	f.energy = Tex(f.ring, "BACKGROUND", "Energy")      -- the full band of energy, evenly lit
 	f.energy:SetBlendMode("ADD")
-	f.arc = CreateFrame("Cooldown", nil, f.ring)
-	f.arc:SetSwipeTexture(MEDIA .. "Energy")
-	f.arc:SetSwipeColor(1, 1, 1, 1)
-	f.arc:SetDrawEdge(false)
-	f.arc:SetDrawBling(false)
-	f.arc:SetHideCountdownNumbers(true)
+	f.energy2 = Tex(f.ring, "BACKGROUND", "Energy", 1)
+	f.energy2:SetBlendMode("ADD")
 	f.ringArt = CreateFrame("Frame", nil, f.ring)
 	f.ringArt:SetAllPoints(f.ring)
-	f.ringArt:SetFrameLevel(f.arc:GetFrameLevel() + 2)
+	f.ringArt:SetFrameLevel(f.ring:GetFrameLevel() + 2)
 	f.ringTex = Tex(f.ringArt, "ARTWORK", "Ring")
 	f.ringTex:SetAllPoints(f.ring)
+	f.ringGlow = Tex(f.ringArt, "ARTWORK", "Ring", 1)   -- the gold ring once more, additive: brighter
+	f.ringGlow:SetBlendMode("ADD")
+	f.ringGlow:SetAllPoints(f.ring)
 	f.ringValue = FS(f.ringArt, TITLE_FONT, 54, false)
 	f.ringValue:SetPoint("CENTER", f.ring, "CENTER", 0, 6)
 	f.ringValue:SetTextColor(1, 1, 1)
@@ -535,6 +643,68 @@ local function Corner(point, anchor, lk)
 	f.lock:SetPoint("CENTER", f, point, lk.x, lk.y)
 end
 
+-- Valhalla's frame, as UI/Style.lua paints its Norse windows: the heavy bronze background (a light shade over it),
+-- the heavy bronze border cut in a 9-slice, corner brackets, a dark title band and a bronze rule under the title
+local VH_SPOTS = { { 1, 1 }, { 2, 1 }, { 3, 1 }, { 1, 2 }, { 3, 2 }, { 1, 3 }, { 2, 3 }, { 3, 3 } }
+local function Art(tex, name, fallback)
+	local S = ns.Style
+	if S and S.Art then return S.Art(tex, name, fallback) end
+	tex:SetTexture(WHITE)
+	local c = fallback or { 0.1, 0.08, 0.06, 1 }
+	tex:SetVertexColor(c[1], c[2], c[3], c[4] or 1)
+	return false
+end
+local function Sub(tex, name, x0, x1, y0, y1)
+	local S = ns.Style
+	return S and S.Sub and S.Sub(tex, name, x0, x1, y0, y1) or false
+end
+function V.ApplyValhallaFrame(th)
+	local on = th.frame == "VH"
+	local v = f.vh
+	for _, t in ipairs({ v.bg, v.shade, v.band, v.rule }) do t:SetShown(on) end
+	for i = 1, 8 do v.n[i]:SetShown(on) end
+	for _, t in pairs(v.k) do t:SetShown(on) end
+	if not on then return end
+	local T = th.layout
+	local nt = NorseTheme()
+	local fr = nt.frame
+	local i0 = T.inset or 4
+	v.bg:ClearAllPoints() v.bg:SetPoint("TOPLEFT", i0, -i0) v.bg:SetPoint("BOTTOMRIGHT", -i0, i0)
+	Art(v.bg, fr.bg, { 0.1, 0.09, 0.08, 1 })
+	v.shade:ClearAllPoints() v.shade:SetAllPoints(v.bg)
+	v.shade:SetTexture(WHITE) v.shade:SetVertexColor(0, 0, 0, fr.shade or 0.12)
+	v.band:ClearAllPoints() v.band:SetPoint("TOPLEFT", i0, -i0) v.band:SetPoint("TOPRIGHT", -i0, -i0) v.band:SetHeight(T.header.rule - i0 - 2)
+	v.band:SetTexture(WHITE) v.band:SetVertexColor(0, 0, 0, 0.35)
+	v.rule:ClearAllPoints() v.rule:SetPoint("TOPLEFT", 14, -T.header.rule) v.rule:SetPoint("TOPRIGHT", -14, -T.header.rule) v.rule:SetHeight(1)
+	v.rule:SetTexture(WHITE) v.rule:SetVertexColor(nt.edge[1], nt.edge[2], nt.edge[3], 0.8)
+	local c, s = fr.corner or 0.3, T.cornerPx or fr.cornerPx or 22
+	local cut = { 0, c, 1 - c, 1 }
+	for i, sp in ipairs(VH_SPOTS) do
+		local t, x, y = v.n[i], sp[1], sp[2]
+		t:ClearAllPoints()
+		if x == 1 then t:SetPoint("LEFT", f, "LEFT", -4, 0) end
+		if x == 3 then t:SetPoint("RIGHT", f, "RIGHT", 4, 0) end
+		if y == 1 then t:SetPoint("TOP", f, "TOP", 0, 4) end
+		if y == 3 then t:SetPoint("BOTTOM", f, "BOTTOM", 0, -4) end
+		if x == 2 then t:SetPoint("LEFT", f, "LEFT", s - 4, 0) t:SetPoint("RIGHT", f, "RIGHT", -s + 4, 0) else t:SetWidth(s) end
+		if y == 2 then t:SetPoint("TOP", f, "TOP", 0, -s + 4) t:SetPoint("BOTTOM", f, "BOTTOM", 0, s - 4) else t:SetHeight(s) end
+		if not Sub(t, fr.border, cut[x], cut[x + 1], cut[y], cut[y + 1]) then
+			t:SetTexture(WHITE)
+			t:SetVertexColor(nt.edge[1], nt.edge[2], nt.edge[3], 1)
+			if x == 2 then t:SetHeight(3) elseif y == 2 then t:SetWidth(3) else t:SetSize(3, 3) end
+		end
+	end
+	local bp = T.bracketPx or fr.bracketPx or 30
+	for k, t in pairs(v.k) do
+		t:ClearAllPoints()
+		t:SetSize(bp, bp)
+		local vv = k:sub(1, 1) == "t" and "TOP" or "BOTTOM"
+		local hh = k:sub(2, 2) == "l" and "LEFT" or "RIGHT"
+		t:SetPoint(vv .. hh, f, vv .. hh, hh == "LEFT" and -8 or 8, vv == "TOP" and 8 or -8)
+		if not Art(t, fr.bracket:format(k), { 0, 0, 0, 0 }) then t:Hide() end
+	end
+end
+
 -- (re)lay the meter for the current look
 function V.ApplyAll()
 	if not f then return end
@@ -542,14 +712,29 @@ function V.ApplyAll()
 	local T = th.layout
 	local db = DB()
 	f:SetScale(db.scale or 1)
+	PaintTab(f.tabThreat, db.tab ~= "dps", th)   -- the tabs take the new look at once
+	PaintTab(f.tabDps, db.tab == "dps", th)
 	Pos()
 	local W = T.width
 	f:SetWidth(W)
 	-- frame chrome
+	if th.frame == "DF" then f.df.Set("DF", T.corner) end
+	if th.frame == "EF" then
+		f.ef.Set("EF", T.corner)
+		f.efg.Set("EFG", T.corner, nil, T.glow or 0.85, false)
+		f.efg.Blend("ADD")
+	end
 	f.df.SetShown(th.frame == "DF")
 	f.ef.SetShown(th.frame == "EF")
-	if th.frame == "DF" then f.df.Set("DF", T.corner) end
-	if th.frame == "EF" then f.ef.Set("EF", T.corner) end
+	f.efg.SetShown(th.frame == "EF")
+	f.efEmblem:SetShown(th.frame == "EF")
+	if th.frame == "EF" then
+		local H = T.header
+		f.efEmblem:ClearAllPoints()
+		f.efEmblem:SetSize(H.emblem, H.emblem)
+		f.efEmblem:SetPoint("TOPLEFT", f, "TOPLEFT", H.emblemX, -H.emblemY)
+	end
+	V.ApplyValhallaFrame(th)
 	f.embTop:SetShown(th.emblems == true)
 	f.embBot:SetShown(th.emblems == true)
 	if th.emblems then
@@ -574,6 +759,11 @@ function V.ApplyAll()
 		f.title:SetFont(TITLE_FONT, H.title, "")
 		f.title:SetPoint("LEFT", f, "TOPLEFT", H.titleX + 6, -H.titleY)
 		f.header:SetHeight(T.tabs.y)
+	elseif th.frame == "VH" then
+		local H = T.header
+		f.title:SetFont(NorseTheme().titleFont or TITLE_FONT, H.title, "")
+		f.title:SetPoint("CENTER", f, "TOP", 0, -H.titleY)
+		f.header:SetHeight(H.rule)
 	else
 		f.header:SetHeight(T.ring.y)
 	end
@@ -602,9 +792,16 @@ function V.ApplyAll()
 	if th.ring then
 		f.ses:SetPoint("TOPLEFT", f, "TOPLEFT", 18, -(TB.y + (TB.h - S.h) / 2))
 	else
-		f.ses:SetPoint("TOPRIGHT", f, "TOPRIGHT", -(TB.x or 30), -(TB.y + (TB.h - S.h) / 2))
+		f.ses:SetPoint("TOPRIGHT", f, "TOPRIGHT", -(S.right or TB.x or 30), -(TB.y + (TB.h - S.h) / 2))
 	end
-	f.ses.plate.Set("TabOff", TB.cap, S.h, th.offTint)
+	if th.frame == "VH" then
+		ShowPlate(f.ses.plate, false)
+		PaintIron(f.ses.iron, false, false)
+	else
+		f.ses.iron.SetShown(false)
+		ShowPlate(f.ses.plate, true)
+		f.ses.plate.Set("TabOff", TB.cap or 0.085, S.h, th.offTint)
+	end
 	f.ses.div:ClearAllPoints() f.ses.div:SetPoint("TOP", 0, -6) f.ses.div:SetPoint("BOTTOM", 0, 6) f.ses.div:SetWidth(1)
 	f.sesCur:ClearAllPoints() f.sesCur:SetPoint("TOPLEFT") f.sesCur:SetPoint("BOTTOMRIGHT", f.ses, "BOTTOM")
 	f.sesAll:ClearAllPoints() f.sesAll:SetPoint("TOPRIGHT") f.sesAll:SetPoint("BOTTOMLEFT", f.ses, "BOTTOM")
@@ -631,7 +828,9 @@ function V.ApplyAll()
 		f.ring:SetPoint("TOPLEFT", G.x, -G.y)
 		local es = G.size * G.energy
 		f.energy:ClearAllPoints() f.energy:SetSize(es, es) f.energy:SetPoint("CENTER", f.ring)
-		f.arc:ClearAllPoints() f.arc:SetSize(es, es) f.arc:SetPoint("CENTER", f.ring)
+		f.energy2:ClearAllPoints() f.energy2:SetSize(es, es) f.energy2:SetPoint("CENTER", f.ring)
+		f.energy2:SetTexCoord(1, 0, 0, 1)     -- mirrored: the two swirls together fill the band evenly
+		f.ringGlow:SetAlpha(G.ringGlow or 0.35)
 		f.ringValue:SetFont(TITLE_FONT, G.value, "")
 		f.ringLabel:SetFont(TITLE_FONT, G.label, "")
 		f.panel:ClearAllPoints()
@@ -648,7 +847,6 @@ function V.ApplyAll()
 			rows[i]:ClearAllPoints()
 			rows[i]:SetPoint("TOPLEFT", f, "TOPLEFT", R.x, -(R.y + (i - 1) * (R.h + R.gap)))
 		end
-		V.arcFrac = nil
 	end
 	-- texts
 	f.footer:SetTextColor(0.75, 0.72, 0.66)
@@ -708,7 +906,11 @@ local function FillRow(r, e, mode, p, th, maxV, rank)
 	if th.style == "thick" or th.style == "plate" then r.name:SetTextColor(1, 1, 1)
 	else r.name:SetTextColor(Lighter(cr, 0.35), Lighter(cg, 0.35), Lighter(cb, 0.35)) end
 	local tc = V.ClassCoords(e.class)
-	if tc then
+	local emblem = V.ClassEmblem(e.class)
+	if emblem then
+		r.icon:SetTexture(emblem)
+		r.icon:SetTexCoord(0, 1, 0, 1)
+	elseif tc then
 		r.icon:SetTexture(CLASS_TEX)
 		r.icon:SetTexCoord(tc[1], tc[2], tc[3], tc[4])
 	else
@@ -762,7 +964,14 @@ local function FillRow(r, e, mode, p, th, maxV, rank)
 		for _, k in ipairs({ "l", "m", "r" }) do r.plate[k]:SetVertexColor(t[1], t[2], t[3], 1) end
 	end
 	-- the flame: on the leader (the top row) only
-	r.flame:SetShown(th.flame and rank == 1 and live and true or false)
+	local lit = th.flame and rank == 1 and live and true or false
+	r.flame:SetShown(lit)
+	r.flame2:SetShown(lit)
+	if th.tiles then
+		local t = NorseTheme().tile
+		local k = (rank % 2 == 0) and 0.8 or 1
+		r.tile:SetVertexColor(t[1] * k, t[2] * k, t[3] * k, t[4] or 0.95)
+	end
 end
 
 -- body height of the list looks for n rows (an empty meter keeps two rows' room for its message)
@@ -785,7 +994,11 @@ function V.Render(p, mode)
 	f.ses:SetShown(mode == "dps")
 	for _, x in ipairs({ { f.sesCur, db.session ~= "overall" }, { f.sesAll, db.session == "overall" } }) do
 		local b, on = x[1], x[2]
-		if on then b.text:SetTextColor(1, 0.86, 0.5) else b.text:SetTextColor(0.62, 0.6, 0.56) end
+		if th.frame == "VH" then
+			local nt = NorseTheme()
+			local c = on and nt.selected or nt.dim
+			b.text:SetTextColor(c[1], c[2], c[3])
+		elseif on then b.text:SetTextColor(1, 0.86, 0.5) else b.text:SetTextColor(0.62, 0.6, 0.56) end
 		SoftShadow(b.text, 0, 0, 0, 0.5)
 	end
 	f.title:SetText(L[mode == "dps" and th.dpsTitle or th.title])
@@ -823,13 +1036,13 @@ function V.Render(p, mode)
 	end
 	-- size to the rows (list looks)
 	if not th.ring then
-		local below = (mode == "threat" and th.frame == "DF") and T.pull.below or T.footer.h
+		local below = (mode == "threat" and (th.frame == "DF" or th.frame == "VH")) and T.pull.below or T.footer.h
 		if th.frame == "EF" then below = 8 + T.footer.h end
 		local H = R.y + body + below + T.bottom
 		if V.shownN ~= H then V.shownN = H f:SetHeight(H) end
 	end
 	-- the pull-aggro line (Dungeon Fire, threat): scaled 100% is where anyone takes aggro
-	local showPull = mode == "threat" and th.frame == "DF" and n > 0
+	local showPull = mode == "threat" and (th.frame == "DF" or th.frame == "VH") and n > 0
 	f.pull:SetShown(showPull)
 	f.pullGem:SetShown(showPull)
 	f.pullLabel:SetShown(showPull)
@@ -849,7 +1062,7 @@ function V.Render(p, mode)
 		V.pullFrac = PULL_AT / maxV
 	end
 	-- footer: group total (DPS); Ember Forge's target name on the Threat tab
-	local showFooter = (th.frame == "EF" and (mode == "dps" or p.mob ~= nil)) or (th.frame == "DF" and mode == "dps")
+	local showFooter = (th.frame == "EF" and (mode == "dps" or p.mob ~= nil)) or ((th.frame == "DF" or th.frame == "VH") and mode == "dps")
 	f.footer:SetShown(showFooter)
 	f.footerVal:SetShown(showFooter)
 	if showFooter then
@@ -883,21 +1096,6 @@ function V.Render(p, mode)
 		f.clock:SetText(D.Clock(secs))
 	end
 	if th.ring then V.RenderRing(p, mode, th) end
-end
-
--- the arc: frac (0 - 1) of the energy shown, as a paused Cooldown swipe drawn with the energy texture
-function V.SetArc(frac)
-	if not f then return end
-	frac = math.max(0, math.min(1, frac or 0))
-	if V.arcFrac and math.abs(V.arcFrac - frac) < 0.004 then return end
-	V.arcFrac = frac
-	if frac <= 0 then
-		f.arc:SetCooldown(0, 0)
-		return
-	end
-	local now = GetTime and GetTime() or 0
-	f.arc:SetCooldown(now - (1 - frac) * ARC_SPAN, ARC_SPAN)
-	f.arc:Pause()
 end
 
 function V.RenderRing(p, mode, th)
@@ -935,9 +1133,10 @@ function V.RenderRing(p, mode, th)
 	local big = mode == "threat" and th.layout.ring.value or math.floor(th.layout.ring.value * 0.72 + 0.5)
 	f.ringValue:SetFont(TITLE_FONT, big, "")
 	f.ringLabel:SetText(label)
-	V.SetArc((share or 0) / 100)
+	V.share = share
+	-- about to pull (a non-tank at 100%): the number turns red
 	local over = type(share) == "number" and share >= PULL_AT and mode == "threat" and me and not me.isTanking
-	f.arc:SetSwipeColor(1, over and 0.45 or 1, over and 0.4 or 1, 1)
+	if over then f.ringValue:SetTextColor(1, 0.35, 0.3) else f.ringValue:SetTextColor(1, 1, 1) end
 	f.listFoot:SetShown(p.n > 0)
 	f.empty:SetText(p.n == 0 and L["Waiting for combat"] or "")
 	f.empty:ClearAllPoints()
@@ -968,7 +1167,11 @@ function V.OnUpdate(_, elapsed)
 		if r and r.flame:IsShown() then
 			local a, b, c, d = V.FlameCoords(anim)
 			r.flame:SetTexCoord(a, b, c, d)
+			r.flame2:SetTexCoord(a, b, c, d)
 		end
 	end
-	if th.ring then f.energy:SetAlpha(0.18 + 0.08 * math.sin(anim * 2)) end
+	if th.ring then
+		f.energy:SetAlpha(0.85 + 0.1 * math.sin(anim * 2))
+		f.energy2:SetAlpha(0.55 + 0.1 * math.sin(anim * 2 + 1.7))
+	end
 end

@@ -48,7 +48,7 @@ def lum_alpha(rgb, lo=10, hi=60):
     a = np.clip((lum - lo) / (hi - lo), 0, 1)
     return np.dstack([rgb, a * 255])
 
-def nine(rgba, box, c, prefix, edge_px=(512, 64), corner_px=128, mirror_right=False, clean=None):
+def nine(rgba, box, c, prefix, edge_px=(512, 64), corner_px=128, mirror_right=False, clean=None, centre_px=(64, 64)):
     """9-slice: box = (x0, y0, x1, y1) outer frame; c = corner size (source px)."""
     x0, y0, x1, y1 = box
     crop = lambda a, b, cc, d: rgba[b:d, a:cc].copy()
@@ -75,7 +75,8 @@ def nine(rgba, box, c, prefix, edge_px=(512, 64), corner_px=128, mirror_right=Fa
     save(bl, prefix + "_BL", (corner_px, corner_px)); save(br, prefix + "_BR", (corner_px, corner_px))
     save(top, prefix + "_T", edge_px); save(bot, prefix + "_B", edge_px)
     save(left, prefix + "_L", (edge_px[1], edge_px[0])); save(right, prefix + "_R", (edge_px[1], edge_px[0]))
-    save(centre, prefix + "_C", (64, 64))
+    if centre_px:
+        save(centre, prefix + "_C", centre_px)
 
 # ---- Dungeon Fire frame (1152x864): stone and gold, skull emblems top and bottom
 DF_BOX, DF_C = (133, 70, 1033, 754), 112
@@ -102,9 +103,6 @@ pk = keyed_frame(parts, (0, 0, 0, 0), interior_alpha=0.0, lo=8, hi=30)
 save(pk[36:170, 100:1185], "Banner", (512, 64))
 save(pk[192:281, 101:627], "TabOff", (256, 64))
 save(pk[191:281, 654:1180], "TabOn", (256, 64))
-bar = parts[604:654, 150:1000].mean(axis=2)
-bar = bar / max(1.0, np.percentile(bar, 97)) * 255
-save(np.dstack([bar, bar, bar, np.full(bar.shape, 255.0)]), "BarFill", (512, 64))
 sp = parts.copy()
 sp[305:372, :1097] = 0                    # the bar under the spark
 spc = sp[331 - 90:331 + 90, 1114 - 90:1114 + 90].copy()
@@ -134,7 +132,7 @@ save(atlas, "Flame", (512, 512))
 
 # ---- Arcane Ring: the bronze ring (keyed by brightness) and the energy band (ADD)
 ring = load("arcane-ring.jpg")
-save(lum_alpha(ring[0:1024, 0:1024], 10, 50), "Ring", (512, 512))
+save(lum_alpha(ring[0:1024, 0:1024], 20, 60), "Ring", (512, 512))   # (the art's near-black backdrop drops out)
 en = load("arcane-energy.jpg")
 def lum_glow(rgb, black=6):
     """alpha = brightness, colour boosted back: draws right with normal blending (the Cooldown swipe) and ADD"""
@@ -145,15 +143,7 @@ def lum_glow(rgb, black=6):
 save(lum_glow(en[0:1024, 0:1024]), "Energy", (256, 256))
 
 # ---- drawn: a gold ring for the class icons, padlocks (locked / open)
-S = 128
-y, x = np.mgrid[0:S, 0:S].astype(np.float32)
-r = np.sqrt((x - 63.5) ** 2 + (y - 63.5) ** 2)
-band = np.clip(1 - np.abs(r - 58) / 6.5, 0, 1)
-shade = 0.75 + 0.35 * np.clip((63.5 - y) / 63.5, -1, 1)
-inner = np.clip(1 - np.abs(r - 52.5) / 1.2, 0, 1) * 0.6
-lit = np.clip(band * shade + inner * 0.3, 0, 1.2)
-save(np.dstack([235 * lit, 185 * lit, 90 * lit, np.clip(band + inner, 0, 1) * 255]), "IconRing", (128, 128))
-
+# ---- drawn: padlocks (locked / open)
 def padlock(open_):
     S = 64
     a = np.zeros((S, S)); y, x = np.mgrid[0:S, 0:S].astype(np.float32)
@@ -173,6 +163,47 @@ def padlock(open_):
     return np.dstack([240 * shade, 200 * shade, 110 * shade, a * 255])
 save(padlock(False), "Locked", (64, 64))
 save(padlock(True), "Unlocked", (64, 64))
+
+# ---- Ember Forge's ember cracks alone, for an additive glow pass over the frame (stronger cracks)
+efr = load("emberforge-frame.jpg")
+hot = np.clip((efr[..., 0] - efr[..., 1] * 1.25 - 12) / 50.0, 0, 1)[..., None]
+efg = np.dstack([np.clip(efr * hot * 1.6, 0, 255), np.full(hot.shape[:2], 255.0)])
+nine(efg, (34, 18, 1128, 834), 150, "EFG", edge_px=(256, 32), corner_px=64, mirror_right=True, centre_px=None)
+
+# ---- class emblems (3x3 sheet): round, gold-ringed; circular alpha
+CLASS_GRID = [["WARRIOR", "PALADIN", "HUNTER"], ["ROGUE", "PRIEST", "SHAMAN"], ["MAGE", "WARLOCK", "DRUID"]]
+EMB_BOX = {(0, 0): (23, 15, 321, 318), (0, 1): (361, 14, 658, 318), (0, 2): (699, 15, 995, 319),
+           (1, 0): (23, 349, 321, 669), (1, 1): (361, 349, 658, 669), (1, 2): (699, 349, 995, 669),
+           (2, 0): (23, 690, 320, 987), (2, 1): (361, 690, 657, 987), (2, 2): (698, 690, 994, 987)}
+cem = load("class-emblems-3x3.jpg")
+for (rr, cc), (x0, y0, x1, y1) in EMB_BOX.items():
+    cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+    rad = min(x1 - x0, y1 - y0) / 2.0 + 1
+    half = int(rad + 2)
+    crop = cem[int(cy) - half:int(cy) + half, int(cx) - half:int(cx) + half]
+    yy, xx = np.mgrid[0:crop.shape[0], 0:crop.shape[1]].astype(np.float32)
+    d = np.sqrt((xx - (cx - int(cx) + half)) ** 2 + (yy - (cy - int(cy) + half)) ** 2)
+    a = np.clip(rad - d, 0, 1) * 255
+    save(np.dstack([crop, a]), "Class_" + CLASS_GRID[rr][cc], (128, 128))
+
+# ---- bar fill from the rich strips: each strip's texture (grain, highlight, bevel) relative to its own colour,
+# averaged into one neutral strip to tint per class
+bars = load("bars-rich.jpg")
+strips = [(71, 159), (196, 279), (312, 395), (428, 510), (544, 626)]
+H = 80
+acc = np.zeros((H, 1140), np.float32)
+for ya, yb in strips:
+    st = bars[ya:yb, 70:1210].mean(axis=2)
+    st = np.asarray(Image.fromarray(st.astype(np.float32), "F").resize((1140, H), Image.BILINEAR))
+    col = nd.uniform_filter1d(st.mean(axis=0), 151, mode="nearest")      # the strip's left-right lighting
+    acc += st / np.maximum(col, 1)[None, :]
+acc /= len(strips)
+row = acc.mean(axis=1, keepdims=True)                                     # the bevel (top light, dark lip)
+grain = acc / row
+bev = 1 + (row / np.median(row) - 1) * 2.2                               # a stronger bevel: painted, not flat
+shade = np.linspace(1.08, 0.82, H)[:, None]                              # light from above
+fill = np.clip(205 * bev * shade * (1 + (grain - 1) * 2.0), 0, 255)
+save(np.dstack([fill, fill, fill, np.full(fill.shape, 255.0)]), "BarFill", (512, 64))
 
 total = sum(os.path.getsize(os.path.join(OUT, n + ".tga")) for n in written)
 print("wrote %d textures, %.2f MB" % (len(written), total / 1048576.0))
