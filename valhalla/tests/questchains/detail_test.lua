@@ -434,7 +434,7 @@ ok(not codeOnly:find("SetSelectedQuest", 1, true) and not codeOnly:find("GetSele
 ok(not codeOnly:find("Select%w*Quest") and not codeOnly:find("Quest%w*Select"), "no quest-selecting call of any name")
 -- every C_QuestLog function the code names is a read (or the data request the tracker also makes)
 local okNames = { GetLogIndexForQuestID = true, GetNumQuestLogEntries = true, GetInfo = true, GetQuestObjectives = true, RequestLoadQuestByID = true, IsQuestFlaggedCompleted = true,
-  GetItemInfoInstant = true }   -- (this one is C_Item's: an item's icon)
+  GetItemInfoInstant = true, GetItemIconByID = true, GetItemNameByID = true, GetItemQualityByID = true, GetItemQualityColor = true, RequestLoadItemDataByID = true, IsItemDataCachedByID = true }   -- (C_Item's: an item's icon, name, quality; the request to load one)
 local bad = {}
 for name in codeOnly:gmatch("C_QuestLog%.(%w+)") do if not okNames[name] then bad[#bad + 1] = name end end
 for name in codeOnly:gmatch("%f[%w_]C%.(%w+)") do if not okNames[name] then bad[#bad + 1] = name end end
@@ -495,7 +495,7 @@ local m = QD.ChainMoney(Chain(40))
 ok(m.copper == 13000 and m.known == 2 and m.unknown == 3 and m.counted == 5, "sum: known money added (40: 13000, 45: none), 3 unknown (35, 71, 39), the optional step left out",
   ("copper %s known %s unknown %s counted %s"):format(m.copper, m.known, m.unknown, m.counted))
 ok(m.optional == 1, "the optional step is counted as left out")
-ok(QD.MoneyLine(m) == "Chain money: " .. Coin(1, 30) .. "  (3 quests not known yet)", "the line: the coins, then the short note with the number of quests not known",
+ok(QD.MoneyLine(m) == "Total Gold Reward: " .. Coin(1, 30) .. "  (3 quests not known yet)", "the line: the coins, then the short note with the number of quests not known",
   QD.MoneyLine(m))
 Q15[39] = "dLast" .. RS .. "l12" .. RS .. "g250" QD.ForgetStatic()
 local m2 = QD.ChainMoney(Chain(40))
@@ -507,7 +507,7 @@ ok(m3.unknown == 1 and QD.MoneyLine(m3):find("(1 quest not known yet)", 1, true)
 -- nothing unknown: no note
 Q15[71] = "dOr" .. RS .. "l10" .. RS .. "g200" QD.ForgetStatic()
 local m4 = QD.ChainMoney(Chain(40))
-ok(m4.unknown == 0 and m4.copper == 13450 and QD.MoneyLine(m4) == "Chain money: " .. Coin(1, 34, 50), "everything known: the total and no note", QD.MoneyLine(m4))
+ok(m4.unknown == 0 and m4.copper == 13450 and QD.MoneyLine(m4) == "Total Gold Reward: " .. Coin(1, 34, 50), "everything known: the total and no note", QD.MoneyLine(m4))
 -- (an 'or' step counts one quest)
 Q15[72] = "dOr other" .. RS .. "l10" .. RS .. "g9000" QD.ForgetStatic()
 ok(QD.ChainMoney(Chain(40)).copper == 13450, "an 'or' step is counted once (the main quest), not both paths")
@@ -521,8 +521,8 @@ W.done[37] = true
 ok(QD.ChainMoney(Chain(40)).copper == 13480, "an optional step you did is added")
 W.done = {}
 -- none known / none at all
-ok(QD.MoneyLine({ copper = 0, known = 0, unknown = 4, counted = 4, optional = 0 }) == "Chain money: not known yet", "nothing known: 'not known yet', not a guess")
-ok(QD.MoneyLine({ copper = 0, known = 3, unknown = 0, counted = 3, optional = 0 }) == "Chain money: none", "all known and no money: 'none'")
+ok(QD.MoneyLine({ copper = 0, known = 0, unknown = 4, counted = 4, optional = 0 }) == "Total Gold Reward: not known yet", "nothing known: 'not known yet', not a guess")
+ok(QD.MoneyLine({ copper = 0, known = 3, unknown = 0, counted = 3, optional = 0 }) == "Total Gold Reward: none", "all known and no money: 'none'")
 ok(QD.MoneyLine({ copper = 0, known = 2, unknown = 2, counted = 4, optional = 0 }):find("none so far", 1, true) ~= nil, "some known with no money and some not known: 'none so far' and the note")
 ok(QD.MoneyOf(999999) == nil, "a quest with no page and not in the log: not known (nil), never 0")
 ok(QD.MoneyOf(700) == nil, "a quest with no data: nil")
@@ -564,7 +564,7 @@ W.AddQuest(45, "Elwynn Forest", "Discover Rolf's Fate", 12)
 W.logText[45] = { desc = "t", obj = "o", items = {}, choices = {}, money = 0, xp = 0 }
 QC.Open(45)
 local win15 = QC.Window()
-ok(win15.money and win15.money._shown ~= false and win15.money._text == "Chain money: " .. Coin(1, 34, 50) .. "  (1 quest not known yet)", "the chain window shows the money line", tostring(win15.money and win15.money._text))
+ok(win15.money and win15.money._shown ~= false and win15.money._text == "Total Gold Reward: " .. Coin(1, 34, 50) .. "  (1 quest not known yet)", "the chain window shows the money line", tostring(win15.money and win15.money._text))
 local r40 = RowFor(40)
 local firstY
 for _, pt in ipairs(r40._points) do if pt[1] == "TOPLEFT" then firstY = pt[5] end end
@@ -630,13 +630,189 @@ ok(not src15:find("SetSelectedQuest%(") and not src15:find("SelectQuestLogEntry"
 local srcQC = Slurp(root .. "Objectives/QuestChains.lua")
 ok(srcQC:find("QD.ChainMoney", 1, true) ~= nil, "the chain window asks for the chain's money")
 
+print("== 16. 1.2.94: reward items show their icon, quality colour and count; the real item tooltip; items not loaded are asked for and repaint")
+-- the game's item readers: GetItemInfoInstant answers at once (its FIFTH answer is the icon), the name and quality only for a loaded item
+W.icons = { [1] = 111, [2] = 222, [7] = 777, [8] = 888, [903] = 903903, [904] = 904904 }
+W.itemData = { [1] = { name = "Fish Hat", q = 3 }, [2] = { name = "Bait", q = 1 }, [7] = { name = "Big Axe", q = 4 }, [8] = { name = "Small Axe", q = 2 } }
+W.itemReq, W.tipItem, W.tipLink = {}, nil, nil
+local qcolor = { [0] = { 0.62, 0.62, 0.62 }, [1] = { 1, 1, 1 }, [2] = { 0.12, 1, 0 }, [3] = { 0, 0.44, 0.87 }, [4] = { 0.64, 0.21, 0.93 } }
+C_Item = {
+  GetItemInfoInstant = function(id) if W.icons[id] then return id, "Armor", "Cloth", "INVTYPE_HEAD", W.icons[id], 4, 1 end end,
+  GetItemNameByID = function(id) return W.itemData[id] and W.itemData[id].name end,
+  GetItemQualityByID = function(id) return W.itemData[id] and W.itemData[id].q end,
+  GetItemQualityColor = function(q) local c = qcolor[q] if c then return c[1], c[2], c[3], "ff" end end,
+  RequestLoadItemDataByID = function(id) W.itemReq[#W.itemReq + 1] = id end,
+}
+GameTooltip.SetOwner = function(self, o) W.tipOwner = o end
+GameTooltip.SetItemByID = function(self, id) W.tipItem = id end
+GameTooltip.SetHyperlink = function(self, l) W.tipLink = l end
+GameTooltip.Show = function() W.tipShown = true end
+GameTooltip.Hide = function() W.tipShown = false end
+local function Near(a, b) return a and b and math.abs(a[1] - b[1]) < 0.001 and math.abs(a[2] - b[2]) < 0.001 and math.abs(a[3] - b[3]) < 0.001 end
+
+Fresh("Alliance")
+QC.Open(40) Click(40)
+local rows = Items()
+ok(#rows == 4, "Hunting-style quest with 2 choose-one and 2 guaranteed items: four rows", #rows)
+ok(rows[1].icon._tex == 777 and rows[2].icon._tex == 888 and rows[3].icon._tex == 111 and rows[4].icon._tex == 222,
+  "every row has its item's icon (read from GetItemInfoInstant's fifth answer: the root cause was reading the first four)", tostring(rows[1].icon._tex) .. "," .. tostring(rows[3].icon._tex))
+ok(rows[1].name._text == "Big Axe" and rows[3].name._text == "Fish Hat", "the item's name")
+ok(Near(rows[1].name._tc, qcolor[4]) and Near(rows[2].name._tc, qcolor[2]) and Near(rows[3].name._tc, qcolor[3]) and Near(rows[4].name._tc, qcolor[1]),
+  "the name in the item's quality colour (epic, uncommon, rare, common)")
+ok(rows[4].name._text == "Bait  x5" and rows[3].name._text:find("x") == nil, "the count only when above 1 (Bait  x5; Fish Hat has none)")
+ok(#W.itemReq == 0, "loaded items are not asked for again")
+rows[1]._scripts.OnEnter(rows[1])
+ok(W.tipItem == 7 and W.tipOwner == rows[1] and W.tipShown == true, "hover: the game's own item tooltip by item ID (GameTooltip:SetItemByID)")
+rows[1]._scripts.OnLeave(rows[1])
+ok(W.tipShown == false, "leaving hides it")
+-- GetItemIconByID is used when the client has it
+C_Item.GetItemIconByID = function(id) return (W.icons[id] or 0) + 1 end
+QD.Refresh()
+ok(Items()[1].icon._tex == 778, "the item icon reader by ID (C_Item.GetItemIconByID) when there is one")
+C_Item.GetItemIconByID = nil
+
+-- an item the client has not loaded: the game's question mark and 'Item <id>', asked for, repainted when it arrives
+Q15[404] = "dTest items" .. RS .. "l10" .. RS .. "i903" .. GS .. "1" .. GS .. "" .. GS .. "" .. US .. "904" .. GS .. "3" .. GS .. "" .. GS .. ""
+QD.ForgetStatic()
+ns.QuestChainData.chains[#ns.QuestChainData.chains + 1] = { { 404, "Test items" }, { 405, "Test items 2" }, side = "A" }
+Fresh("Alliance")
+QC.Open(404) Click(404)
+local r = Items()
+ok(#r == 2 and r[1].name._text == "Item 903" and r[2].name._text == "Item 904  x3", "an item not loaded: 'Item <id>' and its count, never nothing")
+ok(r[1].icon._tex == 903903, "its icon is known at once (client data)")
+ok(Near(r[1].name._tc, { 1, 1, 1 }), "quality not known: white")
+ok(#W.itemReq == 2 and W.itemReq[1] == 903 and W.itemReq[2] == 904, "both were asked for (C_Item.RequestLoadItemDataByID)", table.concat(W.itemReq, ","))
+QD.Refresh()
+ok(#W.itemReq == 2, "asked once, not on every repaint")
+W.itemData[903] = { name = "Late Blade", q = 4 }
+Fire("ITEM_DATA_LOAD_RESULT", 903)
+r = Items()
+ok(r[1].name._text == "Late Blade" and Near(r[1].name._tc, qcolor[4]), "ITEM_DATA_LOAD_RESULT: repainted with the name and the quality colour")
+W.itemData[904] = { name = "Late Shield", q = 2 }
+Fire("GET_ITEM_INFO_RECEIVED", 904)
+r = Items()
+ok(r[2].name._text == "Late Shield  x3" and Near(r[2].name._tc, qcolor[2]), "GET_ITEM_INFO_RECEIVED: repainted too")
+local nreq = #W.itemReq
+Fire("ITEM_DATA_LOAD_RESULT", 55555)
+ok(#W.itemReq == nreq, "another item's load result does nothing")
+-- the icon is unknown too (no client data): the question mark, then the icon
+W.icons[904] = nil
+W.itemData[904] = nil
+QD.Refresh()
+ok(Items()[2].icon._tex == QD.UNKNOWN_ICON and Items()[2].name._text == "Item 904  x3", "no icon known: the game's question-mark icon")
+-- hovering an item not loaded yet asks for it and still shows the game's tooltip
+W.clock = (W.clock or 0) + 31
+W.itemReq = {}
+Items()[2]._scripts.OnEnter(Items()[2])
+ok(W.tipItem == 904 and W.itemReq[1] == 904, "hover on an unloaded item: the tooltip, and a request for it")
+-- a client with no RequestLoadItemDataByID: Item:CreateFromItemID(id):ContinueOnItemLoad
+do
+  local keep = C_Item.RequestLoadItemDataByID
+  C_Item.RequestLoadItemDataByID = nil
+  local got, cb
+  Item = { CreateFromItemID = function(self, id) got = id return { ContinueOnItemLoad = function(_, fn) cb = fn end } end }
+  W.clock = W.clock + 31
+  QD.Refresh()
+  ok(got ~= nil and cb ~= nil, "no request function: Item:CreateFromItemID(id):ContinueOnItemLoad is used")
+  W.icons[904], W.itemData[904] = 904904, { name = "Via Item", q = 3 }
+  cb()
+  ok(Items()[2].name._text == "Via Item  x3", "and the window repaints when it calls back")
+  Item = nil
+  C_Item.RequestLoadItemDataByID = keep
+end
+-- quality missing in the data: read by item id
+Q15[406] = "dQ" .. RS .. "l10" .. RS .. "i8" .. GS .. "1" .. GS .. "" .. GS .. "Small Axe"
+QD.ForgetStatic()
+ns.QuestChainData.chains[#ns.QuestChainData.chains + 1] = { { 406, "Quality" }, { 407, "Quality 2" }, side = "A" }
+Fresh("Alliance")
+QC.Open(406) Click(406)
+ok(Near(Items()[1].name._tc, qcolor[2]), "the page gave no quality: the game's quality by item ID (uncommon green)")
+-- a quest in your log: the reward's own icon (GetQuestLogRewardInfo's second answer) and quality
+Fresh("Alliance")
+W.AddQuest(45, "Elwynn Forest", "Discover Rolf's Fate", 12)
+W.logText[45] = { desc = "t", obj = "o", items = { { "Log Reward", 55501, 2, 4, true, 8888 } }, choices = { { "Log Pick", 55502, 1, 3, true, 8889 } }, money = 0, xp = 0 }
+QC.Open(45) Click(45)
+local lr = Items()
+ok(#lr == 2 and lr[1].item.id == 8889 and lr[2].item.id == 8888, "a quest in the log: its choose-one and reward items")
+ok(lr[1].icon._tex == 55502 and lr[2].icon._tex == 55501, "the game's own reward icon is used (GetQuestLogRewardInfo's texture)")
+ok(lr[2].name._text == "Log Reward  x2" and Near(lr[2].name._tc, qcolor[4]) and Near(lr[1].name._tc, qcolor[3]), "name, count and quality from the game's answer")
+ok(W.selEver == 0 and #W.selCalls == 0, "and still no quest selected")
+-- the colour table without the game's colour function
+C_Item.GetItemQualityColor = nil
+ok(Near(QD.QualityColor(4), { 0.64, 0.21, 0.93 }) and Near(QD.QualityColor(nil), { 1, 1, 1 }) and Near(QD.QualityColor(99), { 1, 1, 1 }), "the colour table: epic purple; unknown quality white")
+-- the label
+Fresh("Alliance")
+QC.Open(40)
+ok(QC.Window().money._text:find("Total Gold Reward: ", 1, true) == 1 and not QC.Window().money._text:find("Chain money", 1, true), "the chain window label is 'Total Gold Reward'")
+ok(QC.Window().money._text:find("quests not known yet)", 1, true) ~= nil, "with the coin icons and the unknown-count note still")
+local src16 = Slurp(root .. "Objectives/QuestChainDetail.lua")
+ok(src16:find("Chain money", 1, true) == nil, "no 'Chain money' text left in the code")
+ok(not src16:gsub("%-%-[^\n]*", ""):find("%f[%w_]IsModifiedClick") and not src16:find("InsertLink", 1, true), "no shift-click chat linking (kept out: it calls the game's chat code)")
+-- the reference case of the screenshot: A Supernatural Device's step 2, The Ectoplasmic Distiller (8921), from the shipped data
+do
+  local saved16, savedChains = ns.QuestDetailData, ns.QuestChainData
+  assert(loadfile(root .. "Data/Forever/QuestDetails.lua"))("Valhalla", ns)
+  local real16 = ns.QuestDetailData
+  ns.QuestChainData = shipped
+  QD.ForgetStatic()
+  W.Reset() W.NewQuestLog() W.faction, W.class = "Alliance", "WARRIOR" W.done = {} W.logText = {} W.combat = false
+  for k in pairs(QD.live) do QD.live[k] = nil end
+  Start({ enabled = true, chainView = true, detailOnClick = true })
+  QC.Close() QD.Close()
+  QC.Build(shipped, "Alliance", "WARRIOR")
+  W.icons[22320] = 133890
+  W.itemData[22320] = nil   -- (not cached: the name and quality come from the page)
+  W.itemReq, W.tipItem = {}, nil
+  QC.Open(8921) Click(8921)
+  local mux
+  for _, b in ipairs(Items()) do if b.item.id == 22320 then mux = b end end
+  ok(mux ~= nil and mux.name._text == "Mux's Quality Goods", "Mux's Quality Goods: a reward row with its name")
+  ok(mux and mux.icon._tex == 133890, "its icon (never the blank grey square)")
+  ok(mux and Near(mux.name._tc, qcolor[1]), "its quality colour (common, from the saved page)")
+  ok(mux and W.itemReq[1] == 22320, "it is not cached: asked for")
+  if mux then mux._scripts.OnEnter(mux) end
+  ok(W.tipItem == 22320 and W.tipOwner == mux, "hover: the game's item tooltip for it")
+  -- the tooltip is set again when the item arrives while the pointer is still on it
+  GameTooltip.GetOwner = function() return W.tipOwner end
+  W.tipItem = nil
+  W.itemData[22320] = { name = "Mux's Quality Goods", q = 1 }
+  Fire("ITEM_DATA_LOAD_RESULT", 22320)
+  ok(W.tipItem == 22320, "the item loads while hovering: its tooltip is set again")
+  GameTooltip.GetOwner = nil
+  -- the requirement: Required money: 40 gold, as coin icons and no "(1)"
+  ok(Has("Required money: " .. Coin(40)), "Required money: 40 gold as the gold coin icon", Joined():match("Required money[^\n]*") or "no such line")
+  ok(not Has("Required money: 40 (1)") and not Has("Required money: @"), "no '40 (1)' and no raw marker")
+  ok(Has("Delicate Arcanite Converter (1)"), "the item requirements keep their counts")
+  QC.Close() QD.Close()
+  ns.QuestDetailData, ns.QuestChainData = saved16, savedChains
+  QD.ForgetStatic()
+end
+-- IsItemDataCachedByID decides "loaded" when the client has it
+do
+  C_Item.IsItemDataCachedByID = function(id) return id == 1 end
+  W.itemReq = {} W.clock = W.clock + 31
+  local info1, info7 = QD.ItemInfo(1, { name = "Fish Hat", icon = 1, quality = 3 }), QD.ItemInfo(7, { name = "Big Axe", icon = 1, quality = 4 })
+  ok(info1.cached and info1.complete and not info7.cached and not info7.complete, "a name from the page does not make the item loaded: the client's own answer decides")
+  C_Item.IsItemDataCachedByID = nil
+end
+-- the same line from a synthetic record, and an old-format line is shown as it is
+Q15[408] = "dRequirement test" .. RS .. "l10" .. RS .. "rThing (2)" .. US .. "Required money: @12345"
+QD.ForgetStatic()
+ns.QuestChainData.chains[#ns.QuestChainData.chains + 1] = { { 408, "Req" }, { 409, "Req 2" }, side = "A" }
+Fresh("Alliance")
+QC.Open(408) Click(408)
+ok(Has("Required money: " .. Coin(1, 23, 45)) and Has("Thing (2)") and not Has("@12345"), "Required money from copper: 1g 23s 45c as icons")
+QC.Close()
+Fresh("Alliance")
+C_Item = nil
+
 print("== 11. the TOC, the version, the changelog")
 local toc = Slurp(root .. "Valhalla.toc")
 local a, c, e1 = toc:find("Data\\Forever\\QuestDetails.lua", 1, true), toc:find("Objectives\\QuestChains.lua", 1, true), toc:find("Objectives\\QuestChainDetail.lua", 1, true)
 ok(a and c and e1 and a < e1 and c < e1, "TOC: the data file, then the chain window, then the detail window")
-ok(toc:find("## Version: 1.2.93", 1, true) ~= nil, "TOC: version 1.2.93")
+ok(toc:find("## Version: 1.2.94", 1, true) ~= nil, "TOC: version 1.2.94")
 local cl = Slurp(root .. "Data/Forever/Changelog.lua")
-ok(cl:find('version = "1.2.93"', 1, true) and cl:find('version = "1.2.92"', 1, true) and cl:find('version = "1.2.91"', 1, true) and cl:find('version = "1.2.90"', 1, true) and cl:find("Quest details", 1, true) and cl:find('version = "1.2.89"', 1, true), "changelog has 1.2.92, 1.2.91, 1.2.90 (quest details) and keeps 1.2.89")
+ok(cl:find('version = "1.2.94"', 1, true) and cl:find('version = "1.2.93"', 1, true) and cl:find('version = "1.2.92"', 1, true) and cl:find('version = "1.2.91"', 1, true) and cl:find('version = "1.2.90"', 1, true) and cl:find("Quest details", 1, true) and cl:find('version = "1.2.89"', 1, true), "changelog has 1.2.92, 1.2.91, 1.2.90 (quest details) and keeps 1.2.89")
 
 print(("\n%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

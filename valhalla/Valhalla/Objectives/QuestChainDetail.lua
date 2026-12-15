@@ -183,9 +183,11 @@ local function RewardList(countFn, infoFn, id)
 	local out = {}
 	if not (countFn and infoFn) then return out end
 	for i = 1, Whole(Call(countFn, id)) or 0 do
-		local name, _, n, quality, _, itemID = ns.Util.CallAll(infoFn, i, id)
+		local name, texture, n, quality, _, itemID = ns.Util.CallAll(infoFn, i, id)
 		if type(itemID) == "number" and itemID > 0 then
-			out[#out + 1] = { id = itemID, count = Whole(n) or 1, quality = Whole(quality), name = type(name) == "string" and name ~= "" and name or nil }
+			-- (1.2.94) the game's own icon for the reward is kept (GetQuestLogRewardInfo's second answer)
+			out[#out + 1] = { id = itemID, count = Whole(n) or 1, quality = Whole(quality), name = type(name) == "string" and name ~= "" and name or nil,
+				icon = (type(texture) == "number" or (type(texture) == "string" and texture ~= "")) and texture or nil }
 		end
 	end
 	return out
@@ -373,7 +375,7 @@ function QD.ChainMoney(chain)
 	return out
 end
 
--- the line under the chain window's title: "Chain money: <coins>  (3 quests not known yet)"
+-- the line under the chain window's title: "Total Gold Reward: <coins>  (3 quests not known yet)"
 function QD.MoneyLine(m)
 	local body, note
 	if m.unknown == 0 then
@@ -384,7 +386,7 @@ function QD.MoneyLine(m)
 		body = m.copper > 0 and QD.Coins(m.copper) or L["none so far"]
 		note = m.unknown == 1 and L["(1 quest not known yet)"] or L["(%d quests not known yet)"]:format(m.unknown)
 	end
-	return L["Chain money: %s"]:format(body) .. (note and ("  " .. note) or "")
+	return L["Total Gold Reward: %s"]:format(body) .. (note and ("  " .. note) or "")
 end
 
 --------------------------------------------------------------------------------
@@ -481,7 +483,11 @@ function QD.Lines(d)
 		if d.progress then
 			for _, o in ipairs(d.progress) do Add(o.done and "dim" or "text", o.text) end
 		elseif d.lines then
-			for _, r in ipairs(d.lines) do Add("text", r) end
+			for _, r in ipairs(d.lines) do
+				-- (1.2.94) "Required money: @400000" (the saved page's coins): the coin icons, no "(1)" quantity
+				local copper = r:match("^Required money: @(%d+)$")
+				if copper then Add("text", L["Required money: %s"]:format(QD.Coins(tonumber(copper))), { raw = true }) else Add("text", r) end
+			end
 		end
 	end
 	if d.description then
@@ -566,7 +572,72 @@ local function TextLine(i)
 	return fs
 end
 
-local QUALITY = { [0] = { 0.62, 0.62, 0.62 }, [1] = { 1, 1, 1 }, [2] = { 0.12, 1, 0 }, [3] = { 0, 0.44, 0.87 }, [4] = { 0.64, 0.21, 0.93 }, [5] = { 1, 0.5, 0 } }
+local QUALITY = { [0] = { 0.62, 0.62, 0.62 }, [1] = { 1, 1, 1 }, [2] = { 0.12, 1, 0 }, [3] = { 0, 0.44, 0.87 }, [4] = { 0.64, 0.21, 0.93 }, [5] = { 1, 0.5, 0 },
+	[6] = { 0.9, 0.8, 0.5 }, [7] = { 0, 0.8, 1 }, [8] = { 0, 0.8, 1 } }
+QD.UNKNOWN_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
+
+-- (1.2.94) an item's quality colour: the game's (C_Item.GetItemQualityColor) when it answers, else the table above; white when the quality is not known
+function QD.QualityColor(q)
+	local C = rawget(_G, "C_Item")
+	if type(q) == "number" and C and C.GetItemQualityColor then
+		local r, g, b = Call(C.GetItemQualityColor, q)
+		if type(r) == "number" and type(g) == "number" and type(b) == "number" then return { r, g, b } end
+	end
+	return QUALITY[q or 1] or QUALITY[1]
+end
+
+-- (1.2.94) an item's name, icon and quality: what the row already has (the game's reward answer or the saved page), the rest from the
+-- game's item readers by item id (client data; nil until the item is loaded). { name, icon, quality, complete }
+function QD.ItemInfo(id, given)
+	given = given or {}
+	local C = rawget(_G, "C_Item")
+	local name, icon, quality = given.name, given.icon, given.quality
+	if C then
+		if not name and C.GetItemNameByID then name = Call(C.GetItemNameByID, id) end
+		if not icon and C.GetItemIconByID then icon = Call(C.GetItemIconByID, id) end
+		if not icon and C.GetItemInfoInstant then icon = select(5, ns.Util.CallAll(C.GetItemInfoInstant, id)) end   -- (the fifth answer: itemID, type, subtype, equip slot, ICON)
+		if quality == nil and C.GetItemQualityByID then quality = Whole(Call(C.GetItemQualityByID, id)) end
+	end
+	if not icon then icon = Call(rawget(_G, "GetItemIcon"), id) end
+	if type(name) ~= "string" or name == "" then name = nil end
+	if not (type(icon) == "number" or (type(icon) == "string" and icon ~= "")) then icon = nil end
+	-- loaded in the client? (a name from the saved page does not make the game's tooltip data appear)
+	local cached = true
+	if C then
+		if C.IsItemDataCachedByID then cached = Call(C.IsItemDataCachedByID, id) and true or false
+		elseif C.GetItemNameByID then cached = Call(C.GetItemNameByID, id) ~= nil end
+	end
+	return { name = name, icon = icon, quality = quality, cached = cached, complete = (name and icon and quality ~= nil and cached) and true or false }
+end
+
+-- ask the game to load an item (C_Item.RequestLoadItemDataByID, else Item:ContinueOnItemLoad); ITEM_DATA_LOAD_RESULT / GET_ITEM_INFO_RECEIVED
+-- repaints. Once in 30 seconds per item
+local askedItem = {}
+function QD.RequestItem(id)
+	local now = (rawget(_G, "GetTime") and GetTime()) or 0
+	if askedItem[id] and now - askedItem[id] < 30 then return false end
+	askedItem[id] = now
+	local C = rawget(_G, "C_Item")
+	if C and C.RequestLoadItemDataByID then pcall(C.RequestLoadItemDataByID, id) return true end
+	local Item = rawget(_G, "Item")
+	if type(Item) == "table" and Item.CreateFromItemID then
+		local ok, it = pcall(Item.CreateFromItemID, Item, id)
+		if ok and type(it) == "table" and it.ContinueOnItemLoad then pcall(it.ContinueOnItemLoad, it, function() Defer("questchain:detail", QD.Refresh) end) return true end
+	end
+	return false
+end
+
+-- (1.2.94) the game's own item tooltip by item id (the hyperlink when this client has no SetItemByID); an item not loaded yet is asked
+-- for, and the tooltip is set again when it arrives (QD.Fill, below)
+function QD.ShowTip(row)
+	local it = row.item
+	if not (it and it.id and GameTooltip and GameTooltip.SetOwner) then return false end
+	GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+	if GameTooltip.SetItemByID then GameTooltip:SetItemByID(it.id) elseif GameTooltip.SetHyperlink then GameTooltip:SetHyperlink("item:" .. it.id) end
+	if not (row.info and row.info.complete) then QD.RequestItem(it.id) end
+	GameTooltip:Show()
+	return true
+end
 
 local function ItemRow(i)
 	local b = pools.item[i]
@@ -584,23 +655,10 @@ local function ItemRow(i)
 	b.hl = b:CreateTexture(nil, "HIGHLIGHT")
 	b.hl:SetAllPoints()
 	b.hl:SetColorTexture(1, 0.82, 0.3, 0.12)
-	b:SetScript("OnEnter", function(self)
-		local it = self.item
-		if not (it and it.id and GameTooltip and GameTooltip.SetOwner) then return end
-		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		if GameTooltip.SetHyperlink then GameTooltip:SetHyperlink("item:" .. it.id) elseif GameTooltip.SetItemByID then GameTooltip:SetItemByID(it.id) end
-		GameTooltip:Show()
-	end)
+	b:SetScript("OnEnter", function(self) QD.ShowTip(self) end)
 	b:SetScript("OnLeave", function() if GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end end)
 	pools.item[i] = b
 	return b
-end
-
-local function IconOf(id)
-	local C = rawget(_G, "C_Item")
-	if not (C and C.GetItemInfoInstant) then return nil end
-	local _, _, _, _, icon = Call(C.GetItemInfoInstant, id)
-	return icon
 end
 
 -- the window painted for quest id (also after a turn-in, an accept, a Look change, combat ending)
@@ -623,11 +681,15 @@ function QD.Fill()
 			b:SetPoint("TOPLEFT", win.child, "TOPLEFT", 0, y)
 			b:SetWidth(W)
 			local it = ln.item
-			local q = QUALITY[it.quality or 1] or QUALITY[1]
-			b.name:SetText(Esc(it.name or (L["Item %d"]:format(it.id))) .. ((it.count or 1) > 1 and ("  x" .. it.count) or ""))
+			-- (1.2.94) icon, name and quality colour whole: what the row has, the rest by item id; an item not loaded yet is asked for and shows
+			-- the game's question mark and "Item <id>" until it arrives (repainted by ITEM_DATA_LOAD_RESULT / GET_ITEM_INFO_RECEIVED)
+			local info = QD.ItemInfo(it.id, it)
+			b.info = info
+			if not info.complete then QD.RequestItem(it.id) end
+			local q = QD.QualityColor(info.quality)
+			b.name:SetText(Esc(info.name or (L["Item %d"]:format(it.id))) .. ((it.count or 1) > 1 and ("  x" .. it.count) or ""))
 			b.name:SetTextColor(q[1], q[2], q[3])
-			local icon = IconOf(it.id)
-			if icon then b.icon:SetTexture(icon) else b.icon:SetColorTexture(0.2, 0.2, 0.2, 1) end
+			b.icon:SetTexture(info.icon or QD.UNKNOWN_ICON)
 			b:Show()
 			y = y - (QD.ICON + 6)
 		else
@@ -649,6 +711,12 @@ function QD.Fill()
 	end
 	for i = nt + 1, #pools.text do pools.text[i]:Hide() end
 	for i = ni + 1, #pools.item do pools.item[i]:Hide() end
+	-- (1.2.94) the pointer is on an item whose data just arrived: its tooltip is set again
+	local tip = rawget(_G, "GameTooltip")
+	if tip and tip.GetOwner then
+		local owner = Call(tip.GetOwner, tip)
+		for i = 1, ni do if pools.item[i] == owner then QD.ShowTip(owner) break end end
+	end
 	win.child:SetHeight(-y + 8)
 	QD.shownHeight = -y + 8
 end
@@ -708,11 +776,19 @@ events:SetScript("OnEvent", function(_, event, a1)
 		if shownFor and a1 == shownFor then Defer("questchain:detail", QD.Refresh) end
 		return
 	end
+	if event == "ITEM_DATA_LOAD_RESULT" or event == "GET_ITEM_INFO_RECEIVED" then
+		if shownFor and type(a1) == "number" then
+			for _, ln in ipairs(QD.lastLines or {}) do
+				if ln.item and ln.item.id == a1 then Defer("questchain:detail", QD.Refresh) break end
+			end
+		end
+		return
+	end
 	if not shownFor then return end
 	if event == "PLAYER_REGEN_ENABLED" or event == "QUEST_ACCEPTED" or event == "QUEST_REMOVED" or event == "QUEST_TURNED_IN" or event == "GET_ITEM_INFO_RECEIVED" then
 		Defer("questchain:detail", QD.Refresh)
 	end
 end)
-for _, e in ipairs({ "PLAYER_REGEN_ENABLED", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN", "QUEST_DATA_LOAD_RESULT" }) do pcall(events.RegisterEvent, events, e) end
+for _, e in ipairs({ "PLAYER_REGEN_ENABLED", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN", "QUEST_DATA_LOAD_RESULT", "ITEM_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED" }) do pcall(events.RegisterEvent, events, e) end
 
 if ns.Style and ns.Style.OnLook then ns.Style.OnLook(function() QD.Refresh() end) end

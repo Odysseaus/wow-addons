@@ -4,6 +4,12 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.94", date = "2026-12-15", heads = { [1] = "Fixed", [2] = "Changed", }, items = {
+		"|cff6e2c0aReward items in the quest details window|r now show their item icon (they showed a grey square: the icon was read from the wrong answer of the game's item lookup), their name in the item's quality colour, and the count when it is more than 1. Hovering one shows the game's own item tooltip. An item the game has not loaded yet is asked for, and the window (and the tooltip, when the pointer is on it) repaints when it arrives; until then it shows the question-mark icon and 'Item <number>'.",
+		"|cff6e2c0aRequired money|r in a quest's requirements (for example 40 gold for The Ectoplasmic Distiller) shows as the gold, silver and copper icons instead of '40 (1)'.",
+		"The quest chain window's money line is now labelled 'Total Gold Reward', still with the gold, silver and copper icons and the '(3 quests not known yet)' note.",
+		"Valhalla saved more quests' pages from Wowhead: more chain quests now have their details and rewards.",
+	} },
 	{ version = "1.2.93", date = "2026-12-15", heads = { [1] = "Added", }, items = {
 		"|cff6e2c0aThe quest chain window shows the money for the whole chain|r, under 'Step 1 of 5' as 'Chain money', with the game's gold, silver and copper icons: the money of each quest of the chain added up, once per step (the quest you did or have in your log, else the step's first; an optional step only when you did it; the other faction's copy of a step is not added). A quest's money comes from your quest log when it is in it, else from what Valhalla saved from Wowhead's WoW Forever quest pages. A quest with no money known is never guessed: the total says '(3 quests not known yet)'.",
 		"The quest details window shows a quest's money as the gold, silver and copper icons instead of the words 'Money:'.",

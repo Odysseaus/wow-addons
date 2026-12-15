@@ -40,6 +40,20 @@ def text_of(h):
     h = re.sub(r'\n{3,}', '\n\n', h)
     return h.strip()
 
+def required_money(td_html):
+    """(1.2.94) a requirement row 'Required money: <span class="moneygold">40</span> ...' -> copper, else None. The money spans
+    (moneygold / moneysilver / moneycopper) are the coins; the quantity '(1)' after them is not part of it."""
+    if 'Required money' not in td_html: return None
+    m = re.search(r'Required money:\s*</span>(.*?)(?:<span class="icon-list-quantity-wrapper|$)', td_html, re.S)
+    if not m: return None
+    mult = {'gold': 10000, 'silver': 100, 'copper': 1}
+    total = 0
+    for kind, n in re.findall(r'<span class="money(gold|silver|copper)">\s*([\d,]+)\s*</span>', m.group(1)):
+        v = whole(n)
+        if v is None: return None
+        total += v * mult[kind]
+    return total if total > 0 else None
+
 def whole(x):
     try: return int(str(x).replace(',', '').strip())
     except Exception: return None
@@ -87,6 +101,11 @@ def parse(h, qid):
         lines = []
         for tr in re.findall(r'<tr[^>]*>(.*?)</tr>', t.group(1), re.S):
             td = re.search(r'<td[^>]*>(.*?)</td>', tr, re.S)
+            rm = required_money(td.group(1)) if td else None
+            if rm:
+                # (1.2.94) kept as 'Required money: @<copper>': the window draws the coin icons; no '(1)' quantity
+                lines.append('Required money: @%d' % rm)
+                continue
             s = text_of(td.group(1)) if td else ''
             s = re.sub(r'\s*\((\d+)\)$', r' (\1)', s)
             if s: lines.append(('Provided: ' if provided else '') + s)

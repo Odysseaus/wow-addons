@@ -59,6 +59,18 @@ h3 = page(5, 'Prov', 'Deliver the crate.<div class="pad"></div>\n\nProvided item
 d3 = b.parse(h3, 5)
 ok(d3['o'] == 'Deliver the crate.' and d3['r'] == ['Provided: Crate (1)'], 'a provided item is labelled, not shown as an objective')
 
+# (1.2.94) a 'Required money' row: the coins, not '40 (1)'
+MONEY_TD = ('<span>Required money: </span><span class="moneygold">40</span><span class="icon-list-quantity-wrapper" data-icon-list-quantity="1">'
+            '&nbsp;(<span class="icon-list-quantity">1</span>)</span>')
+ok(b.required_money(MONEY_TD) == 400000, 'Required money: 40 gold = 400000 copper')
+ok(b.required_money('<span>Required money: </span><span class="moneysilver">10</span><span class="icon-list-quantity-wrapper">(1)</span>') == 1000, 'Required money: 10 silver')
+ok(b.required_money('<span>Required money: </span><span class="moneygold">1,234</span> <span class="moneysilver">5</span> <span class="moneycopper">6</span>') == 12340506, 'gold, silver and copper together')
+ok(b.required_money('<a>Some item</a><span>&nbsp;(1)</span>') is None and b.required_money('<span>Required money: </span>') is None, 'not a money row: None')
+h4 = page(8921, 'Money', 'Bring it.<table class="icon-list"><tbody><tr><th></th><td><a href="/forever/item=1/x" class="q1">Thing</a><span class="icon-list-quantity-wrapper">&nbsp;(<span class="icon-list-quantity">2</span>)</span></td></tr>'
+          '<tr data-icon-list-quantity="1"><th><p>&nbsp;</p></th><td>' + MONEY_TD + '</td></tr></tbody></table><script>x</script>', 'D', '', '', '{"id":8921,"level":60}')
+d4 = b.parse(h4, 8921)
+ok(d4['r'] == ['Thing (2)', 'Required money: @400000'], 'the requirement rows: the item with its count, the money as @copper with no (1)')
+
 # the record: separators never inside a value, only keys with values
 rec = b.record(d)
 ok(rec.count(b.RS) == len([k for k in d if k != 'name']) - 1, 'one field per key, separated by RS')
