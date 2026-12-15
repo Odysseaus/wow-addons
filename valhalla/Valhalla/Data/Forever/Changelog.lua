@@ -4,6 +4,11 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.93", date = "2026-12-15", heads = { [1] = "Added", }, items = {
+		"|cff6e2c0aThe quest chain window shows the money for the whole chain|r, under 'Step 1 of 5' as 'Chain money', with the game's gold, silver and copper icons: the money of each quest of the chain added up, once per step (the quest you did or have in your log, else the step's first; an optional step only when you did it; the other faction's copy of a step is not added). A quest's money comes from your quest log when it is in it, else from what Valhalla saved from Wowhead's WoW Forever quest pages. A quest with no money known is never guessed: the total says '(3 quests not known yet)'.",
+		"The quest details window shows a quest's money as the gold, silver and copper icons instead of the words 'Money:'.",
+		"Valhalla saved more quests' pages from Wowhead: 337 chain quests now have their details and rewards.",
+	} },
 	{ version = "1.2.92", date = "2026-12-15", heads = { [1] = "Fixed", }, items = {
 		"|cff6e2c0aUsing a quest item from the tracker|r (for example Hunting for Ectoplasm) no longer shows 'Valhalla has been blocked from an action only available to the Blizzard UI'. The quest details window used to select a quest in your quest log to read it; it now only reads, and never selects a quest or changes anything the game's quest buttons rely on.",
 		"Quest details for a quest in your log still show its objectives with your progress, its rewards and XP (read by quest ID), and its description (read by its place in the log, and only when the game gives each quest its own text; otherwise the saved Wowhead description shows).",

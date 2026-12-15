@@ -123,6 +123,8 @@ function QD.Static(id)
 	return d or nil
 end
 
+function QD.ForgetStatic() for k in pairs(cache) do cache[k] = nil end end   -- (1.2.93: tests change the data)
+
 function QD.Count()
 	local data = ns.QuestDetailData
 	local n = 0
@@ -232,6 +234,7 @@ function QD.ReadLive(id)
 	end
 	local ready = RewardDataReady(id)
 	if ready or idx then
+		t.rewards = true   -- (1.2.93: the game answered the reward readers: a money of 0 is then known, not missing)
 		t.items = RewardList(Global("GetNumQuestLogRewards"), Global("GetQuestLogRewardInfo"), id)
 		t.choices = RewardList(Global("GetNumQuestLogChoices"), Global("GetQuestLogChoiceInfo"), id)
 		local money, xp = Whole(Call(Global("GetQuestLogRewardMoney"), id)), Whole(Call(Global("GetQuestLogRewardXP"), id))
@@ -329,6 +332,62 @@ function QD.Gather(id)
 end
 
 --------------------------------------------------------------------------------
+-- (1.2.93) The money of a quest, in copper, for the chain's total: the game's own answer for a quest in your log (read by quest
+-- id, as the detail window does), else the saved Wowhead page (Data/Forever/QuestDetails.lua); the log's number wins over the
+-- file's when it has one. 0 is a known "no money" (the game answered the reward readers, or the saved page has the quest's data and
+-- no money); nil is not known (no page saved, the game has not loaded it, in combat for a log quest with no page).
+--------------------------------------------------------------------------------
+function QD.MoneyOf(id)
+	local st = QD.Static(id)
+	local lv = (not InCombat()) and QD.LogIndex(id) and QD.ReadLive(id) or nil
+	if type(lv) ~= "table" then lv = nil end
+	local v = Pick(lv and lv.money, st and st.money)
+	if v ~= nil then return v end
+	if lv and lv.rewards then return 0 end
+	if st and st.level ~= nil then return 0 end   -- (the page's data was read: its level is there; a quest with money has it in the file)
+	return nil
+end
+
+-- the quests that make up a chain for this player and their money: one quest per step (a step's other quests, 'or' paths and the
+-- other faction's copy, are not added up too: the step's quest that is done or in your log, else its first), an optional step
+-- only when you did it or have it, a quest id once. Returns { copper, known, unknown, counted, optional (left out) }
+function QD.ChainMoney(chain)
+	local out = { copper = 0, known = 0, unknown = 0, counted = 0, optional = 0 }
+	if type(chain) ~= "table" or type(chain.steps) ~= "table" then return out end
+	local seen = {}
+	for _, s in ipairs(chain.steps) do
+		local pick = s
+		local function Mine(q) return QC.Done(q.id) or QC.InLog(q.id) end
+		if not Mine(pick) then
+			for _, a in ipairs(s.alt or {}) do if Mine(a) then pick = a break end end
+		end
+		if pick.opt and not Mine(pick) then
+			out.optional = out.optional + 1
+		elseif not seen[pick.id] then
+			seen[pick.id] = true
+			out.counted = out.counted + 1
+			local m = QD.MoneyOf(pick.id)
+			if m then out.copper, out.known = out.copper + m, out.known + 1 else out.unknown = out.unknown + 1 end
+		end
+	end
+	return out
+end
+
+-- the line under the chain window's title: "Chain money: <coins>  (3 quests not known yet)"
+function QD.MoneyLine(m)
+	local body, note
+	if m.unknown == 0 then
+		body = m.copper > 0 and QD.Coins(m.copper) or L["none"]
+	elseif m.known == 0 then
+		body = L["not known yet"]   -- (nothing known: the count in the note would only repeat it)
+	else
+		body = m.copper > 0 and QD.Coins(m.copper) or L["none so far"]
+		note = m.unknown == 1 and L["(1 quest not known yet)"] or L["(%d quests not known yet)"]:format(m.unknown)
+	end
+	return L["Chain money: %s"]:format(body) .. (note and ("  " .. note) or "")
+end
+
+--------------------------------------------------------------------------------
 -- Words
 --------------------------------------------------------------------------------
 
@@ -346,6 +405,20 @@ function QD.Money(copper)
 	if s > 0 then out[#out + 1] = s .. "s" end
 	if c > 0 then out[#out + 1] = c .. "c" end
 	return table.concat(out, " ")
+end
+
+-- (1.2.93) money as the game shows it: the coin textures its own coin strings use (GetCoinTextureString: Interface\MoneyFrame\UI-GoldIcon,
+-- UI-SilverIcon, UI-CopperIcon), a coin left out when it is zero, thousands in the gold. Text only: no game function is called
+QD.COIN_ICONS = { "Interface\\MoneyFrame\\UI-GoldIcon", "Interface\\MoneyFrame\\UI-SilverIcon", "Interface\\MoneyFrame\\UI-CopperIcon" }
+function QD.Coins(copper)
+	copper = Whole(copper)
+	if not copper then return "" end
+	local parts = {}
+	for i, n in ipairs({ math.floor(copper / 10000), math.floor(copper % 10000 / 100), copper % 100 }) do
+		if n > 0 then parts[#parts + 1] = ("%s|T%s:0:0:2:0|t"):format(i == 1 and Thousands(n) or tostring(n), QD.COIN_ICONS[i]) end
+	end
+	if #parts == 0 then parts[1] = ("0|T%s:0:0:2:0|t"):format(QD.COIN_ICONS[3]) end
+	return table.concat(parts, " ")
 end
 
 function QD.ClassNames(cl)
@@ -426,7 +499,7 @@ function QD.Lines(d)
 		for _, it in ipairs(d.items) do Add("item", it.name or "", { item = it }) end
 	end
 	if d.xp then Head() Add("text", L["%s experience"]:format(Thousands(d.xp))) end
-	if d.money then Head() Add("text", L["Money: %s"]:format(QD.Money(d.money))) end
+	if d.money then Head() Add("text", QD.Coins(d.money), { raw = true }) end   -- (1.2.93: the coin icons, no "Money:" label)
 	if d.rep then
 		Head()
 		for _, r in ipairs(d.rep) do
@@ -567,7 +640,7 @@ function QD.Fill()
 			elseif ln.kind == "head" then fs:SetFontObject(GameFontNormal) fs:SetTextColor(head[1], head[2], head[3]) y = y - 4 fs:SetPoint("TOPLEFT", win.child, "TOPLEFT", 0, y)
 			elseif ln.kind == "dim" then fs:SetFontObject(GameFontHighlightSmall) fs:SetTextColor(dim[1], dim[2], dim[3])
 			else fs:SetFontObject(GameFontHighlight) fs:SetTextColor(text[1], text[2], text[3]) end
-			fs:SetText(Esc(ln.text))
+			fs:SetText(ln.raw and ln.text or Esc(ln.text))
 			fs:Show()
 			local h = (fs.GetStringHeight and fs:GetStringHeight()) or 14
 			if type(h) ~= "number" or h < 12 then h = 14 end
@@ -628,6 +701,8 @@ events:SetScript("OnEvent", function(_, event, a1)
 	if event == "QUEST_ACCEPTED" or event == "QUEST_REMOVED" or event == "QUEST_TURNED_IN" then
 		if type(a1) == "number" then live[a1] = nil end
 	end
+	-- (1.2.93) the chain window's money total follows what the game has loaded
+	if (event == "QUEST_DATA_LOAD_RESULT" or event == "PLAYER_REGEN_ENABLED") and QC.ShownFor() then Defer("questchain:money", QC.Fill) end
 	if event == "QUEST_DATA_LOAD_RESULT" then
 		if type(a1) == "number" then live[a1] = nil end
 		if shownFor and a1 == shownFor then Defer("questchain:detail", QD.Refresh) end

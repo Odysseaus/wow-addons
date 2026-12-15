@@ -225,7 +225,7 @@ ok(Has("Level 8") and Has("Requires level 5") and Has("Type: Dungeon"), "level, 
 ok(Has("Starts: Old Pete") and Has("Ends: Young Pete") and Has("This quest starts and ends in Elwynn Forest."), "start and end NPC, the zone")
 ok(Has("A fish story.") and Has("a pipe || in it"), "description (a pipe escaped for the FontString)")
 ok(Has("Find the fish.") and Has("Fish (3)") and Has("Bait (1)"), "objectives and the requirement lines")
-ok(Has("1,700 experience") and Has("Money: 1g 30s") and Has("1,000") == false, "XP and money, whole numbers (13000 copper = 1g 30s)")
+ok(Has("1,700 experience") and Has("1|T") and Has("30|T") and not Has("Money:") and Has("1,000") == false, "XP and money, whole numbers (13000 copper = 1g 30s)")
 ok(Has("75 reputation with Stormwind") and Has("50 reputation lost with Ironforge"), "reputation, with the faction's name")
 ok(Has("You will learn:") and Has("Fishing"), "spells learned")
 ok(Has("Choose one of these:") and Has("You will receive:"), "choose-one items and received items, labelled")
@@ -287,7 +287,7 @@ W.selected, W.selCalls = 4242, {}
 Click(45)
 ok(QD.ShownFor() == 45 and Has("The log's own description."), "in the log: the game's own description")
 ok(Has("The log's objectives.") and Has("Bring 2 fish: 1/2") and Has("Done thing"), "its objectives text, and each objective's progress (C_QuestLog.GetQuestObjectives)")
-ok(Has("1,111 experience") and Has("Money: 2s 50c"), "XP and money from the log (it wins over the file's 900)")
+ok(Has("1,111 experience") and Has("2|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:2:0|t 50|T") and not Has("Money:"), "XP and money from the log (it wins over the file's 900)")
 local it = Items()
 ok(#it == 2 and it[1].item.name == "Log Choice" and it[2].item.id == 777, "reward and choose-one items from the log")
 ok(Has("Source: your quest log, Wowhead (WoW Forever)") or Has("Source: your quest log"), "the source line names the quest log")
@@ -370,7 +370,7 @@ QC.Open(26)
 Click(26)
 ok(QD.ShownFor() == 26 and Has("Forever description.") and Has("Forever objectives."), "in the log, the lookup by id says nothing: the quest is found by walking the log, and its text read by log index")
 ok(Has("Level 5"), "the level comes from the log entry even when only difficultyLevel is there")
-ok(Has("640 experience") and Has("Money: 1s 20c"), "XP and money read by quest id (GetQuestLogRewardXP(questID))")
+ok(Has("640 experience") and Has("1|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:2:0|t 20|T") and not Has("Money:"), "XP and money read by quest id (GetQuestLogRewardXP(questID))")
 local it12 = Items()
 ok(#it12 == 3 and it12[1].item.id == 902 and it12[3].item.id == 901, "choose-one and reward items read by quest id")
 ok(Has("Source: your quest log"), "the source: your quest log")
@@ -390,7 +390,7 @@ Click(40)
 ok(W.requested[2] == 40 and not Has("777 experience"), "not loaded yet: nothing shown that the game has not given")
 W.loaded[40] = true
 Fire("QUEST_DATA_LOAD_RESULT", 40)
-ok(Has("777 experience") and Has("Money: 50s") and #Items() >= 1, "QUEST_DATA_LOAD_RESULT: repainted with the game's rewards")
+ok(Has("777 experience") and Has("50|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:2:0|t") and not Has("Money:") and #Items() >= 1, "QUEST_DATA_LOAD_RESULT: repainted with the game's rewards")
 ok(Has("Source: the game's quest data"), "the source: the game's quest data (not the quest log)")
 ok(not Has("(not used"), "no log text for a quest that is not in the log")
 local asked = #W.requested
@@ -458,13 +458,185 @@ ok(W.selected == 35 and W.selEver == 0, "and still nothing selected")
 GetQuestLogQuestText = keepText
 QD.ForgetIndexTrust()
 
+print("== 15. 1.2.93: the money of the whole chain (coin icons); the detail window shows coin icons, no 'Money:' label")
+local GOLD, SILVER, COPPER = "Interface\\MoneyFrame\\UI-GoldIcon", "Interface\\MoneyFrame\\UI-SilverIcon", "Interface\\MoneyFrame\\UI-CopperIcon"
+local function Coin(g, s, c)
+  local out = {}
+  if g and g > 0 then out[#out + 1] = ("%s|T%s:0:0:2:0|t"):format(tostring(g), GOLD) end
+  if s and s > 0 then out[#out + 1] = ("%d|T%s:0:0:2:0|t"):format(s, SILVER) end
+  if c and c > 0 then out[#out + 1] = ("%d|T%s:0:0:2:0|t"):format(c, COPPER) end
+  return table.concat(out, " ")
+end
+-- the icon string
+ok(QD.Coins(13000) == Coin(1, 30), "Coins: 13000 copper = 1 gold 30 silver, each with its game texture (UI-GoldIcon, UI-SilverIcon), no copper")
+ok(QD.Coins(5) == Coin(0, 0, 5) and QD.Coins(100) == Coin(0, 1) and QD.Coins(10000) == Coin(1), "Coins: a zero coin is left out")
+ok(QD.Coins(0) == ("0|T%s:0:0:2:0|t"):format(COPPER), "Coins: nothing is 0 copper")
+ok(QD.Coins(12345678) == ("1,234|T%s:0:0:2:0|t 56|T%s:0:0:2:0|t 78|T%s:0:0:2:0|t"):format(GOLD, SILVER, COPPER), "Coins: thousands in the gold")
+ok(QD.Coins(nil) == "" and QD.Coins(-5) == "" and QD.Coins(1.5) == "", "Coins: nothing, a negative or a fraction gives no text")
+ok(QD.Coins(13000):find("Interface\\MoneyFrame\\UI-GoldIcon:0:0:2:0|t", 1, true) ~= nil, "Coins: the texture string the game's own coins use")
+
+-- the data: chain 40 (Alliance): 40 g13000 (level known), 35 only a description (money unknown), 37 optional, 45 level 12 and no money (none),
+-- 71 / 72 (an 'or' step), 39
+local Q15 = ns.QuestDetailData.q
+Q15[500] = "dHorde copy" .. RS .. "l10" .. RS .. "g100" QD.ForgetStatic()
+Q15[501] = "dAlliance copy" .. RS .. "l10" .. RS .. "g700" QD.ForgetStatic()
+Q15[502] = "dBoth" .. RS .. "l10" .. RS .. "g50" QD.ForgetStatic()
+local function Fresh(side)
+  W.Reset() W.NewQuestLog() W.faction, W.class = side or "Alliance", "WARRIOR" W.done = {} W.logText = {} W.combat = false
+  for k in pairs(QD.live) do QD.live[k] = nil end
+  QD.ForgetIndexTrust()
+  Start({ enabled = true, chainView = true, detailOnClick = true })
+  QC.Close() QD.Close()
+  QC.Build(ns.QuestChainData, side or "Alliance", "WARRIOR")
+end
+local function Chain(id) return QC.Of(id).chain end
+Fresh()
+local m = QD.ChainMoney(Chain(40))
+ok(m.copper == 13000 and m.known == 2 and m.unknown == 3 and m.counted == 5, "sum: known money added (40: 13000, 45: none), 3 unknown (35, 71, 39), the optional step left out",
+  ("copper %s known %s unknown %s counted %s"):format(m.copper, m.known, m.unknown, m.counted))
+ok(m.optional == 1, "the optional step is counted as left out")
+ok(QD.MoneyLine(m) == "Chain money: " .. Coin(1, 30) .. "  (3 quests not known yet)", "the line: the coins, then the short note with the number of quests not known",
+  QD.MoneyLine(m))
+Q15[39] = "dLast" .. RS .. "l12" .. RS .. "g250" QD.ForgetStatic()
+local m2 = QD.ChainMoney(Chain(40))
+ok(m2.copper == 13250 and m2.unknown == 2, "a quest with its page saved joins the sum (39: 250)")
+-- 1 unknown reads as a singular
+Q15[35] = "dOnly a description." .. RS .. "l9" QD.ForgetStatic()
+local m3 = QD.ChainMoney(Chain(40))
+ok(m3.unknown == 1 and QD.MoneyLine(m3):find("(1 quest not known yet)", 1, true), "one quest not known: '(1 quest not known yet)'")
+-- nothing unknown: no note
+Q15[71] = "dOr" .. RS .. "l10" .. RS .. "g200" QD.ForgetStatic()
+local m4 = QD.ChainMoney(Chain(40))
+ok(m4.unknown == 0 and m4.copper == 13450 and QD.MoneyLine(m4) == "Chain money: " .. Coin(1, 34, 50), "everything known: the total and no note", QD.MoneyLine(m4))
+-- (an 'or' step counts one quest)
+Q15[72] = "dOr other" .. RS .. "l10" .. RS .. "g9000" QD.ForgetStatic()
+ok(QD.ChainMoney(Chain(40)).copper == 13450, "an 'or' step is counted once (the main quest), not both paths")
+W.done[72] = true
+ok(QD.ChainMoney(Chain(40)).copper == 13450 - 200 + 9000, "an 'or' quest you did stands in for its step")
+W.done = {}
+-- an optional step you did counts
+Q15[37] = "dOptional" .. RS .. "l9" .. RS .. "g30" QD.ForgetStatic()
+ok(QD.ChainMoney(Chain(40)).copper == 13450, "an optional step you have not done is not added")
+W.done[37] = true
+ok(QD.ChainMoney(Chain(40)).copper == 13480, "an optional step you did is added")
+W.done = {}
+-- none known / none at all
+ok(QD.MoneyLine({ copper = 0, known = 0, unknown = 4, counted = 4, optional = 0 }) == "Chain money: not known yet", "nothing known: 'not known yet', not a guess")
+ok(QD.MoneyLine({ copper = 0, known = 3, unknown = 0, counted = 3, optional = 0 }) == "Chain money: none", "all known and no money: 'none'")
+ok(QD.MoneyLine({ copper = 0, known = 2, unknown = 2, counted = 4, optional = 0 }):find("none so far", 1, true) ~= nil, "some known with no money and some not known: 'none so far' and the note")
+ok(QD.MoneyOf(999999) == nil, "a quest with no page and not in the log: not known (nil), never 0")
+ok(QD.MoneyOf(700) == nil, "a quest with no data: nil")
+
+-- the player's side: Horde and Alliance copies of one step are not both added up
+Fresh("Alliance")
+ok(QD.ChainMoney(Chain(502)).copper == 750 and QD.ChainMoney(Chain(502)).counted == 2, "Alliance: the Alliance copy (700) and the shared step (50), not the Horde copy")
+Fresh("Horde")
+ok(QD.ChainMoney(Chain(502)).copper == 150 and QD.ChainMoney(Chain(502)).counted == 2, "Horde: the Horde copy (100) and the shared step (50), not the Alliance copy")
+-- one chain with both copies kept (no side set on them): counted once per step, not twice
+do
+  local c = { steps = { { id = 500, name = "a", alt = { { id = 501, name = "b" } } }, { id = 502, name = "c" } }, breaks = {} }
+  ok(QD.ChainMoney(c).copper == 150 and QD.ChainMoney(c).counted == 2, "a step with two copies and no side: one of them, the step's own quest")
+  local twice = { steps = { { id = 500, name = "a" }, { id = 500, name = "a again" } }, breaks = {} }
+  ok(QD.ChainMoney(twice).copper == 100 and QD.ChainMoney(twice).counted == 1, "a quest id is never added twice")
+end
+ok(QD.ChainMoney(nil).copper == 0 and QD.ChainMoney({}).counted == 0, "no chain: nothing")
+
+-- the quest log's number wins over the file's, and a log quest the game answers 0 for is a known none
+Fresh("Alliance")
+W.AddQuest(40, "Elwynn Forest", "A Fishy Peril", 8)
+W.logText[40] = { desc = "Log text.", obj = "Obj.", items = {}, choices = {}, money = 777, xp = 0 }
+ok(QD.MoneyOf(40) == 777, "a quest in your log: the game's money by quest ID (777), not the file's 13000")
+W.AddQuest(35, "Elwynn Forest", "Further Concerns", 9)
+W.logText[35] = { desc = "x", obj = "y", items = {}, choices = {}, money = 0, xp = 0 }
+Q15[35] = "dOnly a description." QD.ForgetStatic()
+for k in pairs(QD.live) do QD.live[k] = nil end
+ok(QD.MoneyOf(35) == 0, "a log quest with no money and no page: the game answered, so none (0), not unknown")
+W.combat = true
+for k in pairs(QD.live) do QD.live[k] = nil end
+ok(QD.MoneyOf(40) == 13000, "in combat the log is not read: the file's number")
+ok(QD.MoneyOf(35) == nil, "in combat a log quest with no page: not known")
+W.combat = false
+ok(W.selEver == 0 and #W.selCalls == 0, "and no quest was ever selected (the total only reads)")
+Fresh("Alliance")
+
+-- the chain window: the line under the step count; the rows move down; nothing known says so
+W.AddQuest(45, "Elwynn Forest", "Discover Rolf's Fate", 12)
+W.logText[45] = { desc = "t", obj = "o", items = {}, choices = {}, money = 0, xp = 0 }
+QC.Open(45)
+local win15 = QC.Window()
+ok(win15.money and win15.money._shown ~= false and win15.money._text == "Chain money: " .. Coin(1, 34, 50) .. "  (1 quest not known yet)", "the chain window shows the money line", tostring(win15.money and win15.money._text))
+local r40 = RowFor(40)
+local firstY
+for _, pt in ipairs(r40._points) do if pt[1] == "TOPLEFT" then firstY = pt[5] end end
+ok(firstY == -(win15.top or 0) - 52 - QC.MONEY_H, "the rows start below the money line", tostring(firstY))
+QC.Close()
+Q15[39], Q15[71], Q15[72], Q15[37] = nil, nil, nil, nil QD.ForgetStatic() QD.ForgetStatic()
+for k in pairs(QD.live) do QD.live[k] = nil end
+for _, k in ipairs({ 35, 45 }) do W.Drop(k) end
+Fresh("Alliance")
+QC.Open(40)
+ok(QC.Window().money._text:find("quests not known yet)", 1, true) and QC.Window().money._text:find(Coin(1, 30), 1, true), "known total with the note in the window: " .. tostring(QC.Window().money._text))
+-- money arrives later (the game loads a quest's data): the window follows
+W.AddQuest(71, "Elwynn Forest", "Report to Thomas", 10)
+W.logText[71] = { desc = "t", obj = "o", items = {}, choices = {}, money = 5000, xp = 0 }
+local before = QC.Window().money._text
+Fire("QUEST_DATA_LOAD_RESULT", 71)
+ok(QC.Window().money._text ~= before and QC.Window().money._text:find(Coin(1, 80), 1, true), "QUEST_DATA_LOAD_RESULT: the chain's money line repainted")
+QC.Close()
+
+-- the detail window: coin icons instead of the 'Money:' label
+Fresh("Alliance")
+QC.Open(40) Click(40)
+ok(Has(Coin(1, 30)) and not Has("Money:"), "detail window: the coins (1g 30s as icons), no 'Money:' label")
+ok(Has("1|T" .. GOLD), "the coin text reaches the window's text raw (its | is not doubled)")
+do
+  local found
+  for _, fs in ipairs(QD.pools.text) do if fs._text == Coin(1, 30) then found = fs end end
+  ok(found ~= nil, "the money line is its own line: only the icons")
+end
+Fresh("Alliance")
+
+-- the shipped data: A Supernatural Device's chain
+do
+  local shippedNs = { QuestDetailData = nil }
+  local saved15 = ns.QuestDetailData
+  assert(loadfile(root .. "Data/Forever/QuestDetails.lua"))("Valhalla", ns)
+  local real = ns.QuestDetailData
+  ns.QuestDetailData = real
+  local savedChains = ns.QuestChainData
+  ns.QuestChainData = shipped
+  QC.Build(shipped, "Alliance", "WARRIOR")
+  W.Reset() W.NewQuestLog() W.done = {}
+  for k in pairs(QD.live) do QD.live[k] = nil end
+  local entry = QC.Of(8924)
+  ok(entry ~= nil and #entry.chain.steps == 5, "A Supernatural Device's chain is there for an Alliance player: 5 steps")
+  local mm = QD.ChainMoney(entry.chain)
+  local want, wantKnown = 0, 0
+  for _, s in ipairs(entry.chain.steps) do
+    local d = QD.Decode(real.q[s.id])
+    if d then wantKnown = wantKnown + 1 want = want + (d.money or 0) end
+  end
+  ok(mm.counted == 5 and mm.known == wantKnown and mm.copper == want, ("the shipped chain: the sum of its saved pages' money (%d copper, %d of 5 known)"):format(mm.copper, mm.known))
+  ok(mm.copper > 0, "and it pays money")
+  local horde = QC.Build(shipped, "Horde", "WARRIOR") and QC.Of(8924)
+  local mh = QD.ChainMoney(horde.chain)
+  ok(mh.counted == 5, "Horde: also 5 quests (8923 stands in for 8922), not 6")
+  QC.Build(shipped, "Alliance", "WARRIOR")
+  ns.QuestChainData, ns.QuestDetailData = savedChains, saved15
+end
+Fresh("Alliance")
+local src15 = Slurp(root .. "Objectives/QuestChainDetail.lua")
+ok(not src15:find("SetSelectedQuest%(") and not src15:find("SelectQuestLogEntry"), "the money code is read only: no quest-selecting call")
+local srcQC = Slurp(root .. "Objectives/QuestChains.lua")
+ok(srcQC:find("QD.ChainMoney", 1, true) ~= nil, "the chain window asks for the chain's money")
+
 print("== 11. the TOC, the version, the changelog")
 local toc = Slurp(root .. "Valhalla.toc")
 local a, c, e1 = toc:find("Data\\Forever\\QuestDetails.lua", 1, true), toc:find("Objectives\\QuestChains.lua", 1, true), toc:find("Objectives\\QuestChainDetail.lua", 1, true)
 ok(a and c and e1 and a < e1 and c < e1, "TOC: the data file, then the chain window, then the detail window")
-ok(toc:find("## Version: 1.2.92", 1, true) ~= nil, "TOC: version 1.2.92")
+ok(toc:find("## Version: 1.2.93", 1, true) ~= nil, "TOC: version 1.2.93")
 local cl = Slurp(root .. "Data/Forever/Changelog.lua")
-ok(cl:find('version = "1.2.92"', 1, true) and cl:find('version = "1.2.91"', 1, true) and cl:find('version = "1.2.90"', 1, true) and cl:find("Quest details", 1, true) and cl:find('version = "1.2.89"', 1, true), "changelog has 1.2.92, 1.2.91, 1.2.90 (quest details) and keeps 1.2.89")
+ok(cl:find('version = "1.2.93"', 1, true) and cl:find('version = "1.2.92"', 1, true) and cl:find('version = "1.2.91"', 1, true) and cl:find('version = "1.2.90"', 1, true) and cl:find("Quest details", 1, true) and cl:find('version = "1.2.89"', 1, true), "changelog has 1.2.92, 1.2.91, 1.2.90 (quest details) and keeps 1.2.89")
 
 print(("\n%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

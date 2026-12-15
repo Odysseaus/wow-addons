@@ -39,6 +39,7 @@ ns.QuestChains = QC
 
 QC.BUTTON = 18
 QC.ROW_H = 20
+QC.MONEY_H = 16   -- (1.2.93) the money line under the step count
 QC.INDENT = 18
 QC.WIDTH = 340
 QC.TEXTURE = (ns.Media and ns.Media.path or "Interface\\AddOns\\Valhalla\\Media\\") .. "Textures\\ValhallaChain"
@@ -213,6 +214,12 @@ local function Make()
 	win.sub = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	win.sub:SetPoint("TOPLEFT", win.head, "BOTTOMLEFT", 0, -4)
 	win.sub:SetJustifyH("LEFT")
+	-- (1.2.93) the money of the whole chain, under "Step 1 of 5": the coin icons
+	win.money = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	win.money:SetPoint("TOPLEFT", win.sub, "BOTTOMLEFT", 0, -3)
+	win.money:SetPoint("RIGHT", win, "RIGHT", -14, 0)   -- (cut off at the window edge, never past it)
+	win.money:SetJustifyH("LEFT")
+	win.money:SetWordWrap(false)
 	win.foot = win:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	win.foot:SetJustifyH("LEFT")
 	win.foot:SetText(L["Grey: done. Order: Wowhead (WoW Forever)."])
@@ -274,6 +281,17 @@ function QC.Fill()
 	local d = th.dim or { 0.72, 0.63, 0.45 }
 	win.sub:SetTextColor(d[1], d[2], d[3])
 	local y = -(win.top or 0) - 52
+	-- (1.2.93) what the whole chain pays in money (QuestChainDetail.lua: the log's number, else the saved page; never guessed)
+	local QD = mod.QD
+	if QD and QD.ChainMoney and QD.MoneyLine then
+		win.money:SetText(QD.MoneyLine(QD.ChainMoney(entry.chain)))
+		win.money:SetTextColor(d[1], d[2], d[3])
+		win.money:Show()
+		y = y - QC.MONEY_H
+	else
+		win.money:SetText("")
+		win.money:Hide()
+	end
 	for i, ln in ipairs(list) do
 		local r = Line(i)
 		r:ClearAllPoints()
