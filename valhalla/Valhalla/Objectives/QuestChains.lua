@@ -76,10 +76,10 @@ end
 local function KeepStep(s, c, side, class)
 	local alts = {}
 	for _, a in ipairs(s.alt or {}) do
-		if type(a) == "table" and type(a[1]) == "number" and For(a, c, side, class) then alts[#alts + 1] = { id = a[1], name = a[2] or "", opt = a.opt and true or nil } end
+		if type(a) == "table" and type(a[1]) == "number" and For(a, c, side, class) then alts[#alts + 1] = { id = a[1], name = a[2] or "", opt = a.opt and true or nil, side = a.side, class = a.class } end
 	end
 	local main
-	if type(s[1]) == "number" and For(s, c, side, class) then main = { id = s[1], name = s[2] or "", opt = s.opt and true or nil }
+	if type(s[1]) == "number" and For(s, c, side, class) then main = { id = s[1], name = s[2] or "", opt = s.opt and true or nil, side = s.side, class = s.class }
 	elseif #alts > 0 then main = table.remove(alts, 1) end
 	if not main then return nil end
 	main.alt = #alts > 0 and alts or nil
@@ -103,7 +103,7 @@ function QC.Build(data, side, class)
 				if at and at > 0 and at < #steps then breaks[at] = true end
 			end
 			if #steps >= 2 then
-				local chain = { steps = steps, breaks = breaks, src = c.src }
+				local chain = { steps = steps, breaks = breaks, src = c.src, side = c.side, class = c.class }
 				chains[#chains + 1] = chain
 				-- (a quest in two chains, two series joined to one: the chain that shows more steps)
 				local function Put(id, i, alt)
@@ -146,7 +146,9 @@ function QC.Done(id)
 end
 function QC.InLog(id)
 	local C = rawget(_G, "C_QuestLog")
-	return C and C.GetLogIndexForQuestID and Call(C.GetLogIndexForQuestID, id) ~= nil or false
+	if not (C and C.GetLogIndexForQuestID) then return false end
+	local i = Call(C.GetLogIndexForQuestID, id)
+	return type(i) == "number" and i > 0
 end
 
 -- what the window shows for a chain, from the quest clicked: rows in order (steps, their 'or' quests

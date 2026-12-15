@@ -4,6 +4,10 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.91", date = "2026-12-15", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aQuest details|r now read your quest log the way this game wants it: a quest in your log shows its own description, objectives, rewards and XP (the log's text is read by the quest's place in the log, the rewards by quest ID), and a quest you have not taken shows the game's own rewards when the game has them, then what Valhalla saved from Wowhead's WoW Forever quest pages.",
+		"|cff6e2c0aRequirements|r show for every quest in the chain, whatever your progress or whether it is done: the quest before it (marked done when it is), the next quest, 'Or' quests, optional, faction and class, and the level and who starts and ends it where known. Valhalla saved more quests' pages from Wowhead.",
+	} },
 	{ version = "1.2.90", date = "2026-12-15", heads = { [1] = "New", }, items = {
 		"|cff6e2c0aQuest details in the quest chain window|r. Click any quest in the quest chain window and a second window opens to its right with that quest's description, objectives, requirements (level, the level it needs, who starts and ends it, the zone, the quest before it in the chain) and rewards (items, choose-one items, XP, money, reputation). A quest in your log shows the game's own text and rewards; the others show what Valhalla saved from Wowhead's WoW Forever quest pages. Anything not known is left out, never guessed, and a quest with nothing saved says so. Click another quest to switch; the same quest again does nothing; the X or Escape closes it, and so does closing the chain window. Setting: Quest details on click (on at first), in the quest log's gear menu and in Valhalla's menu next to Chain quest view. Combat: the log's own text waits until combat ends.",
 	} },

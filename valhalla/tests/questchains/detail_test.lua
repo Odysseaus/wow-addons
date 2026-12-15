@@ -1,4 +1,4 @@
--- Box tests for Valhalla/Objectives/QuestChainDetail.lua (1.2.90, the quest details window beside the chain window). Lua 5.1.
+-- Box tests for Valhalla/Objectives/QuestChainDetail.lua (1.2.90 and 1.2.91, the quest details window beside the chain window). Lua 5.1.
 -- Run: lua valhalla/tests/questchains/detail_test.lua [path to Valhalla/]
 local here = (arg[0] or ""):match("^(.*[/\\])") or "./"
 local root = arg[1] or (here .. "../../Valhalla/")
@@ -330,13 +330,108 @@ ok(not code:find("hooksecurefunc", 1, true) and not code:find("SetAttribute", 1,
 ok(not code:find("wowhead.com", 1, true) and not code:find("http", 1, true), "no web address in the code (nothing fetched at runtime)")
 ok(not Slurp(root .. "Data/Forever/QuestDetails.lua"):find("Questie", 1, true), "the data file has no Questie data")
 
+
+---------------------------------------------------------------------------
+print("== 12. a Forever-style client (1.2.91): the log is read by index and by quest id; requirements for every quest")
+W.Reset()
+W.NewQuestLog()
+W.faction, W.class = "Alliance", "WARRIOR"
+Start({ enabled = true, chainView = true, detailOnClick = true })
+-- the stubs of this section: the text reader wants the log INDEX (no index and a selection of another quest: nothing); the reward
+-- readers want the QUEST ID; the lookup by id says nothing (so the tracker's own walk of the log has to find the quest)
+local saved = { C_QuestLog.GetLogIndexForQuestID, C_QuestLog.GetInfo, GetQuestLogQuestText, GetNumQuestLogRewards, GetQuestLogRewardInfo,
+  GetNumQuestLogChoices, GetQuestLogChoiceInfo, GetQuestLogRewardMoney, GetQuestLogRewardXP }
+W.lookupWorks, W.loaded, W.requested, W.reads = false, {}, {}, {}
+C_QuestLog.GetLogIndexForQuestID = function(id)
+  if not W.lookupWorks then return nil end
+  for i, x in ipairs(W.order) do if x == id and W.quests[id] then return i end end return nil
+end
+C_QuestLog.GetInfo = function(i) local id = W.order[i] local q = id and W.quests[id] return q and { questID = id, title = q.title, difficultyLevel = q.level, isHeader = false } end
+C_QuestLog.RequestLoadQuestByID = function(id) W.requested[#W.requested + 1] = id end
+function HaveQuestRewardData(id) return W.loaded[id] == true end
+function GetQuestLogQuestText(idx) W.reads[#W.reads + 1] = "text:" .. tostring(idx) local id = idx and W.order[idx] local t = id and W.logText[id] if t then return t.desc, t.obj end return "", "" end
+function GetNumQuestLogRewards(id) local t = id and W.loaded[id] and W.logText[id] return t and t.items and #t.items or 0 end
+function GetQuestLogRewardInfo(i, id) local e = W.logText[id].items[i] return e[1], e[2], e[3], e[4], e[5], e[6] end
+function GetNumQuestLogChoices(id) local t = id and W.loaded[id] and W.logText[id] return t and t.choices and #t.choices or 0 end
+function GetQuestLogChoiceInfo(i, id) local e = W.logText[id].choices[i] return e[1], e[2], e[3], e[4], e[5], e[6] end
+function GetQuestLogRewardMoney(id) local t = id and W.loaded[id] and W.logText[id] return t and t.money or 0 end
+function GetQuestLogRewardXP(id) local t = id and W.loaded[id] and W.logText[id] return t and t.xp or 0 end
+
+W.done = {}
+W.AddQuest(29, "Teldrassil", "Trial of the Lake", 12)
+W.AddQuest(26, "Teldrassil", "A Lesson to Learn", 5)
+W.logText[26] = { desc = "Forever description.", obj = "Forever objectives.", items = { { "Moon Staff", 1, 1, 3, true, 901 } }, choices = { { "Pick A", 1, 1, 2, true, 902 }, { "Pick B", 1, 1, 2, true, 903 } }, money = 120, xp = 640 }
+W.loaded[26] = true
+W.selected, W.selCalls = 4242, {}
+QC.Build(ns.QuestChainData, "Alliance", "DRUID")
+QC.Open(26)
+Click(26)
+ok(QD.ShownFor() == 26 and Has("Forever description.") and Has("Forever objectives."), "in the log, the lookup by id says nothing: the quest is found by walking the log, and its text read by log index")
+ok(Has("Level 5"), "the level comes from the log entry even when only difficultyLevel is there")
+ok(Has("640 experience") and Has("Money: 1s 20c"), "XP and money read by quest id (GetQuestLogRewardXP(questID))")
+local it12 = Items()
+ok(#it12 == 3 and it12[1].item.id == 902 and it12[3].item.id == 901, "choose-one and reward items read by quest id")
+ok(Has("Source: your quest log"), "the source: your quest log")
+ok(W.selCalls[1] == 26 and W.selected == 4242, "the log's selection restored", table.concat(W.selCalls, ","))
+ok(W.reads[1] == "text:2", "the text reader was given the quest's log index", tostring(W.reads[1]))
+ok(not Has("Not known yet"), "no 'Not known yet' for a quest in the log")
+
+-- a quest NOT in the log: its rewards by quest id once the game has them, no selection
+W.logText[40] = { desc = "(not used: not in the log)", obj = "", items = { { "Fish Hat", 1, 1, 3, true, 921 } }, choices = {}, money = 5000, xp = 777 }
+QC.Close() QC.Build(ns.QuestChainData, "Alliance", "WARRIOR") QC.Open(45)
+W.selCalls, W.reads, W.requested = {}, {}, {}
+W.loaded[40] = false
+Click(35)
+ok(#W.selCalls == 0 and #W.reads == 0, "a quest not in the log: the log's selection and text reader are not touched")
+ok(W.requested[1] == 35, "the game's data for it is asked for (C_QuestLog.RequestLoadQuestByID)")
+Click(40)
+ok(W.requested[2] == 40 and not Has("777 experience"), "not loaded yet: nothing shown that the game has not given")
+W.loaded[40] = true
+Fire("QUEST_DATA_LOAD_RESULT", 40)
+ok(Has("777 experience") and Has("Money: 50s") and #Items() >= 1, "QUEST_DATA_LOAD_RESULT: repainted with the game's rewards")
+ok(Has("Source: the game's quest data"), "the source: the game's quest data (not the quest log)")
+ok(not Has("(not used"), "no log text for a quest that is not in the log")
+local asked = #W.requested
+QD.Close() Click(40)
+ok(#W.requested == asked, "asked once, not at every click")
+
+print("== 13. requirements for every quest, whatever the player's progress")
+W.done = {}
+local function Req(id) QD.Close() Click(id) return Joined() end
+local r39 = Req(39)
+ok(Has("Requirements") and Has("After: Report to Thomas") and Has("Faction: Alliance"), "a late quest, nothing done: the quest before it and the faction")
+ok(Has("Not known yet"), "no description or rewards for it: 'Not known yet', next to its requirements")
+W.done = { [71] = true, [39] = true }
+r39 = Req(39)
+ok(Has("Requirements") and Has("After: Report to Thomas  (done)"), "that quest done, and the one before it done: the requirements are still there, with the state of the one before it")
+W.done = {}
+local r37 = Req(37)
+ok(Has("Optional quest") and Has("After: Further Concerns"), "an optional step: marked, and what comes before it")
+Req(72)
+ok(Has("Or: Report to Thomas"), "a quest that stands in for another one: 'Or: <the other>'")
+ok(Has("After: Discover Rolf's Fate"), "its step's predecessor")
+Req(40)
+ok(Has("First quest of this chain") and Has("Level 8") and Has("Requires level 5"), "the first quest: said so, with the file's levels")
+ok(Has("Next in the chain: Further Concerns"), "the next quest in the chain")
+QC.Close() QC.Build(ns.QuestChainData, "Alliance", "DRUID") QC.Open(26) Req(29)
+ok(Has("Faction: Alliance") and Has("Class: Druid"), "a class chain: its faction and class")
+ok(Has("After: A Lesson to Learn"), "and the quest before it")
+-- a quest the game numbers 0 for 'not in the log'
+local zero = C_QuestLog.GetLogIndexForQuestID
+C_QuestLog.GetLogIndexForQuestID = function() return 0 end
+ok(QC.InLog(26) == false, "a lookup that answers 0 means: not in the log")
+C_QuestLog.GetLogIndexForQuestID = zero
+
+C_QuestLog.GetLogIndexForQuestID, C_QuestLog.GetInfo, GetQuestLogQuestText, GetNumQuestLogRewards, GetQuestLogRewardInfo,
+  GetNumQuestLogChoices, GetQuestLogChoiceInfo, GetQuestLogRewardMoney, GetQuestLogRewardXP = (table.unpack or unpack)(saved)
+
 print("== 11. the TOC, the version, the changelog")
 local toc = Slurp(root .. "Valhalla.toc")
 local a, c, e1 = toc:find("Data\\Forever\\QuestDetails.lua", 1, true), toc:find("Objectives\\QuestChains.lua", 1, true), toc:find("Objectives\\QuestChainDetail.lua", 1, true)
 ok(a and c and e1 and a < e1 and c < e1, "TOC: the data file, then the chain window, then the detail window")
-ok(toc:find("## Version: 1.2.90", 1, true) ~= nil, "TOC: version 1.2.90")
+ok(toc:find("## Version: 1.2.91", 1, true) ~= nil, "TOC: version 1.2.91")
 local cl = Slurp(root .. "Data/Forever/Changelog.lua")
-ok(cl:find('version = "1.2.90"', 1, true) and cl:find("Quest details", 1, true) and cl:find('version = "1.2.89"', 1, true), "changelog has 1.2.90 (quest details) and keeps 1.2.89")
+ok(cl:find('version = "1.2.91"', 1, true) and cl:find('version = "1.2.90"', 1, true) and cl:find("Quest details", 1, true) and cl:find('version = "1.2.89"', 1, true), "changelog has 1.2.91, 1.2.90 (quest details) and keeps 1.2.89")
 
 print(("\n%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

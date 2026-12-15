@@ -139,11 +139,53 @@ QD.live = live
 
 local function Global(name) local f = rawget(_G, name) return type(f) == "function" and f or nil end
 
-local function Reward(infoFn, count)
+-- where the quest is in the log (its index), else nil: the quest log's own lookup first, then the walk the tracker makes
+-- (Objectives.lua ReadLog: C_QuestLog.GetNumQuestLogEntries / GetInfo) in case a client answers the lookup with nothing
+function QD.LogIndex(id)
+	local C = rawget(_G, "C_QuestLog")
+	if not C then return nil end
+	local i = C.GetLogIndexForQuestID and Call(C.GetLogIndexForQuestID, id)
+	if type(i) == "number" and i > 0 then return i end
+	if C.GetNumQuestLogEntries and C.GetInfo then
+		local n = Call(C.GetNumQuestLogEntries)
+		for k = 1, (type(n) == "number" and n or 0) do
+			local info = Call(C.GetInfo, k)
+			if type(info) == "table" and not info.isHeader and info.questID == id then return k end
+		end
+	end
+	return nil
+end
+
+-- the game's reward data for a quest is loaded (or this client can't be asked)
+local function RewardDataReady(id)
+	local have = Global("HaveQuestRewardData")
+	if not have then return true end
+	return Call(have, id) and true or false
+end
+
+-- ask the game for a quest's data once in a while (Objectives.lua's way: C_QuestLog.RequestLoadQuestByID); QUEST_DATA_LOAD_RESULT
+-- repaints the window
+local asked = {}
+local function RequestData(id)
+	local C = rawget(_G, "C_QuestLog")
+	if not (C and C.RequestLoadQuestByID) or InCombat() then return end
+	local now = (rawget(_G, "GetTime") and GetTime()) or 0
+	if asked[id] and now - asked[id] < 30 then return end
+	asked[id] = now
+	pcall(C.RequestLoadQuestByID, id)
+end
+
+-- the quest's reward items (fixed or choose-one) by quest id, the way the game's own panels and ForeverDungeonJournal read them:
+-- GetNumQuestLogRewards(questID) / GetQuestLogRewardInfo(i, questID); selected: also the forms with no quest id (the log's selection)
+local function RewardList(countFn, infoFn, id, selected)
 	local out = {}
-	if not infoFn then return out end
+	if not (countFn and infoFn) then return out end
+	local count = Whole(Call(countFn, id))
+	local byID = count and count > 0
+	if not byID and selected then count = Whole(Call(countFn)) end
 	for i = 1, count or 0 do
-		local name, _, n, quality, _, itemID = ns.Util.CallAll(infoFn, i)
+		local name, _, n, quality, _, itemID
+		if byID then name, _, n, quality, _, itemID = ns.Util.CallAll(infoFn, i, id) else name, _, n, quality, _, itemID = ns.Util.CallAll(infoFn, i) end
 		if type(itemID) == "number" and itemID > 0 then
 			out[#out + 1] = { id = itemID, count = Whole(n) or 1, quality = Whole(quality), name = type(name) == "string" and name ~= "" and name or nil }
 		end
@@ -151,41 +193,59 @@ local function Reward(infoFn, count)
 	return out
 end
 
--- the quest's own text and rewards: {description, objectives, items, choices, xp, money}; nil when it is not in the log
--- or the log says nothing; false when combat holds it back
-function QD.ReadLog(id)
-	if not QC.InLog(id) then return nil end
+-- the quest's own text and rewards: {description, objectives, items, choices, xp, money, inLog, complete}; nil when the game says
+-- nothing; false when combat holds it back.
+--   text (a quest in the log): GetQuestLogQuestText(logIndex), with the log's selection on that quest (C_QuestLog.SetSelectedQuest, put
+--     back after, as ForeverDungeonJournal and Lore Forever read it); only out of combat;
+--   rewards (any quest the game has the data of): the readers asked by quest id (GetQuestLogRewardXP(questID) ...), no selection; the
+--     data is asked for first (RequestLoadQuestByID) when the game has not got it.
+function QD.ReadLive(id)
 	if live[id] then return live[id] end
 	if InCombat() then return false end
 	local C = rawget(_G, "C_QuestLog")
-	if not (C and C.SetSelectedQuest and C.GetSelectedQuest) then return nil end
-	local t = {}
+	local idx = QD.LogIndex(id)
+	local t = { inLog = idx ~= nil }
+	local selected = false
 	QD.reading = true
-	local prev = Call(C.GetSelectedQuest)
-	local ok = pcall(C.SetSelectedQuest, id)
-	if ok then
-		local desc, obj = Call(Global("GetQuestLogQuestText"))
+	local prev
+	if idx and C and C.SetSelectedQuest then
+		prev = C.GetSelectedQuest and Call(C.GetSelectedQuest)
+		pcall(C.SetSelectedQuest, id)
+		selected = not C.GetSelectedQuest or Call(C.GetSelectedQuest) == id
+	end
+	if idx then
+		local text = Global("GetQuestLogQuestText")
+		local desc, obj = Call(text, idx)
+		if not (type(desc) == "string" and Trim(desc) ~= "") and not (type(obj) == "string" and Trim(obj) ~= "") and selected then desc, obj = Call(text) end
 		if type(desc) == "string" and Trim(desc) ~= "" then t.description = Trim(desc) end
 		if type(obj) == "string" and Trim(obj) ~= "" then t.objectives = Trim(obj) end
-		t.items = Reward(Global("GetQuestLogRewardInfo"), Whole(Call(Global("GetNumQuestLogRewards"))))
-		t.choices = Reward(Global("GetQuestLogChoiceInfo"), Whole(Call(Global("GetNumQuestLogChoices"))))
-		local money, xp = Whole(Call(Global("GetQuestLogRewardMoney"))), Whole(Call(Global("GetQuestLogRewardXP")))
+	end
+	local ready = RewardDataReady(id)
+	if ready or idx then
+		t.items = RewardList(Global("GetNumQuestLogRewards"), Global("GetQuestLogRewardInfo"), id, selected)
+		t.choices = RewardList(Global("GetNumQuestLogChoices"), Global("GetQuestLogChoiceInfo"), id, selected)
+		local money, xp = Whole(Call(Global("GetQuestLogRewardMoney"), id)), Whole(Call(Global("GetQuestLogRewardXP"), id))
+		if selected and not (money and money > 0) then money = Whole(Call(Global("GetQuestLogRewardMoney"))) end
+		if selected and not (xp and xp > 0) then xp = Whole(Call(Global("GetQuestLogRewardXP"))) end
 		if money and money > 0 then t.money = money end
 		if xp and xp > 0 then t.xp = xp end
 	end
-	pcall(C.SetSelectedQuest, (type(prev) == "number" and prev) or 0)
+	if idx and C and C.SetSelectedQuest then pcall(C.SetSelectedQuest, (type(prev) == "number" and prev) or 0) end
 	QD.reading = false
-	if not ok then return nil end
-	if #t.items == 0 then t.items = nil end
-	if #t.choices == 0 then t.choices = nil end
-	if t.description or t.objectives or t.items or t.choices or t.money or t.xp then live[id] = t return t end
-	return nil
+	if t.items and #t.items == 0 then t.items = nil end
+	if t.choices and #t.choices == 0 then t.choices = nil end
+	if not ready then RequestData(id) end
+	t.found = (t.description or t.objectives or t.items or t.choices or t.money or t.xp) and true or false
+	-- (kept once whole: the text when it is in the log, the rewards when the game has them; else asked again next time)
+	if ready and (t.description or not idx) and t.found then live[id] = t end
+	return t.found and t or nil
 end
+QD.ReadLog = QD.ReadLive
 
 -- the log's objectives with their progress (no selection)
 function QD.Progress(id)
 	local C = rawget(_G, "C_QuestLog")
-	if not (C and C.GetQuestObjectives and QC.InLog(id)) then return nil end
+	if not (C and C.GetQuestObjectives and QD.LogIndex(id)) then return nil end
 	local list = Call(C.GetQuestObjectives, id)
 	if type(list) ~= "table" then return nil end
 	local out = {}
@@ -195,12 +255,14 @@ function QD.Progress(id)
 	return #out > 0 and out or nil
 end
 
-local function LogLevel(id)
+-- the quest's level from its log entry (the tracker's reading: difficultyLevel, else level)
+local function LogLevel(idx)
 	local C = rawget(_G, "C_QuestLog")
-	if not (C and C.GetLogIndexForQuestID and C.GetInfo) then return nil end
-	local idx = Call(C.GetLogIndexForQuestID, id)
-	local info = idx and Call(C.GetInfo, idx)
-	return type(info) == "table" and Whole(info.level) or nil
+	local info = idx and C and C.GetInfo and Call(C.GetInfo, idx)
+	if type(info) ~= "table" then return nil end
+	local lv = Whole(info.level)
+	if not lv or lv == 0 then lv = Whole(info.difficultyLevel) end
+	return lv and lv > 0 and lv or nil
 end
 
 --------------------------------------------------------------------------------
@@ -209,30 +271,40 @@ end
 
 local function Pick(a, b) if a ~= nil then return a end return b end
 
--- the line of the chain this quest is on (its name, its step, the quest before it)
+-- the line of the chain this quest is on (its name, its step, the quests next to it): all from the chain data itself
 function QD.ChainInfo(id)
 	local entry = QC.Of(id)
 	if not entry then return nil end
-	local steps = entry.chain.steps
+	local chain = entry.chain
+	local steps = chain.steps
 	local step = steps[entry.step]
-	local name
-	if step and step.id == id then name = step.name
-	elseif step then for _, a in ipairs(step.alt or {}) do if a.id == id then name = a.name end end end
-	local prev = steps[entry.step - 1]
-	return { name = name or "", step = entry.step, steps = #steps, opt = step and step.opt, alt = entry.alt, prev = prev and prev.name or nil, prevID = prev and prev.id or nil }
+	local name, own
+	local others = {}
+	if step then
+		if step.id == id then name, own = step.name, step
+		else for _, a in ipairs(step.alt or {}) do if a.id == id then name, own = a.name, a end end end
+		-- the quests that can stand in this step instead of it
+		if step.id ~= id then others[#others + 1] = step.name end
+		for _, a in ipairs(step.alt or {}) do if a.id ~= id then others[#others + 1] = a.name end end
+	end
+	local prev, nxt = steps[entry.step - 1], steps[entry.step + 1]
+	return { name = name or "", step = entry.step, steps = #steps, opt = own and own.opt or (step and step.opt), alt = entry.alt, others = #others > 0 and others or nil,
+		prev = prev and prev.name or nil, prevID = prev and prev.id or nil, next = nxt and nxt.name or nil,
+		side = (own and own.side) or chain.side, class = (own and own.class) or chain.class }
 end
 
 -- every field with its source: { name, level, ..., from = { log = true, wowhead = true }, waiting = true (combat) }
 function QD.Gather(id)
 	local info = QD.ChainInfo(id)
 	local st = QD.Static(id)
-	local lv = QD.ReadLog(id)
-	local d = { id = id, chain = info, from = {}, inLog = QC.InLog(id), done = QC.Done(id) }
+	local lv = QD.ReadLive(id)
+	local idx = QD.LogIndex(id)
+	local d = { id = id, chain = info, from = {}, inLog = idx ~= nil, done = QC.Done(id) }
 	if lv == false then d.waiting = true lv = nil end
 	local function Take(field, a, b)
 		local v = Pick(a, b)
 		if v ~= nil then d[field] = v end
-		if a ~= nil then d.from.log = true elseif b ~= nil then d.from.wowhead = true end
+		if a ~= nil then d.from[(lv and lv.inLog) and "log" or "game"] = true elseif b ~= nil then d.from.wowhead = true end
 	end
 	Take("description", lv and lv.description, st and st.description)
 	Take("objectives", lv and lv.objectives, st and st.objectives)
@@ -240,12 +312,13 @@ function QD.Gather(id)
 	Take("choices", lv and lv.choices, st and st.choices)
 	Take("xp", lv and lv.xp, st and st.xp)
 	Take("money", lv and lv.money, st and st.money)
-	Take("level", d.inLog and LogLevel(id) or nil, st and st.level)
+	local lvl = idx and LogLevel(idx)
+	if lvl then d.level, d.from.log = lvl, true elseif st and st.level then d.level, d.from.wowhead = st.level, true end
 	for _, k in ipairs({ "lines", "minLevel", "type", "race", "class", "start", "finish", "zone", "rep", "learn" }) do
 		if st and st[k] ~= nil then d[k] = st[k] d.from.wowhead = true end
 	end
 	d.progress = QD.Progress(id)
-	d.known = d.from.log or d.from.wowhead or false
+	d.known = d.from.log or d.from.game or d.from.wowhead or false
 	return d
 end
 
@@ -269,6 +342,15 @@ function QD.Money(copper)
 	return table.concat(out, " ")
 end
 
+function QD.ClassNames(cl)
+	local names = rawget(_G, "LOCALIZED_CLASS_NAMES_MALE")
+	local function One(t) return (type(names) == "table" and names[t]) or (t:sub(1, 1) .. t:sub(2):lower()) end
+	if type(cl) == "string" then return One(cl) end
+	local out = {}
+	for _, t in ipairs(cl) do out[#out + 1] = One(t) end
+	return table.concat(out, ", ")
+end
+
 local function Names(list)
 	local out = {}
 	for _, e in ipairs(list or {}) do out[#out + 1] = e.name end
@@ -284,16 +366,28 @@ function QD.Lines(d)
 	local state = d.done and L["Done"] or (d.inLog and L["In your log"]) or L["Not done"]
 	Add("dim", c and (L["Step %d of %d"]:format(c.step, c.steps) .. "    " .. state) or state)
 	if d.waiting then Add("dim", L["In combat: your quest log's own text shows when combat ends."]) end
-	if not d.known and not d.progress then Add("text", L["Not known yet: no details are saved for this quest."]) end
-	-- requirements
+	if not (d.description or d.items or d.choices or d.xp or d.money or d.rep or d.learn) then
+		Add("text", L["Not known yet: no description or rewards are saved for this quest."])
+	end
+	-- requirements: always shown, whatever the player's progress; the chain data's own facts, then what the data and the log add
 	local req = {}
 	if d.level then req[#req + 1] = L["Level %d"]:format(d.level) end
 	if d.minLevel then req[#req + 1] = L["Requires level %d"]:format(d.minLevel) end
 	if d.type then req[#req + 1] = L["Type: %s"]:format(d.type) end
 	if d.race then req[#req + 1] = L["Race: %s"]:format(d.race) end
 	if d.class then req[#req + 1] = L["Class: %s"]:format(d.class) end
-	if c and c.opt then req[#req + 1] = L["Optional quest"] end
-	if c and c.prev then req[#req + 1] = L["After: %s"]:format(c.prev) end
+	if c then
+		if not d.race and c.side then req[#req + 1] = L["Faction: %s"]:format(c.side == "H" and L["Horde"] or L["Alliance"]) end
+		if not d.class and c.class then req[#req + 1] = L["Class: %s"]:format(QD.ClassNames(c.class)) end
+		if c.opt then req[#req + 1] = L["Optional quest"] end
+		if c.prev then
+			local done = c.prevID and QC.Done(c.prevID)
+			req[#req + 1] = L["After: %s"]:format(c.prev) .. (done and ("  (" .. L["done"] .. ")") or "")
+		else
+			req[#req + 1] = L["First quest of this chain"]
+		end
+		if c.others then req[#req + 1] = L["Or: %s"]:format(table.concat(c.others, ", ")) end
+	end
 	if d.start then req[#req + 1] = L["Starts: %s"]:format(Names(d.start)) end
 	if d.finish then req[#req + 1] = L["Ends: %s"]:format(Names(d.finish)) end
 	if d.zone then req[#req + 1] = d.zone end
@@ -301,6 +395,7 @@ function QD.Lines(d)
 		Add("head", L["Requirements"])
 		for _, r in ipairs(req) do Add("text", r) end
 	end
+	if c and c.next then Add("dim", L["Next in the chain: %s"]:format(c.next)) end
 	if d.objectives or d.lines or d.progress then
 		Add("head", L["Objectives"])
 		if d.objectives then Add("text", d.objectives) end
@@ -339,6 +434,7 @@ function QD.Lines(d)
 	-- the source, said once
 	local src = {}
 	if d.from.log then src[#src + 1] = L["your quest log"] end
+	if d.from.game then src[#src + 1] = L["the game's quest data"] end
 	if d.from.wowhead then src[#src + 1] = L["Wowhead (WoW Forever)"] end
 	if #src > 0 then Add("dim", L["Source: %s"]:format(table.concat(src, ", ")), { gap = true }) end
 	return out
@@ -527,11 +623,16 @@ events:SetScript("OnEvent", function(_, event, a1)
 	if event == "QUEST_ACCEPTED" or event == "QUEST_REMOVED" or event == "QUEST_TURNED_IN" then
 		if type(a1) == "number" then live[a1] = nil end
 	end
+	if event == "QUEST_DATA_LOAD_RESULT" then
+		if type(a1) == "number" then live[a1] = nil end
+		if shownFor and a1 == shownFor then Defer("questchain:detail", QD.Refresh) end
+		return
+	end
 	if not shownFor then return end
 	if event == "PLAYER_REGEN_ENABLED" or event == "QUEST_ACCEPTED" or event == "QUEST_REMOVED" or event == "QUEST_TURNED_IN" or event == "GET_ITEM_INFO_RECEIVED" then
 		Defer("questchain:detail", QD.Refresh)
 	end
 end)
-for _, e in ipairs({ "PLAYER_REGEN_ENABLED", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN" }) do pcall(events.RegisterEvent, events, e) end
+for _, e in ipairs({ "PLAYER_REGEN_ENABLED", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN", "QUEST_DATA_LOAD_RESULT" }) do pcall(events.RegisterEvent, events, e) end
 
 if ns.Style and ns.Style.OnLook then ns.Style.OnLook(function() QD.Refresh() end) end
