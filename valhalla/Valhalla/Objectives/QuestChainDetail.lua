@@ -289,19 +289,40 @@ function QD.ChainInfo(id)
 	local chain = entry.chain
 	local steps = chain.steps
 	local step = steps[entry.step]
-	local name, own
+	local name, own, group
 	local others = {}
 	if step then
-		if step.id == id then name, own = step.name, step
-		else for _, a in ipairs(step.alt or {}) do if a.id == id then name, own = a.name, a end end end
-		-- the quests that can stand in this step instead of it
-		if step.id ~= id then others[#others + 1] = step.name end
-		for _, a in ipairs(step.alt or {}) do if a.id ~= id then others[#others + 1] = a.name end end
+		-- (1.2.95) the entries of the step are named once: versions of a quest that share a name are one entry, and "Or:" never lists them
+		local entries = { step }
+		for _, a in ipairs(step.alt or {}) do entries[#entries + 1] = a end
+		for _, g in ipairs(entries) do
+			for _, q in ipairs(g.versions or { g }) do if q.id == id then name, own, group = g.name, q, g end end
+		end
+		-- the quests that can stand in this step instead of it: other names only
+		for _, g in ipairs(entries) do
+			if g ~= group and g.name ~= name then others[#others + 1] = g.name end
+		end
 	end
 	local prev, nxt = steps[entry.step - 1], steps[entry.step + 1]
 	return { name = name or "", step = entry.step, steps = #steps, opt = own and own.opt or (step and step.opt), alt = entry.alt, others = #others > 0 and others or nil,
-		prev = prev and prev.name or nil, prevID = prev and prev.id or nil, next = nxt and nxt.name or nil,
+		prev = prev and prev.name or nil, prevID = prev and prev.id or nil, prevStep = prev, next = nxt and nxt.name or nil,
 		side = (own and own.side) or chain.side, class = (own and own.class) or chain.class }
+end
+
+-- (1.2.95) does Wowhead's page for this version name this character's class or race (the quest is for it)? false when the page names
+-- neither, or another class / race
+function QD.Matches(id)
+	local st = QD.Static(id)
+	if not (st and (st.class or st.race)) then return false end
+	local function Has(list, name)
+		if type(list) ~= "string" or type(name) ~= "string" or name == "" then return false end
+		return list:lower():find(name:lower(), 1, true) ~= nil
+	end
+	local className = Call(rawget(_G, "UnitClass"), "player")
+	local raceName = Call(rawget(_G, "UnitRace"), "player")
+	if st.class and not Has(st.class, className) then return false end
+	if st.race and not Has(st.race, raceName) then return false end
+	return true
 end
 
 -- every field with its source: { name, level, ..., from = { log = true, wowhead = true }, waiting = true (combat) }
@@ -351,19 +372,22 @@ function QD.MoneyOf(id)
 end
 
 -- the quests that make up a chain for this player and their money: one quest per step (a step's other quests, 'or' paths and the
--- other faction's copy, are not added up too: the step's quest that is done or in your log, else its first), an optional step
+-- other faction's copy, are not added up too: the step's quest that is done or in your log, else its first; the versions of a quest
+-- that share a name are one quest, the one the window shows), an optional step
 -- only when you did it or have it, a quest id once. Returns { copper, known, unknown, counted, optional (left out) }
 function QD.ChainMoney(chain)
 	local out = { copper = 0, known = 0, unknown = 0, counted = 0, optional = 0 }
 	if type(chain) ~= "table" or type(chain.steps) ~= "table" then return out end
 	local seen = {}
 	for _, s in ipairs(chain.steps) do
-		local pick = s
-		local function Mine(q) return QC.Done(q.id) or QC.InLog(q.id) end
-		if not Mine(pick) then
-			for _, a in ipairs(s.alt or {}) do if Mine(a) then pick = a break end end
+		-- (1.2.95) an entry is a quest with all its same-name versions: it counts once, by the version the window shows (QC.Rep)
+		local group = s
+		local function Mine(g) return QC.AnyDone(g) or QC.AnyInLog(g) end
+		if not Mine(group) then
+			for _, a in ipairs(s.alt or {}) do if Mine(a) then group = a break end end
 		end
-		if pick.opt and not Mine(pick) then
+		local pick = QC.Rep(group)
+		if (pick.opt or group.opt) and not Mine(group) then
 			out.optional = out.optional + 1
 		elseif not seen[pick.id] then
 			seen[pick.id] = true
@@ -462,7 +486,7 @@ function QD.Lines(d)
 		if not d.class and c.class then req[#req + 1] = L["Class: %s"]:format(QD.ClassNames(c.class)) end
 		if c.opt then req[#req + 1] = L["Optional quest"] end
 		if c.prev then
-			local done = c.prevID and QC.Done(c.prevID)
+			local done = c.prevStep and QC.AnyDone(c.prevStep) or (c.prevID and QC.Done(c.prevID))
 			req[#req + 1] = L["After: %s"]:format(c.prev) .. (done and ("  (" .. L["done"] .. ")") or "")
 		else
 			req[#req + 1] = L["First quest of this chain"]
@@ -751,7 +775,9 @@ QC.CloseDetail = QD.Close
 -- the chain window changed (another chain, or closed): a quest not in it closes the detail window
 function QD.AfterFill(list)
 	if not shownFor then return end
-	for _, ln in ipairs(list or {}) do if ln.id == shownFor then return end end
+	for _, ln in ipairs(list or {}) do
+		if ln.id == shownFor or (ln.entry and QC.HasQuest(ln.entry, shownFor)) then return end   -- (1.2.95: any version of a row's quest)
+	end
 	QD.Close()
 end
 QC.AfterFill = QD.AfterFill

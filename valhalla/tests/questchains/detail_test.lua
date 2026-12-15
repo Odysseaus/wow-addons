@@ -806,11 +806,142 @@ QC.Close()
 Fresh("Alliance")
 C_Item = nil
 
+print("== 17. 1.2.95: versions of a quest that share a name are ONE row (Just Compensation, step 1 of In Search of Anthion)")
+do
+  local savedChains, savedData = ns.QuestChainData, ns.QuestDetailData
+  ns.QuestChainData = shipped
+  local function Rows(chain, cur) return (QC.Lines(chain, cur)) end
+  local function Alliance()
+    Fresh("Alliance")
+    QC.Build(shipped, "Alliance", "WARRIOR")
+  end
+  Alliance()
+  local e = QC.Of(8926)
+  ok(e ~= nil and e.chain.steps[1].name == "Just Compensation", "Just Compensation (Alliance): step 1 of its chain")
+  local st1 = e.chain.steps[1]
+  ok(#st1.versions == 17, "its 17 Alliance versions are one entry", #st1.versions)
+  ok(st1.alt == nil, "none of them is an 'or' alternative: no other name in the step")
+  local rows = Rows(e.chain, 8926)
+  ok(#rows == #e.chain.steps, "one row per step: " .. #rows .. " rows for " .. #e.chain.steps .. " steps (no 16 'or Just Compensation' rows)")
+  local jc = 0
+  for _, r in ipairs(rows) do if r.name == "Just Compensation" then jc = jc + 1 end end
+  ok(jc == 1, "Just Compensation shows once", jc)
+  ok(rows[1].id == 8926 and not rows[1].alt and rows[1].versions == 17, "the row is step 1, first version when nothing says otherwise")
+  ok(QC.Of(84170) and QC.Of(84170).chain == e.chain and QC.Of(97448).step == 1 and QC.Of(8937).chain == e.chain, "every version opens the same chain, at step 1")
+  ok(QC.Of(8927) == nil or QC.Of(8927).chain ~= e.chain or QC.Of(8938) == nil, "the Horde versions are not this character's")
+
+  -- the representative: completed, then in the log, then the class / race by the data, then the first
+  local Q = ns.QuestDetailData.q
+  Q[84166] = "dWarrior copy" .. RS .. "l10" .. RS .. "cWarrior"
+  Q[84167] = "dPaladin copy" .. RS .. "l10" .. RS .. "cPaladin"
+  Q[8932] = "dHuman copy" .. RS .. "l10" .. RS .. "aHuman"
+  QD.ForgetStatic()
+  W.className, W.raceName = "Warrior", "Dwarf"
+  function UnitClass() return W.className or "x", W.class, 1 end
+  function UnitRace() return W.raceName or "x", W.raceName, 1 end
+  ok(QC.Rep(st1).id == 84166, "no progress: the version Wowhead gives to your class (Warrior) is shown, not the first")
+  ok(rows[1].id == 8926 and Rows(e.chain)[1].id == 84166, "the row follows it")
+  W.className, W.raceName = "Mage", "Human"
+  ok(QC.Rep(st1).id == 8932, "no class match: the version for your race (Human)")
+  W.className, W.raceName = "Mage", "Orc"
+  ok(QC.Rep(st1).id == 8926, "nothing matches: the first version")
+  W.className, W.raceName = "Warrior", "Dwarf"
+  W.AddQuest(8934, "Elwynn Forest", "Just Compensation", 10)
+  ok(QC.Rep(st1).id == 8934, "a version in your log beats the class match")
+  W.done[84170] = true
+  ok(QC.Rep(st1).id == 84170, "a version you completed beats the one in your log")
+  local r2, done2 = QC.Lines(e.chain, nil)
+  ok(r2[1].done and r2[1].id == 84170 and done2 == 1 and #r2 == #e.chain.steps, "done when any version is done: the row is done, 1 step done")
+  W.done = {}
+  local r3 = QC.Lines(e.chain, nil)
+  ok(r3[1].inLog and not r3[1].done and r3[1].id == 8934, "in the log when any version is: 'In your log'")
+  W.Drop(8934)
+  local r4 = QC.Lines(e.chain, 97448)
+  ok(r4[1].here, "the quest clicked is any version: the row is the selected one")
+
+  -- the window: one row, the name once, not "or ..."
+  Alliance()
+  QC.Open(8926)
+  local texts = {}
+  for _, f in ipairs(W.frames) do if f._parent == QC.Window() and rawget(f, "questID") and f.num and f._shown then texts[#texts + 1] = f.text._text end end
+  local orJC = 0
+  for _, t in ipairs(texts) do if t:find("or Just Compensation", 1, true) then orJC = orJC + 1 end end
+  ok(#texts == #e.chain.steps and orJC == 0, "the chain window: " .. #texts .. " rows, no 'or Just Compensation'", #texts)
+  ok(QC.Window().sub._text:find("Step 1 of " .. #e.chain.steps, 1, true) ~= nil, "'Step 1 of N' counts steps, not versions")
+
+  -- the detail window: no "Or:" for same-name versions
+  QC.Open(8926)
+  Click(QC.Lines(QC.Of(8926).chain, nil)[1].id)
+  ok(Has("First quest of this chain") and not Has("Or:"), "details: no 'Or:' line when only same-name versions are left")
+  local info = QD.ChainInfo(8926)
+  ok(info.others == nil, "ChainInfo: no 'others' for same-name versions")
+  -- a detail window open on a version that is not the row's quest stays open
+  QD.Open(97448)
+  QC.Fill()
+  ok(QD.ShownFor() == 97448, "a detail window open on another version of the row's quest is not closed by a repaint")
+  QD.Close()
+  QC.Close() QD.Close()
+
+  -- different names still 'or' rows; same-name versions inside an alternative collapse too
+  ns.QuestChainData = { chains = {
+    { { 9001, "Same", alt = { { 9002, "Same" }, { 9003, "Other" }, { 9004, "Other" }, { 9006, "Other" } } }, { 9005, "Next" } },
+  } }
+  Fresh("Alliance")
+  local c = QC.Of(9002).chain
+  local rr = Rows(c)
+  ok(#rr == 3 and rr[1].name == "Same" and rr[2].name == "Other" and rr[2].alt and rr[2].versions == 3 and rr[3].name == "Next", "an alternative with another name is still an 'or' row (once, its 3 versions collapsed)")
+  ok(QC.Of(9006).alt == true and not QC.Of(9002).alt and QC.Of(9001).step == 1, "the versions of the alternative are on its step")
+  local i9003 = QD.ChainInfo(9003)
+  ok(i9003.others and #i9003.others == 1 and i9003.others[1] == "Same", "details of an 'or' quest: Or: lists the other NAME once")
+  local i9001 = QD.ChainInfo(9002)
+  ok(i9001.others and #i9001.others == 1 and i9001.others[1] == "Other", "details of a same-name version: Or: lists only 'Other' (not 'Same'), once")
+  W.done[9004] = true
+  local rd = QC.Lines(c, nil)
+  ok(rd[2].done and rd[2].id == 9004 and not rd[1].done and rd[1].other, "an alternative done: its row is done, the other path is dimmed")
+  W.done = {}
+
+  -- the money: the collapsed step is counted once, unknown too
+  ns.QuestChainData = { chains = {
+    { { 9101, "Many", alt = { { 9102, "Many" }, { 9103, "Many" }, { 9104, "Many" } } }, { 9105, "Plain" } },
+  } }
+  ns.QuestDetailData = { version = 1, meta = {}, q = { [9101] = "dA" .. RS .. "l5" .. RS .. "g100", [9102] = "dB" .. RS .. "l5" .. RS .. "g200" .. RS .. "cWarrior",
+    [9103] = "dC" .. RS .. "l5" .. RS .. "g300", [9104] = "dD" .. RS .. "l5" .. RS .. "g400" } }
+  QD.ForgetStatic()
+  Fresh("Alliance")
+  local mc = QD.ChainMoney(QC.Of(9101).chain)
+  ok(mc.counted == 2 and mc.copper == 200 and mc.known == 1 and mc.unknown == 1, "money: the 4 versions count as ONE quest (the Warrior version's 200), 'Plain' is the one unknown",
+    ("counted %d copper %d known %d unknown %d"):format(mc.counted, mc.copper, mc.known, mc.unknown))
+  W.done[9103] = true
+  mc = QD.ChainMoney(QC.Of(9101).chain)
+  ok(mc.counted == 2 and mc.copper == 300, "money: the version you did is the one counted (300), still once")
+  W.done = {}
+  ns.QuestDetailData = { version = 1, meta = {}, q = { [9101] = "dB" .. RS .. "l5" } }   -- (the version shown, 9101, has its page: no money)
+  QD.ForgetStatic()
+  mc = QD.ChainMoney(QC.Of(9101).chain)
+  ok(mc.counted == 2 and mc.unknown == 1 and mc.known == 1 and mc.copper == 0, "money: the collapsed step is known (its shown version has a page, no money); 1 unknown ('Plain'), not 4")
+  ns.QuestDetailData = { version = 1, meta = {}, q = {} }
+  QD.ForgetStatic()
+  mc = QD.ChainMoney(QC.Of(9101).chain)
+  ok(mc.counted == 2 and mc.unknown == 2 and QD.MoneyLine(mc) == "Total Gold Reward: not known yet", "nothing known: 2 quests unknown (not 5), 'not known yet'")
+  -- the shipped chain, whole
+  ns.QuestChainData, ns.QuestDetailData = shipped, savedData
+  QD.ForgetStatic()
+  Alliance()
+  local ms = QD.ChainMoney(QC.Of(8926).chain)
+  ok(ms.counted + ms.optional == #QC.Of(8926).chain.steps, "the shipped chain: every step counted once (" .. ms.counted .. " + " .. ms.optional .. " optional of " .. #QC.Of(8926).chain.steps .. ")")
+  ns.QuestChainData, ns.QuestDetailData = savedChains, savedData
+  QD.ForgetStatic()
+  function UnitClass() return "x", W.class, 1 end
+  UnitRace = nil
+  W.className, W.raceName = nil, nil
+end
+Fresh("Alliance")
+
 print("== 11. the TOC, the version, the changelog")
 local toc = Slurp(root .. "Valhalla.toc")
 local a, c, e1 = toc:find("Data\\Forever\\QuestDetails.lua", 1, true), toc:find("Objectives\\QuestChains.lua", 1, true), toc:find("Objectives\\QuestChainDetail.lua", 1, true)
 ok(a and c and e1 and a < e1 and c < e1, "TOC: the data file, then the chain window, then the detail window")
-ok(toc:find("## Version: 1.2.94", 1, true) ~= nil, "TOC: version 1.2.94")
+ok(toc:find("## Version: 1.2.95", 1, true) ~= nil, "TOC: version 1.2.95")
 local cl = Slurp(root .. "Data/Forever/Changelog.lua")
 ok(cl:find('version = "1.2.94"', 1, true) and cl:find('version = "1.2.93"', 1, true) and cl:find('version = "1.2.92"', 1, true) and cl:find('version = "1.2.91"', 1, true) and cl:find('version = "1.2.90"', 1, true) and cl:find("Quest details", 1, true) and cl:find('version = "1.2.89"', 1, true), "changelog has 1.2.92, 1.2.91, 1.2.90 (quest details) and keeps 1.2.89")
 

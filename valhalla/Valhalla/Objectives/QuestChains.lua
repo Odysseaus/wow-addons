@@ -73,17 +73,28 @@ local function For(s, c, side, class)
 	return true
 end
 
--- one step for this character: the step itself, else its first alternative that is (then the rest of them)
+-- one step for this character: the step itself, else its first alternative that is (then the rest of them).
+-- (1.2.95) Versions of one quest that share a name (a quest each class or race has its own copy of: Just Compensation, step 1 of In Search
+-- of Anthion, has 17 for an Alliance character) are ONE entry: entry.versions lists them all (the entry itself first); QC.Rep(entry) is
+-- the one the window shows. Alternatives with another name stay separate entries (step.alt), each with its own versions.
 local function KeepStep(s, c, side, class)
-	local alts = {}
-	for _, a in ipairs(s.alt or {}) do
-		if type(a) == "table" and type(a[1]) == "number" and For(a, c, side, class) then alts[#alts + 1] = { id = a[1], name = a[2] or "", opt = a.opt and true or nil, side = a.side, class = a.class } end
+	local all = {}
+	local function Add(q)
+		if type(q) == "table" and type(q[1]) == "number" and For(q, c, side, class) then
+			all[#all + 1] = { id = q[1], name = q[2] or "", opt = q.opt and true or nil, side = q.side, class = q.class }
+		end
 	end
-	local main
-	if type(s[1]) == "number" and For(s, c, side, class) then main = { id = s[1], name = s[2] or "", opt = s.opt and true or nil, side = s.side, class = s.class }
-	elseif #alts > 0 then main = table.remove(alts, 1) end
-	if not main then return nil end
-	main.alt = #alts > 0 and alts or nil
+	Add(s)
+	for _, a in ipairs(s.alt or {}) do Add(a) end
+	if #all == 0 then return nil end
+	local groups, byName = {}, {}
+	for _, q in ipairs(all) do
+		local g = byName[q.name]
+		if not g then g = q g.versions = { q } byName[q.name] = g groups[#groups + 1] = g
+		else g.versions[#g.versions + 1] = q end
+	end
+	local main = table.remove(groups, 1)
+	main.alt = #groups > 0 and groups or nil
 	return main
 end
 
@@ -112,8 +123,10 @@ function QC.Build(data, side, class)
 					if not had or #had.chain.steps < #steps then byQuest[id] = { chain = chain, step = i, alt = alt } end
 				end
 				for i, s in ipairs(steps) do
-					Put(s.id, i)
-					for _, a in ipairs(s.alt or {}) do Put(a.id, i, true) end
+					for _, q in ipairs(s.versions) do Put(q.id, i) end
+					for _, a in ipairs(s.alt or {}) do
+						for _, q in ipairs(a.versions) do Put(q.id, i, true) end
+					end
 				end
 			end
 		end
@@ -152,21 +165,53 @@ function QC.InLog(id)
 	return type(i) == "number" and i > 0
 end
 
+-- (1.2.95) one entry (a quest, with the versions of it that share its name): done / in the log when ANY version is
+function QC.AnyDone(g) for _, q in ipairs(g.versions or { g }) do if QC.Done(q.id) then return true end end return false end
+function QC.AnyInLog(g) for _, q in ipairs(g.versions or { g }) do if QC.InLog(q.id) then return true end end return false end
+function QC.HasQuest(g, id) for _, q in ipairs(g.versions or { g }) do if q.id == id then return true end end return false end
+
+-- does this version belong to this character by the data: the chain data's own class for it, else the class / race Wowhead names for the quest
+function QC.Matches(q)
+	local _, class = QC.Player()
+	local own = q.class
+	if class and own then
+		if type(own) == "string" then if own == class then return true end
+		else for _, x in ipairs(own) do if x == class then return true end end end
+	end
+	local QD = mod.QD
+	return (QD and QD.Matches and QD.Matches(q.id)) and true or false
+end
+
+-- the version the window shows for an entry: the one you completed, else the one in your log, else the one that matches your class / race
+-- by the data, else the first
+function QC.Rep(g)
+	local v = g.versions or { g }
+	if #v <= 1 then return v[1] or g end
+	for _, q in ipairs(v) do if QC.Done(q.id) then return q end end
+	for _, q in ipairs(v) do if QC.InLog(q.id) then return q end end
+	for _, q in ipairs(v) do if QC.Matches(q) then return q end end
+	return v[1]
+end
+
 -- what the window shows for a chain, from the quest clicked: rows in order (steps, their 'or' quests
--- indented after them, a line after a joined series), the counts
+-- indented after them, a line after a joined series), the counts. A row stands for an entry (all the versions of
+-- a quest that share a name): its quest is QC.Rep's, it is done / in the log when any version is, it is "here" when
+-- the quest clicked is any of them
 function QC.Lines(chain, current)
 	local out, done = {}, 0
 	for i, s in ipairs(chain.steps) do
-		local sDone = QC.Done(s.id)
+		local sDone = QC.AnyDone(s)
 		local anyDone = sDone
-		for _, a in ipairs(s.alt or {}) do if QC.Done(a.id) then anyDone = true end end
+		for _, a in ipairs(s.alt or {}) do if QC.AnyDone(a) then anyDone = true end end
 		if anyDone then done = done + 1 end
-		out[#out + 1] = { id = s.id, name = s.name, n = i, done = sDone, inLog = QC.InLog(s.id), opt = s.opt, here = s.id == current,
-			other = anyDone and not sDone or nil }
+		local r = QC.Rep(s)
+		out[#out + 1] = { id = r.id, name = s.name, n = i, done = sDone, inLog = QC.AnyInLog(s), opt = r.opt, here = QC.HasQuest(s, current),
+			other = anyDone and not sDone or nil, versions = #s.versions, entry = s }
 		for _, a in ipairs(s.alt or {}) do
-			local aDone = QC.Done(a.id)
-			out[#out + 1] = { id = a.id, name = a.name, n = i, alt = true, done = aDone, inLog = QC.InLog(a.id), opt = a.opt,
-				here = a.id == current, other = anyDone and not aDone or nil }
+			local aDone = QC.AnyDone(a)
+			local ar = QC.Rep(a)
+			out[#out + 1] = { id = ar.id, name = a.name, n = i, alt = true, done = aDone, inLog = QC.AnyInLog(a), opt = ar.opt,
+				here = QC.HasQuest(a, current), other = anyDone and not aDone or nil, versions = #a.versions, entry = a }
 		end
 		if chain.breaks[i] then out[#out].line = true end
 	end

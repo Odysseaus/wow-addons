@@ -4,6 +4,11 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.95", date = "2026-12-15", heads = { [1] = "Fixed", [2] = "Changed", }, items = {
+		"|cff6e2c0aUsing a quest item in combat|r (Hunting for Ectoplasm) is no longer blocked. Valhalla used to put your collapsed tracker sections (Professions, Quests ...) back after a /reload by calling the game's own tracker code, and that tainted the tracker so the quest item button was blocked as an addon action. That restore is gone: the tracker sections start the way the game starts them after a /reload (expanded). Valhalla no longer reads or writes the saved states.",
+		"|cff6e2c0aOne row for the versions of a quest that share a name|r in the quest chain window: Just Compensation (the first step of In Search of Anthion) showed one row and 16 'or Just Compensation' rows, one for each class and race. It is one row now: the version you completed, else the one in your quest log, else the one for your class or race, else the first. It is done when any version is. Quests with a different name are still 'or' rows. The details window's 'Or:' line leaves the same-name versions out, and the Total Gold Reward counts the step once.",
+		"Valhalla saved more quests' pages from Wowhead: more chain quests now have their details and rewards.",
+	} },
 	{ version = "1.2.94", date = "2026-12-15", heads = { [1] = "Fixed", [2] = "Changed", }, items = {
 		"|cff6e2c0aReward items in the quest details window|r now show their item icon (they showed a grey square: the icon was read from the wrong answer of the game's item lookup), their name in the item's quality colour, and the count when it is more than 1. Hovering one shows the game's own item tooltip. An item the game has not loaded yet is asked for, and the window (and the tooltip, when the pointer is on it) repaints when it arrives; until then it shows the question-mark icon and 'Item <number>'.",
 		"|cff6e2c0aRequired money|r in a quest's requirements (for example 40 gold for The Ectoplasmic Distiller) shows as the gold, silver and copper icons instead of '40 (1)'.",
