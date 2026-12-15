@@ -4,6 +4,10 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.92", date = "2026-12-15", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aUsing a quest item from the tracker|r (for example Hunting for Ectoplasm) no longer shows 'Valhalla has been blocked from an action only available to the Blizzard UI'. The quest details window used to select a quest in your quest log to read it; it now only reads, and never selects a quest or changes anything the game's quest buttons rely on.",
+		"Quest details for a quest in your log still show its objectives with your progress, its rewards and XP (read by quest ID), and its description (read by its place in the log, and only when the game gives each quest its own text; otherwise the saved Wowhead description shows).",
+	} },
 	{ version = "1.2.91", date = "2026-12-15", heads = { [1] = "Fixed", }, items = {
 		"|cff6e2c0aQuest details|r now read your quest log the way this game wants it: a quest in your log shows its own description, objectives, rewards and XP (the log's text is read by the quest's place in the log, the rewards by quest ID), and a quest you have not taken shows the game's own rewards when the game has them, then what Valhalla saved from Wowhead's WoW Forever quest pages.",
 		"|cff6e2c0aRequirements|r show for every quest in the chain, whatever your progress or whether it is done: the quest before it (marked done when it is), the next quest, 'Or' quests, optional, faction and class, and the level and who starts and ends it where known. Valhalla saved more quests' pages from Wowhead.",

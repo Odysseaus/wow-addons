@@ -106,14 +106,16 @@ C_QuestLog.GetSelectedQuest = function() return W.selected end
 C_QuestLog.SetSelectedQuest = function(id) W.selCalls[#W.selCalls + 1] = id W.selected = id end
 C_QuestLog.GetInfo = function(i) local id = W.order[i] local q = id and W.quests[id] return q and { questID = id, title = q.title, level = q.level, isHeader = false } end
 C_QuestLog.GetQuestObjectives = function(id) return W.objectives and W.objectives[id] end
-local function Cur() return W.logText[W.selected] end
-function GetQuestLogQuestText() local t = Cur() if t then return t.desc, t.obj end return "", "" end
-function GetNumQuestLogRewards() local t = Cur() return t and t.items and #t.items or 0 end
-function GetQuestLogRewardInfo(i) local t = Cur() local e = t.items[i] return e[1], e[2], e[3], e[4], e[5], e[6] end
-function GetNumQuestLogChoices() local t = Cur() return t and t.choices and #t.choices or 0 end
-function GetQuestLogChoiceInfo(i) local t = Cur() local e = t.choices[i] return e[1], e[2], e[3], e[4], e[5], e[6] end
-function GetQuestLogRewardMoney() local t = Cur() return t and t.money or 0 end
-function GetQuestLogRewardXP() local t = Cur() return t and t.xp or 0 end
+W.selEver = 0
+C_QuestLog.SetSelectedQuest = function(id) W.selEver = W.selEver + 1 W.selCalls[#W.selCalls + 1] = id W.selected = id end
+-- the readers as the game answers them: the text by log index, the rewards by quest id (nothing by the selection)
+function GetQuestLogQuestText(idx) local id = idx and W.order[idx] local t = id and W.logText[id] if t then return t.desc, t.obj end return "", "" end
+function GetNumQuestLogRewards(id) local t = id and W.logText[id] return t and t.items and #t.items or 0 end
+function GetQuestLogRewardInfo(i, id) local e = W.logText[id].items[i] return e[1], e[2], e[3], e[4], e[5], e[6] end
+function GetNumQuestLogChoices(id) local t = id and W.logText[id] return t and t.choices and #t.choices or 0 end
+function GetQuestLogChoiceInfo(i, id) local e = W.logText[id].choices[i] return e[1], e[2], e[3], e[4], e[5], e[6] end
+function GetQuestLogRewardMoney(id) local t = id and W.logText[id] return t and t.money or 0 end
+function GetQuestLogRewardXP(id) local t = id and W.logText[id] return t and t.xp or 0 end
 
 local RS, US, GS = "\30", "\31", "\29"
 -- the shipped data's shape: a few test quests
@@ -289,7 +291,7 @@ ok(Has("1,111 experience") and Has("Money: 2s 50c"), "XP and money from the log 
 local it = Items()
 ok(#it == 2 and it[1].item.name == "Log Choice" and it[2].item.id == 777, "reward and choose-one items from the log")
 ok(Has("Source: your quest log, Wowhead (WoW Forever)") or Has("Source: your quest log"), "the source line names the quest log")
-ok(W.selCalls[1] == 45 and W.selCalls[#W.selCalls] == 4242 and W.selected == 4242, "the log's selection read as 45, then put back to what it was (4242)", table.concat(W.selCalls, ","))
+ok(#W.selCalls == 0 and W.selected == 4242, "the log's selection is never touched (still 4242, no SetSelectedQuest call)", table.concat(W.selCalls, ","))
 local calls = #W.selCalls
 Click(40) Click(45)
 ok(#W.selCalls == calls, "read once, kept: no more selecting for a quest already read")
@@ -304,7 +306,7 @@ ok(#W.selCalls == 0, "in combat: the log's selection is not touched")
 ok(Has("In combat: your quest log's own text shows when combat ends.") and not Has("Combat quest text."), "a note, no invented text")
 W.combat = false
 Fire("PLAYER_REGEN_ENABLED")
-ok(#W.selCalls >= 2 and Has("Combat quest text."), "combat ended: read, and shown")
+ok(Has("Combat quest text."), "combat ended: read, and shown")
 ok(not Has("In combat: your quest log's own text"), "the note is gone")
 
 print("== 10. one chain at a time; the Look; no Questie, nothing protected")
@@ -372,7 +374,7 @@ ok(Has("640 experience") and Has("Money: 1s 20c"), "XP and money read by quest i
 local it12 = Items()
 ok(#it12 == 3 and it12[1].item.id == 902 and it12[3].item.id == 901, "choose-one and reward items read by quest id")
 ok(Has("Source: your quest log"), "the source: your quest log")
-ok(W.selCalls[1] == 26 and W.selected == 4242, "the log's selection restored", table.concat(W.selCalls, ","))
+ok(#W.selCalls == 0 and W.selected == 4242, "the log's selection untouched", table.concat(W.selCalls, ","))
 ok(W.reads[1] == "text:2", "the text reader was given the quest's log index", tostring(W.reads[1]))
 ok(not Has("Not known yet"), "no 'Not known yet' for a quest in the log")
 
@@ -425,13 +427,44 @@ C_QuestLog.GetLogIndexForQuestID = zero
 C_QuestLog.GetLogIndexForQuestID, C_QuestLog.GetInfo, GetQuestLogQuestText, GetNumQuestLogRewards, GetQuestLogRewardInfo,
   GetNumQuestLogChoices, GetQuestLogChoiceInfo, GetQuestLogRewardMoney, GetQuestLogRewardXP = (table.unpack or unpack)(saved)
 
+
+print("== 14. 1.2.92: the detail code never selects a quest log entry (it blocked the tracker's quest item button)")
+local codeOnly = src:gsub("%-%-[^\n]*", "")
+ok(not codeOnly:find("SetSelectedQuest", 1, true) and not codeOnly:find("GetSelectedQuest", 1, true) and not codeOnly:find("SelectQuestLogEntry", 1, true), "the code has no SetSelectedQuest, GetSelectedQuest or SelectQuestLogEntry")
+ok(not codeOnly:find("Select%w*Quest") and not codeOnly:find("Quest%w*Select"), "no quest-selecting call of any name")
+-- every C_QuestLog function the code names is a read (or the data request the tracker also makes)
+local okNames = { GetLogIndexForQuestID = true, GetNumQuestLogEntries = true, GetInfo = true, GetQuestObjectives = true, RequestLoadQuestByID = true, IsQuestFlaggedCompleted = true,
+  GetItemInfoInstant = true }   -- (this one is C_Item's: an item's icon)
+local bad = {}
+for name in codeOnly:gmatch("C_QuestLog%.(%w+)") do if not okNames[name] then bad[#bad + 1] = name end end
+for name in codeOnly:gmatch("%f[%w_]C%.(%w+)") do if not okNames[name] then bad[#bad + 1] = name end end
+ok(#bad == 0, "only these quest log functions are named: lookups, GetInfo, GetQuestObjectives, RequestLoadQuestByID", table.concat(bad, ","))
+ok(W.selEver == 0, "through every test above, SetSelectedQuest was never called (" .. W.selEver .. " calls)")
+-- a client whose text reader ignores the index (it gives the selected quest's text for every entry): not used
+W.Reset() W.NewQuestLog() W.faction, W.class = "Alliance", "WARRIOR" W.done = {}
+Start({ enabled = true, chainView = true, detailOnClick = true })
+W.AddQuest(35, "Elwynn Forest", "Further Concerns", 10)
+W.AddQuest(45, "Elwynn Forest", "Discover Rolf's Fate", 10)
+W.logText[35] = { desc = "Selected quest's text.", obj = "Sel obj.", items = {}, choices = {}, money = 0, xp = 0 }
+W.selected = 35
+local keepText = GetQuestLogQuestText
+function GetQuestLogQuestText() local t = W.logText[W.selected] return t and t.desc or "", t and t.obj or "" end   -- (ignores the index)
+QD.ForgetIndexTrust()
+for k in pairs(QD.live) do QD.live[k] = nil end
+QC.Build(ns.QuestChainData, "Alliance", "WARRIOR") QC.Open(45) QD.Close() Click(45)
+ok(not Has("Selected quest's text."), "a text reader that ignores the index: its text is not shown as quest 45's")
+ok(Has("From the shipped file."), "the shipped data's description is shown instead")
+ok(W.selected == 35 and W.selEver == 0, "and still nothing selected")
+GetQuestLogQuestText = keepText
+QD.ForgetIndexTrust()
+
 print("== 11. the TOC, the version, the changelog")
 local toc = Slurp(root .. "Valhalla.toc")
 local a, c, e1 = toc:find("Data\\Forever\\QuestDetails.lua", 1, true), toc:find("Objectives\\QuestChains.lua", 1, true), toc:find("Objectives\\QuestChainDetail.lua", 1, true)
 ok(a and c and e1 and a < e1 and c < e1, "TOC: the data file, then the chain window, then the detail window")
-ok(toc:find("## Version: 1.2.91", 1, true) ~= nil, "TOC: version 1.2.91")
+ok(toc:find("## Version: 1.2.92", 1, true) ~= nil, "TOC: version 1.2.92")
 local cl = Slurp(root .. "Data/Forever/Changelog.lua")
-ok(cl:find('version = "1.2.91"', 1, true) and cl:find('version = "1.2.90"', 1, true) and cl:find("Quest details", 1, true) and cl:find('version = "1.2.89"', 1, true), "changelog has 1.2.91, 1.2.90 (quest details) and keeps 1.2.89")
+ok(cl:find('version = "1.2.92"', 1, true) and cl:find('version = "1.2.91"', 1, true) and cl:find('version = "1.2.90"', 1, true) and cl:find("Quest details", 1, true) and cl:find('version = "1.2.89"', 1, true), "changelog has 1.2.92, 1.2.91, 1.2.90 (quest details) and keeps 1.2.89")
 
 print(("\n%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

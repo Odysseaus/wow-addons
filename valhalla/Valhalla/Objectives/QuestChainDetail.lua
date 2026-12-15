@@ -5,17 +5,17 @@
 -- "Quest details on click" (QC.IsDetailOn, on at first; the quest log's gear menu and Valhalla's menu). The window is
 -- empty until a quest is clicked: nothing is picked for you.
 -- Where each fact comes from, first that has it (a field nobody has is left out, never guessed):
---   1. your quest log, for a quest that is in it: the game's own readers for the description, objectives text, reward items,
---      choose-one items, money and XP (GetQuestLogQuestText, GetNumQuestLogRewards / GetQuestLogRewardInfo, GetNumQuestLogChoices /
---      GetQuestLogChoiceInfo, GetQuestLogRewardMoney, GetQuestLogRewardXP: the readers the game's own quest panel uses, Forever's
---      Mainline/QuestInfo.lua), read through the log's selection like the game's own abandon button does (QuestMapFrame.lua,
---      QuestMapQuestOptions_AbandonQuest: C_QuestLog.GetSelectedQuest, SetSelectedQuest(id), reads, SetSelectedQuest(old)); the
---      objectives' progress by C_QuestLog.GetQuestObjectives(questID) (no selection);
+--   1. the game's own readers, for a quest it has data of: the description and objectives text of a quest in your log
+--      (GetQuestLogQuestText(logIndex)), reward items, choose-one items, money and XP by quest id (GetNumQuestLogRewards(questID) /
+--      GetQuestLogRewardInfo(i, questID), GetNumQuestLogChoices / GetQuestLogChoiceInfo, GetQuestLogRewardMoney(questID),
+--      GetQuestLogRewardXP(questID)); the objectives' progress by C_QuestLog.GetQuestObjectives(questID). READ ONLY: this file never
+--      selects a quest log entry or changes any state the game's own quest buttons and tracker rely on (1.2.92: 1.2.90 and 1.2.91
+--      selected the quest to read it, and using a tracker quest item was then blocked as an addon action);
 --   2. Data/Forever/QuestDetails.lua: Wowhead WoW Forever's quest pages, read on the box (tools/questchains/build_details.py);
 --      nothing is fetched while you play;
 --   3. the chain data's own order: the quest before it in the chain.
--- In combat nothing is selected (the game's quest panel and tracker follow the selection): the shipped data shows, the log's own
--- text is read when combat ends (CombatQueue's gate, ns.Util.Defer). Nothing here writes to a game frame or calls a protected function.
+-- In combat nothing is read (the shipped data shows; the log's own text is read when combat ends: CombatQueue's gate, ns.Util.Defer).
+-- Nothing here writes to a game frame, selects a quest or calls a protected function.
 --------------------------------------------------------------------------------
 
 local _, ns = ...
@@ -131,7 +131,7 @@ function QD.Count()
 end
 
 --------------------------------------------------------------------------------
--- The quest log: select, read, put the selection back (never in combat)
+-- The game's readers: by quest id or log index, read only (never in combat)
 --------------------------------------------------------------------------------
 
 local live = {}   -- questID -> what the log said (kept: a quest's text does not change)
@@ -176,16 +176,12 @@ local function RequestData(id)
 end
 
 -- the quest's reward items (fixed or choose-one) by quest id, the way the game's own panels and ForeverDungeonJournal read them:
--- GetNumQuestLogRewards(questID) / GetQuestLogRewardInfo(i, questID); selected: also the forms with no quest id (the log's selection)
-local function RewardList(countFn, infoFn, id, selected)
+-- GetNumQuestLogRewards(questID) / GetQuestLogRewardInfo(i, questID)
+local function RewardList(countFn, infoFn, id)
 	local out = {}
 	if not (countFn and infoFn) then return out end
-	local count = Whole(Call(countFn, id))
-	local byID = count and count > 0
-	if not byID and selected then count = Whole(Call(countFn)) end
-	for i = 1, count or 0 do
-		local name, _, n, quality, _, itemID
-		if byID then name, _, n, quality, _, itemID = ns.Util.CallAll(infoFn, i, id) else name, _, n, quality, _, itemID = ns.Util.CallAll(infoFn, i) end
+	for i = 1, Whole(Call(countFn, id)) or 0 do
+		local name, _, n, quality, _, itemID = ns.Util.CallAll(infoFn, i, id)
 		if type(itemID) == "number" and itemID > 0 then
 			out[#out + 1] = { id = itemID, count = Whole(n) or 1, quality = Whole(quality), name = type(name) == "string" and name ~= "" and name or nil }
 		end
@@ -193,45 +189,55 @@ local function RewardList(countFn, infoFn, id, selected)
 	return out
 end
 
--- the quest's own text and rewards: {description, objectives, items, choices, xp, money, inLog, complete}; nil when the game says
--- nothing; false when combat holds it back.
---   text (a quest in the log): GetQuestLogQuestText(logIndex), with the log's selection on that quest (C_QuestLog.SetSelectedQuest, put
---     back after, as ForeverDungeonJournal and Lore Forever read it); only out of combat;
---   rewards (any quest the game has the data of): the readers asked by quest id (GetQuestLogRewardXP(questID) ...), no selection; the
---     data is asked for first (RequestLoadQuestByID) when the game has not got it.
+-- GetQuestLogQuestText(logIndex) names the quest by its place in the log (ForeverDungeonJournal reads every entry that way). If a
+-- client ignored the index it would give every entry the selected quest's text; so the text is used only when two different entries
+-- give different text (decided once, from the first two quests in the log), and with a one-quest log there is nothing to confuse.
+local indexText
+local function TextAt(i)
+	local d, o = Call(Global("GetQuestLogQuestText"), i)
+	return type(d) == "string" and Trim(d) or "", type(o) == "string" and Trim(o) or ""
+end
+local function IndexTextTrusted(idx)
+	if indexText ~= nil then return indexText end
+	local C = rawget(_G, "C_QuestLog")
+	if not (C and C.GetNumQuestLogEntries and C.GetInfo) then return false end
+	local other
+	for k = 1, Call(C.GetNumQuestLogEntries) or 0 do
+		local info = Call(C.GetInfo, k)
+		if k ~= idx and type(info) == "table" and not info.isHeader and info.questID then other = k break end
+	end
+	if not other then return true end   -- (one quest in the log: its own text, whichever way it is asked; not remembered)
+	local d1, o1 = TextAt(idx)
+	local d2, o2 = TextAt(other)
+	indexText = not ((d1 ~= "" or o1 ~= "") and d1 == d2 and o1 == o2)
+	return indexText
+end
+QD.IndexTextTrusted = IndexTextTrusted
+function QD.ForgetIndexTrust() indexText = nil end
+
+-- the quest's own text and rewards: {description, objectives, items, choices, xp, money, inLog}; nil when the game says nothing;
+-- false when combat holds it back.
+--   text (a quest in the log): GetQuestLogQuestText(logIndex), nothing selected;
+--   rewards (any quest the game has the data of): the readers asked by quest id (GetQuestLogRewardXP(questID) ...); the data is
+--     asked for first (RequestLoadQuestByID) when the game has not got it.
 function QD.ReadLive(id)
 	if live[id] then return live[id] end
 	if InCombat() then return false end
-	local C = rawget(_G, "C_QuestLog")
 	local idx = QD.LogIndex(id)
 	local t = { inLog = idx ~= nil }
-	local selected = false
-	QD.reading = true
-	local prev
-	if idx and C and C.SetSelectedQuest then
-		prev = C.GetSelectedQuest and Call(C.GetSelectedQuest)
-		pcall(C.SetSelectedQuest, id)
-		selected = not C.GetSelectedQuest or Call(C.GetSelectedQuest) == id
-	end
-	if idx then
-		local text = Global("GetQuestLogQuestText")
-		local desc, obj = Call(text, idx)
-		if not (type(desc) == "string" and Trim(desc) ~= "") and not (type(obj) == "string" and Trim(obj) ~= "") and selected then desc, obj = Call(text) end
-		if type(desc) == "string" and Trim(desc) ~= "" then t.description = Trim(desc) end
-		if type(obj) == "string" and Trim(obj) ~= "" then t.objectives = Trim(obj) end
+	if idx and IndexTextTrusted(idx) then
+		local desc, obj = TextAt(idx)
+		if desc ~= "" then t.description = desc end
+		if obj ~= "" then t.objectives = obj end
 	end
 	local ready = RewardDataReady(id)
 	if ready or idx then
-		t.items = RewardList(Global("GetNumQuestLogRewards"), Global("GetQuestLogRewardInfo"), id, selected)
-		t.choices = RewardList(Global("GetNumQuestLogChoices"), Global("GetQuestLogChoiceInfo"), id, selected)
+		t.items = RewardList(Global("GetNumQuestLogRewards"), Global("GetQuestLogRewardInfo"), id)
+		t.choices = RewardList(Global("GetNumQuestLogChoices"), Global("GetQuestLogChoiceInfo"), id)
 		local money, xp = Whole(Call(Global("GetQuestLogRewardMoney"), id)), Whole(Call(Global("GetQuestLogRewardXP"), id))
-		if selected and not (money and money > 0) then money = Whole(Call(Global("GetQuestLogRewardMoney"))) end
-		if selected and not (xp and xp > 0) then xp = Whole(Call(Global("GetQuestLogRewardXP"))) end
 		if money and money > 0 then t.money = money end
 		if xp and xp > 0 then t.xp = xp end
 	end
-	if idx and C and C.SetSelectedQuest then pcall(C.SetSelectedQuest, (type(prev) == "number" and prev) or 0) end
-	QD.reading = false
 	if t.items and #t.items == 0 then t.items = nil end
 	if t.choices and #t.choices == 0 then t.choices = nil end
 	if not ready then RequestData(id) end
@@ -619,7 +625,6 @@ end
 
 local events = CreateFrame("Frame")
 events:SetScript("OnEvent", function(_, event, a1)
-	if QD.reading then return end
 	if event == "QUEST_ACCEPTED" or event == "QUEST_REMOVED" or event == "QUEST_TURNED_IN" then
 		if type(a1) == "number" then live[a1] = nil end
 	end
