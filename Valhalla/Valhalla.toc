@@ -16,7 +16,7 @@
 ## AddonCompartmentFunc: Valhalla_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: Valhalla_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: Valhalla_OnAddonCompartmentLeave
-## Version: 1.2.89
+## Version: 1.2.92
 ## SavedVariables: ValhallaDB, ValhallaInvestDB
 ## SavedVariablesPerCharacter: ValhallaCharDB
 ## OptionalDeps: Questie, Leatrix_Maps, BetterMaps, HighFidelityWorldMap, HiddenMaps, Mapster, Magnify
@@ -126,7 +126,9 @@ Objectives\ItemTooltip.lua
 Objectives\CharItemLevel.lua
 Objectives\QuestLogPins.lua
 Data\Forever\QuestChains.lua
+Data\Forever\QuestDetails.lua
 Objectives\QuestChains.lua
+Objectives\QuestChainDetail.lua
 Objectives\TrackerSections.lua
 
 # The window's tabs (Map & Quest Log, Investments, Talents, Professions, Settings) and Investments: Smart Vendor,

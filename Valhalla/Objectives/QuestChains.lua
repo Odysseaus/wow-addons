@@ -15,6 +15,9 @@
 -- itself), our button (a child of the row, kept in our own table) put on it. No fields written on the game's
 -- frames, no Blizzard function called, nothing protected (fine in combat).
 -- /valhalla chain coverage: the log's quests with and without chain data.
+-- 1.2.90: Quest details on click (setting detailOnClick, on at first; the gear menu and Valhalla's menu): a click on a quest in this
+-- window opens a second window to its right with the quest's description, objectives, requirements and rewards
+-- (Objectives/QuestChainDetail.lua).
 -- 1.2.11: the log's zones always in alphabetical order (the game re-sorted them on every map change, a quest's
 -- click too); setting "Show Ready to Turn In section" (after Chain quest view, off at first): ready quests
 -- listed in their own section at the bottom (see QC.Arrange).
@@ -27,6 +30,7 @@ local mod = ns:NewModule("chains", { defaults = {
 	chainView = false,          -- Chain quest view (the quest log's gear menu, Valhalla's menu)
 	readyInLog = false,         -- (1.2.11) Show Ready to Turn In section (the gear menu, after Chain quest view)
 	readyLogCollapsed = false,  -- (1.2.11) that section folded to its header (its header saves it)
+	detailOnClick = true,       -- (1.2.90) Quest details on click: a click on a quest in the chain window opens its detail window
 } })
 
 local QC = {}
@@ -72,10 +76,10 @@ end
 local function KeepStep(s, c, side, class)
 	local alts = {}
 	for _, a in ipairs(s.alt or {}) do
-		if type(a) == "table" and type(a[1]) == "number" and For(a, c, side, class) then alts[#alts + 1] = { id = a[1], name = a[2] or "", opt = a.opt and true or nil } end
+		if type(a) == "table" and type(a[1]) == "number" and For(a, c, side, class) then alts[#alts + 1] = { id = a[1], name = a[2] or "", opt = a.opt and true or nil, side = a.side, class = a.class } end
 	end
 	local main
-	if type(s[1]) == "number" and For(s, c, side, class) then main = { id = s[1], name = s[2] or "", opt = s.opt and true or nil }
+	if type(s[1]) == "number" and For(s, c, side, class) then main = { id = s[1], name = s[2] or "", opt = s.opt and true or nil, side = s.side, class = s.class }
 	elseif #alts > 0 then main = table.remove(alts, 1) end
 	if not main then return nil end
 	main.alt = #alts > 0 and alts or nil
@@ -99,7 +103,7 @@ function QC.Build(data, side, class)
 				if at and at > 0 and at < #steps then breaks[at] = true end
 			end
 			if #steps >= 2 then
-				local chain = { steps = steps, breaks = breaks, src = c.src }
+				local chain = { steps = steps, breaks = breaks, src = c.src, side = c.side, class = c.class }
 				chains[#chains + 1] = chain
 				-- (a quest in two chains, two series joined to one: the chain that shows more steps)
 				local function Put(id, i, alt)
@@ -142,7 +146,9 @@ function QC.Done(id)
 end
 function QC.InLog(id)
 	local C = rawget(_G, "C_QuestLog")
-	return C and C.GetLogIndexForQuestID and Call(C.GetLogIndexForQuestID, id) ~= nil or false
+	if not (C and C.GetLogIndexForQuestID) then return false end
+	local i = Call(C.GetLogIndexForQuestID, id)
+	return type(i) == "number" and i > 0
 end
 
 -- what the window shows for a chain, from the quest clicked: rows in order (steps, their 'or' quests
@@ -221,10 +227,19 @@ end
 local function Line(i)
 	local r = lines[i]
 	if r then return r end
-	r = CreateFrame("Frame", nil, win)
+	r = CreateFrame("Button", nil, win)
 	r:SetSize(QC.WIDTH - 28, QC.ROW_H)
 	r.hl = r:CreateTexture(nil, "BACKGROUND")
 	r.hl:SetAllPoints()
+	-- (1.2.90) the quest whose details are open, and the pointer over a row (only while Quest details on click is on)
+	r.pick = r:CreateTexture(nil, "BACKGROUND", nil, 1)
+	r.pick:SetAllPoints()
+	r.pick:Hide()
+	r.hover = r:CreateTexture(nil, "HIGHLIGHT")
+	r.hover:SetAllPoints()
+	r.hover:SetColorTexture(1, 0.82, 0.3, 0.12)
+	r:RegisterForClicks("LeftButtonUp")
+	r:SetScript("OnClick", function(self) QC.OpenDetail(self.questID) end)
 	r.mark = r:CreateTexture(nil, "ARTWORK")
 	r.mark:SetSize(14, 12)
 	r.mark:SetAtlas("common-dropdown-icon-checkmark-yellow")
@@ -263,6 +278,15 @@ function QC.Fill()
 		local r = Line(i)
 		r:ClearAllPoints()
 		r:SetPoint("TOPLEFT", win, "TOPLEFT", 14, y)
+		r.questID = ln.id
+		r:EnableMouse(QC.IsDetailOn())
+		if QC.picked == ln.id and QC.IsDetailOn() then
+			local h = th.highlight or { 1, 0.85, 0.45, 0.16 }
+			r.pick:SetColorTexture(h[1], h[2], h[3], 0.22)
+			r.pick:Show()
+		else
+			r.pick:Hide()
+		end
 		local x = ln.alt and QC.INDENT or 0
 		r.mark:ClearAllPoints()
 		r.mark:SetPoint("LEFT", r, "LEFT", 2 + x, 0)
@@ -301,6 +325,20 @@ function QC.Fill()
 	win.foot:SetPoint("RIGHT", win, "RIGHT", -14, 0)
 	win:SetHeight(-y + 36)
 	QC.shownLines = list
+	if QC.AfterFill then QC.AfterFill(list) end   -- (1.2.90: a detail window for a quest not in this chain closes)
+end
+
+-- (1.2.90) the quest whose details are open (marked in the list)
+QC.picked = nil
+function QC.MarkPicked(id)
+	QC.picked = id
+	if win and shownFor and win:IsShown() then QC.Fill() end
+end
+-- a click on a quest line: its detail window (QuestChainDetail.lua); the same quest again does nothing
+function QC.OpenDetail(id)
+	local QD = mod.QD
+	if QD and id and QC.IsDetailOn() then return QD.Open(id) end
+	return false
 end
 
 -- to the right of the map window, its top level with the row clicked (kept on the screen)
@@ -326,6 +364,7 @@ end
 function QC.Close()
 	shownFor = nil
 	if win then win:Hide() end
+	if QC.CloseDetail then QC.CloseDetail() end   -- (1.2.90) its detail window closes with it
 end
 
 function QC.Toggle(questID, row)
@@ -1013,6 +1052,17 @@ function QC.SetView(v)
 	if ns.NotifyOptions then pcall(ns.NotifyOptions) end
 end
 
+-- (1.2.90) Quest details on click
+function QC.IsDetailOn() return mod.db and mod.db.detailOnClick and true or false end
+
+function QC.SetDetail(v)
+	if not mod.db then return end
+	mod.db.detailOnClick = v and true or false
+	if not mod.db.detailOnClick and QC.CloseDetail then QC.CloseDetail() end
+	if win and shownFor and win:IsShown() then QC.Fill() end
+	if ns.NotifyOptions then pcall(ns.NotifyOptions) end
+end
+
 -- the quest log's gear menu (QuestMapFrame_SetupSettingsDropdown: MENU_QUEST_MAP_FRAME_SETTINGS)
 local menuAdded = false
 function QC.AddToMenu()
@@ -1023,6 +1073,7 @@ function QC.AddToMenu()
 		if root and root.CreateCheckbox then
 			root:CreateCheckbox(L["Chain quest view"], function() return QC.IsViewOn() end, function() QC.SetView(not QC.IsViewOn()) end)
 			root:CreateCheckbox(L["Show Ready to Turn In section"], function() return QC.IsReadyOn() end, function() QC.SetReady(not QC.IsReadyOn()) end)
+			root:CreateCheckbox(L["Quest details on click"], function() return QC.IsDetailOn() end, function() QC.SetDetail(not QC.IsDetailOn()) end)
 		end
 	end)
 	menuAdded = ok and true or false
