@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.90", date = "2026-12-15", heads = { [1] = "New", }, items = {
+		"|cff6e2c0aQuest details in the quest chain window|r. Click any quest in the quest chain window and a second window opens to its right with that quest's description, objectives, requirements (level, the level it needs, who starts and ends it, the zone, the quest before it in the chain) and rewards (items, choose-one items, XP, money, reputation). A quest in your log shows the game's own text and rewards; the others show what Valhalla saved from Wowhead's WoW Forever quest pages. Anything not known is left out, never guessed, and a quest with nothing saved says so. Click another quest to switch; the same quest again does nothing; the X or Escape closes it, and so does closing the chain window. Setting: Quest details on click (on at first), in the quest log's gear menu and in Valhalla's menu next to Chain quest view. Combat: the log's own text waits until combat ends.",
+	} },
 	{ version = "1.2.89", date = "2026-12-14", heads = { [1] = "Fixed", }, items = {
 		"|cff6e2c0aMap: Forever raid pins|r. The raid pins now show WoW Forever's raids. Hyjal Summit is marked on Mount Hyjal, and The Barrow Deeps at its entrances on Mount Hyjal and in Winterspring; The Barrow Deeps is also listed on the Blackmaw Hold pin, whose third way in is inside that dungeon. Zul'Gurub and the Ahn'Qiraj pin are gone, and Molten Core and Blackwing Lair are no longer listed on the Blackrock Mountain pin, which keeps Lower and Upper Blackrock Spire. Onyxia's Lair stays. A raid with no map of its own opens the page that says there is no map yet.",
 	} },

@@ -77,7 +77,7 @@ local function ok(cond, name, detail)
   else fail = fail + 1 print("FAIL  " .. name .. (detail and ("  -- " .. detail) or "")) end
 end
 local function same(a, b) return a and b and a[1] == b[1] and a[2] == b[2] and a[3] == b[3] end
-local function Start(db) mod.db = db or { enabled = true, chainView = false } mod.char = {} mod.enabled = true mod:OnEnable() end
+local function Start(db) mod.db = db or { enabled = true, chainView = false, detailOnClick = true } mod.char = {} mod.enabled = true mod:OnEnable() end
 local function Fire(event, a1)
   for _, f in ipairs(W.frames) do
     if rawget(f, "_events") and f._events[event] and f._scripts.OnEvent then f._scripts.OnEvent(f, event, a1) end
@@ -166,7 +166,8 @@ local fakeRoot = { CreateCheckbox = function(_, label, get, set) boxes[#boxes + 
 W.menus[1].fn(nil, fakeRoot)
 made = boxes[1] or {}
 ok(made.label == "Chain quest view" and made.get() == false, "the entry: a checkbox 'Chain quest view', unticked")
-ok(#boxes == 2 and boxes[2].label == "Show Ready to Turn In section" and boxes[2].get() == false, "(1.2.11) then 'Show Ready to Turn In section', unticked (off by default)")
+ok(#boxes == 3 and boxes[2].label == "Show Ready to Turn In section" and boxes[2].get() == false, "(1.2.11) then 'Show Ready to Turn In section', unticked (off by default)")
+ok(boxes[3].label == "Quest details on click" and boxes[3].get() == true, "(1.2.90) then 'Quest details on click', ticked (on by default)")
 QuestLogQuests_Update()
 local allShown = true
 for _, r in ipairs(W.log.rows) do if not r.Checkbox._shown then allShown = false end end
