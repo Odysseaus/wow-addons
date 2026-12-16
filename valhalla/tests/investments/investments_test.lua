@@ -481,10 +481,10 @@ lp:Refresh()
 local function Lines() local t = {} for _, ln in ipairs(lp.lines) do if ln:IsShown() then t[#t + 1] = ln end end return t end
 local ls = Lines()
 ok(ls[1].name._text == "List 1  (active)" and ls[1].edit:IsShown() and ls[1].delete:IsShown() and ls[1].where._text == "6 items", "each list: its name (active marked), Edit, Delete", ls[1].name._text)
-ok(ls[2].name._text == "Linen Cloth" and ls[2].count._text == "x4" and ls[2].where._text == "Auction House" and not ls[2].edit:IsShown(), "its items beneath: still needed (bags and bank), where", ls[2].count._text)
-ok(ls[5].name._text == "Simple Wood" and ls[5].count._text == "x10" and ls[5].where._text == "at Trade Supplies", "a vendor's item: at that vendor")
-ok(ls[6].name._text == "Copper Ore" and ls[6].count._text == "Done", "had enough: Done")
-ok(ls[8].name._text == "Other" and ls[9].name._text == "Simple Wood" and ls[9].count._text == "x1" and ls[10].name._text == "Alchemy", "the next lists, each with its items")
+ok(ls[2].name._text == "Linen Cloth" and ls[2].count == nil and ls[2].where._text == "Auction House" and not ls[2].edit:IsShown(), "its items beneath: where, no status column (1.2.97)", ls[2].where._text)
+ok(ls[5].name._text == "Simple Wood" and ls[5].count == nil and ls[5].where._text == "at Trade Supplies", "a vendor's item: at that vendor")
+ok(ls[6].name._text == "Copper Ore" and ls[6].count == nil, "had enough: no status column (1.2.97)")
+ok(ls[8].name._text == "Other" and ls[9].name._text == "Simple Wood" and ls[10].name._text == "Alchemy", "the next lists, each with its items")
 ok(lp.lpager:IsShown() and lp.lpager.label._text == "1 of 2" and lp.lpager.first.off and not lp.lpager.next.off, "more lines than a page: the lists' pager, page 1 of 2", lp.lpager.label._text)
 ok(not rawget(lp, "_wheel") and not rawget(lp, "_scripts").OnMouseWheel, "no wheel: the pager only")
 W.Click(lp.lpager.next)
@@ -621,10 +621,10 @@ local function LastLines()
   return t[#t], t[#t - 1]
 end
 local last, before = LastLines()
-ok(last.name._text == "Red Dye" and last.count._text == "Done" and before.count._text == "Done", "on the page: Done", last.name._text .. "=" .. tostring(last.count._text))
+ok(last.name._text == "Red Dye" and last.count == nil and before.count == nil, "on the page: the item, no status column (1.2.97)", last.name._text)
 W.bags[2] = { { 2604, 1 } }
 W.Fire("BAG_UPDATE_DELAYED")
-ok(Listed(2604) and last.count._text == "x2" and before.count._text == "x5", "used up: still needed again (x2, x5)", last.count._text)
+ok(Listed(2604) and last.name._text == "Red Dye" and last.count == nil, "used up: still on the page, no status column (1.2.97)", last.name._text)
 ok(not lp2.undo:IsShown(), "no Undo button for purchases")
 local HL = MakeList("Have", { { 2770, 30 } })
 I.SetActive(HL.id)
@@ -649,7 +649,7 @@ W.Fire("COMMODITY_PURCHASED", 2321, 4)
 ok(Listed(2321) == "mail" and I.LineRow(I.LineOf(ML, 2321)).need == 0, "all 10 bought: 'In the mail', not to buy")
 ok(I.LineOf(ML, 2321), "still on the list until it reaches your bags")
 local ml = LastLines()
-ok(ml.name._text == "Fine Thread" and ml.count._text == "In the mail" and ml.where._text == "10 in the mail (bought, not yet looted)", "Shopping List: 'In the mail'", ml.name._text .. "=" .. tostring(ml.count._text))
+ok(ml.name._text == "Fine Thread" and ml.count == nil and ml.where._text == "10 in the mail (bought, not yet looted)", "Shopping List: 'In the mail'", ml.name._text .. "=" .. tostring(ml.count))
 W.Fire("AUCTION_HOUSE_SHOW")
 ok(A.Panel().mail._text:find("In the mail: Fine Thread x10"), "the AH's list: what's in the mail", A.Panel().mail._text)
 W.Fire("AUCTION_HOUSE_CLOSED")
@@ -668,7 +668,7 @@ W.Fire("BAG_UPDATE_DELAYED")
 I.mailOpen = false
 ok(I.MailOf(2321) == 0 and I.LineOf(ML, 2321) and I.LineOf(ML, 2321).n == 10 and not Printed("bought") and I.LineRow(I.LineOf(ML, 2321)).need == 0, "looted: out of the mail; the line stays (Done)")
 local ml2 = LastLines()
-ok(ml2.name._text == "Fine Thread" and ml2.count._text == "Done", "on the page: Done")
+ok(ml2.name._text == "Fine Thread" and ml2.count == nil, "on the page: no status column (1.2.97)")
 MakeList("Bleach", { { 2324, 5 } })
 W.Fire("ITEM_PURCHASED", 2324)
 ok(I.MailOf(2324) == 1, "an item auction bought (on a list): 1 in the mail")
@@ -2389,7 +2389,7 @@ print("== 33. v0.4.2.1: pages not scrolling, |< >| pager ends, Craft's grid and 
   local vis = 0 for _, ln in ipairs(lp.lines) do if ln:IsShown() then vis = vis + 1 end end
   local pp = lp.lpager._points[1]
   local top = lp.lines[1]._points[1][3] + 20
-  ok(top == -324 and lp.per == 10 and vis == 10 and pp[3] == top - 20 - 10 * 21 - 2 and lp.lpager:IsShown(), "590 px high: 10 lines, the pager under the 10th", lp.per .. " " .. vis)
+  ok(top == -346 and lp.per == 9 and vis == 9 and pp[3] == top - 20 - 9 * 21 - 2 and lp.lpager:IsShown(), "590 px high: 9 lines (1.2.97: the column header row takes one), the pager under the last", lp.per .. " " .. vis)
   W.Run(lp, "OnSizeChanged", 760, 900)
   vis = 0 for _, ln in ipairs(lp.lines) do if ln:IsShown() then vis = vis + 1 end end
   ok(lp.per == 20 and #lp.lines == 20 and vis == math.min(20, #lp.entries), "taller: up to 20 (made when first needed)", lp.per)
@@ -2397,7 +2397,7 @@ print("== 33. v0.4.2.1: pages not scrolling, |< >| pager ends, Craft's grid and 
   ok(lp.per == 3, "very short: 3 at least")
   ok(W.sizeFired == laid, "fitting asked no size")
   W.Run(lp, "OnSizeChanged", 760, 626)
-  ok(lp.per == 12, "626 px: 12, as before")
+  ok(lp.per == 10, "626 px: 10 (1.2.97: the column header row takes room)", lp.per)
   I.DeleteList(SL1.id) I.DeleteList(SL2.id) I.undo = {}
   -- 7. the AH list: framed in Norse (the bronze and its brackets), a page of 13, secure buttons untouched
   local items = {} for k = 1, 20 do items[k] = { 961000 + k, 1 } end

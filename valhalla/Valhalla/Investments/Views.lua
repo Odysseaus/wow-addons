@@ -971,40 +971,58 @@ local function BuildList(page)
 	local lh = Text(page, 13, GOLD)
 	lh:SetPoint("TOPLEFT", 16, top)
 	lh:SetText(L["Your shopping lists"])
-	-- (1.2.96) Single, Stack, Cost to Make on every saved list's item lines (ShopCols.lua)
-	page.colHead = {}
-	for _, c in ipairs({ { L["Single"], -276 }, { L["Stack"], -188 }, { L["Cost to Make"], -100 } }) do
-		local h = Text(page, 12, GOLD)
-		h:SetPoint("TOPRIGHT", page, "TOPRIGHT", c[2] - 14, top - 1)   -- (on the "Your shopping lists" line, right side)
-		h:SetWidth(84)
-		h:SetJustifyH("RIGHT")
-		h:SetText(c[1])
-		page.colHead[#page.colHead + 1] = h
-	end
 	local lsub = Text(page, 11, GREY)
 	lsub:SetPoint("LEFT", lh, "RIGHT", 10, 0)
 	lsub:SetText(L["Still needed, from your bags and bank. The active list glows at vendors and opens beside the Auction House (choose it there)."])
+	-- (1.2.97) the columns' own header row under "Your shopping lists", in AH Market > Craft's header look
+	-- (V.Button, font 10, bronze skin, the dim title colour, label right with 5 px in, as the values are).
+	-- Columns, right edges from the line's right: Single -432, Stack -338, Cost/Single -244, Cost/Stack -150;
+	-- 86 wide, 8 apart. The line is 14 in from the page's right. Edit starts 120 in from the line's right.
+	local COLS = {
+		{ key = "single", label = L["Single"], right = -432 },
+		{ key = "stack", label = L["Stack"], right = -338 },
+		{ key = "make", label = L["Cost/Single"], right = -244 },
+		{ key = "makeStack", label = L["Cost/Stack"], right = -150 },
+	}
+	page.colHead = {}
+	for i, c in ipairs(COLS) do
+		local b = V.Button(page, c.label, 86, 20)
+		b:SetPoint("TOPRIGHT", page, "TOPRIGHT", c.right - 14, top - 20)
+		T.Font(b.text, I.Market and I.Market.HEAD_FONT or 10)
+		b.text:ClearAllPoints()
+		b.text:SetPoint("RIGHT", -5, 0)
+		b.text:SetJustifyH("RIGHT")
+		if b.vh then b.vh.keepText = true end
+		T.Skin(b, 0.9, T.BRONZE)
+		b.text:SetTextColor(0.72, 0.63, 0.45)
+		V.Tip(b, c.label, function() return I.ShopCols and I.ShopCols.HEAD_TIP[c.key] or "" end)
+		page.colHead[i] = b
+	end
 	page.lines = {}
 	page.offset = 0
 	page.per = V.LINES
 	local function NewLine(i)
 		local ln = CreateFrame("Frame", nil, page)
 		ln:SetHeight(20)
-		ln:SetPoint("TOPLEFT", 14, top - 20 - (i - 1) * 21)   -- (1.2.96: column headers on the heading line)
+		ln:SetPoint("TOPLEFT", 14, top - 42 - (i - 1) * 21)   -- (1.2.97: under the column header row)
 		ln:SetPoint("RIGHT", page, "RIGHT", -14, 0)
 		ln.icon = Icon(ln, 26)
 		ln.name = Text(ln, 12)
 		ln.name:SetPoint("LEFT", 50, 0)
 		ln.name:SetJustifyH("LEFT")
+		ln.name:SetWidth(236)   -- (1.2.97: ends before "where" at 290)
+		if ln.name.SetWordWrap then ln.name:SetWordWrap(false) end
 		ln.where = Text(ln, 11, GREY)
 		ln.where:SetPoint("LEFT", 290, 0)
-		ln.count = Text(ln, 12, GOLD)
-		ln.count:SetPoint("RIGHT", -368, 0)   -- (1.2.96: left of the three price columns)
+		ln.where:SetPoint("RIGHT", ln, "RIGHT", -524, 0)   -- (1.2.97: ends 6 before Single's column)
+		ln.where:SetJustifyH("LEFT")
+		if ln.where.SetWordWrap then ln.where:SetWordWrap(false) end
+		-- (1.2.97) no Done / xN status column on this page
 		ln.cols = {}
-		for j, x in ipairs({ -276, -188, -100 }) do
+		for j, x in ipairs({ -432, -338, -244, -150 }) do
 			local t = Text(ln, 12)
-			t:SetPoint("RIGHT", x, 0)
-			t:SetWidth(84)
+			t:SetPoint("RIGHT", x - 5, 0)   -- (5 in, as Craft's titles and values)
+			t:SetWidth(81)
 			t:SetJustifyH("RIGHT")
 			if t.SetWordWrap then t:SetWordWrap(false) end
 			ln.cols[j] = t
@@ -1038,19 +1056,19 @@ local function BuildList(page)
 		page.offset = V.PageOffset(k == "first" and 1 or k == "prev" and cur - 1 or k == "next" and cur + 1 or pages, n, page.per)
 		page:Refresh()
 	end, 150)
-	page.lpager:SetPoint("TOPLEFT", 14, top - 20 - page.per * 21 - 2)
+	page.lpager:SetPoint("TOPLEFT", 14, top - 42 - page.per * 21 - 2)
 	page.lpager:Hide()
 	-- (v0.4.2.1) as many lines as the page has room for (3 to 20), from its own OnSizeChanged's height: no size asked,
 	-- lines made only when first needed, the pager under the last
 	function page.FitLines(h)
-		local per = math.max(3, math.min(20, math.floor(((h or 0) + top - 20 - 30) / 21)))
+		local per = math.max(3, math.min(20, math.floor(((h or 0) + top - 42 - 30) / 21)))
 		if per == page.per then return false end
 		for i = #page.lines + 1, per do page.lines[i] = NewLine(i) end
 		for i = per + 1, #page.lines do page.lines[i]:Hide() end
 		page.per = per
 		page.offset = math.floor(page.offset / per) * per
 		page.lpager:ClearAllPoints()
-		page.lpager:SetPoint("TOPLEFT", 14, top - 20 - per * 21 - 2)
+		page.lpager:SetPoint("TOPLEFT", 14, top - 42 - per * 21 - 2)
 		return true
 	end
 	page:HookScript("OnSizeChanged", function(_, _, h)
@@ -1130,7 +1148,6 @@ local function BuildList(page)
 				ln.name:SetText(l.name .. (e.active and L["  (active)"] or ""))
 				ln.name:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
 				ln.where:SetText(L["%d items"]:format(#l.items))
-				ln.count:SetText("")
 				ln.edit:SetScript("OnClick", function() I.EditList(l.id) end)
 				ln.delete:SetScript("OnClick", function() I.DeleteList(l.id) end)
 				ln.edit:Show()
@@ -1143,7 +1160,6 @@ local function BuildList(page)
 				ln.name:SetText(e.note)
 				ln.name:SetTextColor(GREY[1], GREY[2], GREY[3])
 				ln.where:SetText("")
-				ln.count:SetText("")
 				ln:Show()
 			else
 				local r = e.row
@@ -1155,23 +1171,18 @@ local function BuildList(page)
 				local where = r.source == "vendor" and L["at %s"]:format(r.vendor or "?") or L["Auction House"]
 				if r.need > 0 then
 					if r.mail > 0 then where = where .. "; " .. L["%d in the mail"]:format(r.mail) end
-					ln.count:SetText("x" .. r.need)
-					ln.count:SetTextColor(RED[1], RED[2], RED[3])
 				elseif r.short > 0 then
 					where = L["%d in the mail (bought, not yet looted)"]:format(r.mail)
-					ln.count:SetText(L["In the mail"])
-					ln.count:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
 				else
-					ln.count:SetText(L["Done"])
-					ln.count:SetTextColor(GREEN[1], GREEN[2], GREEN[3])
 				end
 				ln.where:SetText(where)
-				-- (1.2.96) Single, Stack, Cost to Make: by item, the same on every list
+				-- (1.2.96, 1.2.97) Single, Stack, Cost/Single, Cost/Stack: by item, the same on every list
 				if I.ShopCols then
 					local v = I.ShopCols.Values(r.id)
 					ln.cols[1]:SetText(I.ShopCols.Text(v.single))
 					ln.cols[2]:SetText(I.ShopCols.Text(v.stack))
 					ln.cols[3]:SetText(I.ShopCols.Text(v.make))
+					ln.cols[4]:SetText(I.ShopCols.Text(v.makeStack))
 				end
 				ln:Show()
 			end

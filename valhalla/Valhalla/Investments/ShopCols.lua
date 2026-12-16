@@ -1,5 +1,5 @@
 --------------------------------------------------------------------------------
--- Shopping List columns (1.2.96): Single, Stack, Cost to Make, on the item lines of every saved list on
+-- Shopping List columns (1.2.96; 1.2.97: Cost to Make is Cost/Single, plus Cost/Stack = 20 x Cost/Single): Single, Stack, Cost/Single, Cost/Stack, on the item lines of every saved list on
 -- Investments > Shopping List (Views.lua). The AH side window and the builder's draft rows are unchanged.
 --
 -- Single: the price of 1: the AH's lowest buyout per unit from your scans (Scan.Lowest, the house shown in
@@ -153,6 +153,7 @@ function K.Values(id)
 	end
 	if best then
 		v.make, v.recipe, v.parts = best.each, best.sch, best.parts
+		v.makeStack = K.STACK * v.make   -- (1.2.97) Cost/Stack
 	else
 		local names, seen = {}, {}
 		for _, m in ipairs(missingAny) do
@@ -180,9 +181,10 @@ function K.Lines(id)
 	end
 	if v.make then
 		local sch = v.recipe
-		local s = L["Cost to Make: %s"]:format(Money(v.make))
+		local s = L["Cost/Single: %s"]:format(Money(v.make))
 		if v.recipes and v.recipes > 1 then s = s .. " " .. L["(the cheapest of %d recipes)"]:format(v.recipes) end
 		out[#out + 1] = s
+		out[#out + 1] = L["Cost/Stack: 20 x Cost/Single = %s"]:format(Money(v.makeStack))
 		for _, p in ipairs(v.parts or {}) do
 			local nm = I.ItemName and I.ItemName(p.id) or ("Item #" .. p.id)
 			out[#out + 1] = ("  %d x %s: %s %s"):format(p.n, nm, Money(p.unit), p.src == "vendor" and L["(vendor)"] or L["(AH)"])
@@ -192,9 +194,18 @@ function K.Lines(id)
 		end
 		out[#out + 1] = L["  all reagents as bought (bags and bank ignored)"]
 	else
-		out[#out + 1] = L["Cost to Make: - (%s)"]:format(v.makeWhy or "?")
+		out[#out + 1] = L["Cost/Single: - (%s)"]:format(v.makeWhy or "?")
 	end
+	if not v.make then out[#out + 1] = L["Cost/Stack: - (no Cost/Single)"] end
 	return out
 end
+
+-- (1.2.97) the column titles' hover text
+K.HEAD_TIP = {
+	single = L["The lowest Auction House price for 1, from your scans."],
+	stack = L["20 x Single."],
+	make = L["What it costs to craft 1 when every reagent is bought, at the cheaper of the Auction House and a vendor you've visited. Bags and bank are ignored. '-' when no recipe makes it or a reagent has no price."],
+	makeStack = L["20 x Cost/Single."],
+}
 
 return K

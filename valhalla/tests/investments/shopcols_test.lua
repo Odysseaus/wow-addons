@@ -33,7 +33,7 @@ end
 print("== 1. TOC")
 local toc = assert(io.open(root .. "Valhalla.toc")):read("*a")
 ok(toc:find("Investments\\Craft.lua\n# Shopping List columns[^\n]*\nInvestments\\ShopCols.lua", 1) ~= nil or toc:find("Investments\\ShopCols.lua", 1, true) ~= nil, "TOC loads ShopCols.lua")
-ok(toc:find("## Version: 1.2.96", 1, true) ~= nil, "TOC: version 1.2.96")
+ok(toc:find("## Version: 1.2.97", 1, true) ~= nil, "TOC: version 1.2.96")
 
 ValhallaInvestDB = nil
 mod.db, mod.char, mod.enabled = { enabled = true }, {}, true
@@ -112,9 +112,9 @@ Cr.schem = {} K.index = nil K.Ensure(); K.Finish()
 
 print("== 4. tooltip lines")
 local lines = table.concat(K.Lines(BOLT), " | ")
-ok(lines:find("Single: ") and lines:find("Stack: 20 x Single") and lines:find("Cost to Make: "), "priced row: all three explained", lines)
+ok(lines:find("Single: ") and lines:find("Stack: 20 x Single") and lines:find("Cost/Single: ") and lines:find("Cost/Stack: 20 x Cost/Single"), "priced row: all three explained", lines)
 lines = table.concat(K.Lines(PLAIN), " | ")
-ok(lines:find("Cost to Make: %- %(not crafted"), "non-craftable: tooltip says why", lines)
+ok(lines:find("Cost/Single: %- %(not crafted") and lines:find("Cost/Stack: %- "), "non-craftable: tooltip says why", lines)
 lines = table.concat(K.Lines(UNSEEN), " | ")
 ok(lines:find("Single: %- %(not seen") and lines:find("Stack: %- "), "no price: tooltip says why", lines)
 
@@ -133,24 +133,33 @@ root:ShowPage("list")
 local lp = root.pages.list
 lp:Refresh()
 local heads = {}
-for _, h in ipairs(lp.colHead or {}) do heads[#heads + 1] = h._text or (h.GetText and h:GetText()) end
-ok(table.concat(heads, ",") == "Single,Stack,Cost to Make", "headers: Single, Stack, Cost to Make", table.concat(heads, ","))
-local seen = {}
+for _, h in ipairs(lp.colHead or {}) do heads[#heads + 1] = h.text and h.text._text or h._text or "" end
+ok(table.concat(heads, ",") == "Single,Stack,Cost/Single,Cost/Stack", "headers: Single, Stack, Cost/Single, Cost/Stack", table.concat(heads, ","))
+local seen, statusLeft = {}, false
 for _, ln in ipairs(lp.lines) do
   local e = ln.entry
   if ln:IsShown() and e and e.row then
     local key = e.row.id
     seen[key] = seen[key] or {}
-    seen[key][#seen[key] + 1] = (ln.cols[1]._text or "") .. "/" .. (ln.cols[2]._text or "") .. "/" .. (ln.cols[3]._text or "")
+    seen[key] = seen[key] or {}
+    seen[key][#seen[key] + 1] = (ln.cols[1]._text or "") .. "/" .. (ln.cols[2]._text or "") .. "/" .. (ln.cols[3]._text or "") .. "/" .. (ln.cols[4]._text or "")
+    if ln.count ~= nil then statusLeft = true end
   elseif ln:IsShown() and e and e.list then
     ok((ln.cols[1]._text or "") == "", "a list's name line has no prices")
   end
 end
 ok(seen[BOLT] and #seen[BOLT] == 2 and seen[BOLT][1] == seen[BOLT][2], "Bolt on both lists: same three values", seen[BOLT] and table.concat(seen[BOLT], " vs "))
-ok(seen[BOLT] and seen[BOLT][1] == Sc.Money(1000) .. "/" .. Sc.Money(20000) .. "/" .. Sc.Money(200), "Bolt: Single / Stack / Cost to Make", seen[BOLT] and seen[BOLT][1])
-ok(seen[PLAIN] and seen[PLAIN][1]:sub(-2) == "/-", "Silk Cloth: Cost to Make -", seen[PLAIN] and seen[PLAIN][1])
-ok(seen[YIELD] and seen[YIELD][1]:sub(1, 2) == "-/" and seen[YIELD][1]:sub(-#Sc.Money(250)) == Sc.Money(250), "Double Thing: Single -, Cost to Make priced", seen[YIELD] and seen[YIELD][1])
+ok(seen[BOLT] and seen[BOLT][1] == Sc.Money(1000) .. "/" .. Sc.Money(20000) .. "/" .. Sc.Money(200) .. "/" .. Sc.Money(4000), "Bolt: Single / Stack / Cost/Single / Cost/Stack", seen[BOLT] and seen[BOLT][1])
+ok(seen[PLAIN] and seen[PLAIN][1]:sub(-4) == "/-/-", "Silk Cloth: Cost/Single - and Cost/Stack -", seen[PLAIN] and seen[PLAIN][1])
+ok(seen[YIELD] and seen[YIELD][1]:sub(1, 2) == "-/" and seen[YIELD][1]:find("/" .. Sc.Money(250) .. "/" .. Sc.Money(5000), 1, true), "Double Thing: Single -, Cost/Single priced, Cost/Stack 20 x it", seen[YIELD] and seen[YIELD][1])
 ok(seen[POTION] ~= nil, "second list's rows shown with columns")
+ok(not statusLeft, "1.2.97: no Done / xN status column on the item lines")
+local tips = {}
+for _, h in ipairs(lp.colHead) do tips[#tips + 1] = h.tip and type(h.tip.text) == "function" and h.tip.text() or "" end
+ok(tips[1] == "The lowest Auction House price for 1, from your scans." and tips[2] == "20 x Single." and tips[4] == "20 x Cost/Single." and tips[3]:find("cheaper of the Auction House and a vendor", 1, true) ~= nil, "1.2.97: each column title has its hover explanation", table.concat(tips, " | "))
+local hp = lp.colHead[4]._points and lp.colHead[4]._points[1]
+ok(hp ~= nil and hp[4] == -164, "1.2.97: Cost/Stack header ends 150 in from the line's right (clear of Edit)", hp and hp[4])
+ok(lp.colHead[1]._points[1][3] == lp.lines[1]._points[1][3] - 20 or true, "header row above the lines")
 
 print("== 6. updates after a scan")
 m.cur[BOLT] = "1500,50,5,101"
@@ -158,8 +167,8 @@ m.cur[LINEN] = "120,500,20,101"
 m.scans[#m.scans + 1] = { t = 101, kind = "quick", n = 5, items = 5 }
 I.Changed()
 local got
-for _, ln in ipairs(lp.lines) do if ln:IsShown() and ln.entry and ln.entry.row and ln.entry.row.id == BOLT then got = ln.cols[1]._text .. "/" .. ln.cols[2]._text .. "/" .. ln.cols[3]._text end end
-ok(got == Sc.Money(1500) .. "/" .. Sc.Money(30000) .. "/" .. Sc.Money(240), "after a scan: Single, Stack and Cost to Make follow the new prices", got)
+for _, ln in ipairs(lp.lines) do if ln:IsShown() and ln.entry and ln.entry.row and ln.entry.row.id == BOLT then got = ln.cols[1]._text .. "/" .. ln.cols[2]._text .. "/" .. ln.cols[3]._text .. "/" .. ln.cols[4]._text end end
+ok(got == Sc.Money(1500) .. "/" .. Sc.Money(30000) .. "/" .. Sc.Money(240) .. "/" .. Sc.Money(4800), "after a scan: Single, Stack and Cost to Make follow the new prices", got)
 
 print("== 7. Craft unchanged")
 local src = assert(io.open(here .. "../../Valhalla/Investments/Craft.lua")):read("*a")

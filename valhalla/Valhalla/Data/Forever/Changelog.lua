@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.97", date = "2026-12-15", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aShopping List columns|r on Investments > Shopping List: the column titles have their own row under 'Your shopping lists', in AH Market > Craft's header look, so they no longer overlap the description. The columns are Single, Stack, Cost/Single (the old Cost to Make) and Cost/Stack (20 x Cost/Single), moved left with clear space before Edit and Delete. The Done / xN status column is gone from this page. Hovering a column title explains what it means. The list beside the Auction House is unchanged.",
+	} },
 	{ version = "1.2.96", date = "2026-12-15", heads = { [1] = "Added", }, items = {
 		"|cff6e2c0aShopping List columns|r: every saved list on Investments > Shopping List shows three new columns on its item lines: Single (the price of 1, the Auction House's lowest from your scans), Stack (20 x Single) and Cost to Make (for an item a recipe makes: its reagents at the cheaper of the Auction House's lowest and a vendor you've visited, all counted as bought, bags and bank ignored; of several recipes, the cheapest whose reagents are all priced; per item). Unknown shows '-', and hovering the line says why. The columns update after every Auction House scan. The list beside the Auction House and the builder are unchanged.",
 	} },
