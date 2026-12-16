@@ -971,6 +971,16 @@ local function BuildList(page)
 	local lh = Text(page, 13, GOLD)
 	lh:SetPoint("TOPLEFT", 16, top)
 	lh:SetText(L["Your shopping lists"])
+	-- (1.2.96) Single, Stack, Cost to Make on every saved list's item lines (ShopCols.lua)
+	page.colHead = {}
+	for _, c in ipairs({ { L["Single"], -276 }, { L["Stack"], -188 }, { L["Cost to Make"], -100 } }) do
+		local h = Text(page, 12, GOLD)
+		h:SetPoint("TOPRIGHT", page, "TOPRIGHT", c[2] - 14, top - 1)   -- (on the "Your shopping lists" line, right side)
+		h:SetWidth(84)
+		h:SetJustifyH("RIGHT")
+		h:SetText(c[1])
+		page.colHead[#page.colHead + 1] = h
+	end
 	local lsub = Text(page, 11, GREY)
 	lsub:SetPoint("LEFT", lh, "RIGHT", 10, 0)
 	lsub:SetText(L["Still needed, from your bags and bank. The active list glows at vendors and opens beside the Auction House (choose it there)."])
@@ -980,7 +990,7 @@ local function BuildList(page)
 	local function NewLine(i)
 		local ln = CreateFrame("Frame", nil, page)
 		ln:SetHeight(20)
-		ln:SetPoint("TOPLEFT", 14, top - 20 - (i - 1) * 21)
+		ln:SetPoint("TOPLEFT", 14, top - 20 - (i - 1) * 21)   -- (1.2.96: column headers on the heading line)
 		ln:SetPoint("RIGHT", page, "RIGHT", -14, 0)
 		ln.icon = Icon(ln, 26)
 		ln.name = Text(ln, 12)
@@ -989,7 +999,25 @@ local function BuildList(page)
 		ln.where = Text(ln, 11, GREY)
 		ln.where:SetPoint("LEFT", 290, 0)
 		ln.count = Text(ln, 12, GOLD)
-		ln.count:SetPoint("RIGHT", -130, 0)
+		ln.count:SetPoint("RIGHT", -368, 0)   -- (1.2.96: left of the three price columns)
+		ln.cols = {}
+		for j, x in ipairs({ -276, -188, -100 }) do
+			local t = Text(ln, 12)
+			t:SetPoint("RIGHT", x, 0)
+			t:SetWidth(84)
+			t:SetJustifyH("RIGHT")
+			if t.SetWordWrap then t:SetWordWrap(false) end
+			ln.cols[j] = t
+		end
+		ln:EnableMouse(true)
+		ln:SetScript("OnEnter", function(self)
+			local e = self.entry
+			if not (e and e.row and I.ShopCols and GameTooltip) then return end
+			V.ItemTooltip(self, e.row.id, I.Market and I.Market.Lines)
+			for _, line in ipairs(I.ShopCols.Lines(e.row.id)) do GameTooltip:AddLine(line, 0.8, 0.8, 0.8, true) end
+			GameTooltip:Show()
+		end)
+		ln:SetScript("OnLeave", function() V.HideItemTooltip() end)
 		ln.edit = V.Button(ln, L["Edit"], 56, 18)
 		ln.edit:SetPoint("RIGHT", -64, 0)
 		ln.delete = V.Button(ln, L["Delete"], 60, 18)
@@ -1091,6 +1119,7 @@ local function BuildList(page)
 			ln.entry = e
 			ln.edit:Hide()
 			ln.delete:Hide()
+			for _, t in ipairs(ln.cols) do t:SetText("") end
 			if not e then
 				ln:Hide()
 			elseif e.list then
@@ -1137,6 +1166,13 @@ local function BuildList(page)
 					ln.count:SetTextColor(GREEN[1], GREEN[2], GREEN[3])
 				end
 				ln.where:SetText(where)
+				-- (1.2.96) Single, Stack, Cost to Make: by item, the same on every list
+				if I.ShopCols then
+					local v = I.ShopCols.Values(r.id)
+					ln.cols[1]:SetText(I.ShopCols.Text(v.single))
+					ln.cols[2]:SetText(I.ShopCols.Text(v.stack))
+					ln.cols[3]:SetText(I.ShopCols.Text(v.make))
+				end
 				ln:Show()
 			end
 		end

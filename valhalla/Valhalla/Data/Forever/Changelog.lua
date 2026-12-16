@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.96", date = "2026-12-15", heads = { [1] = "Added", }, items = {
+		"|cff6e2c0aShopping List columns|r: every saved list on Investments > Shopping List shows three new columns on its item lines: Single (the price of 1, the Auction House's lowest from your scans), Stack (20 x Single) and Cost to Make (for an item a recipe makes: its reagents at the cheaper of the Auction House's lowest and a vendor you've visited, all counted as bought, bags and bank ignored; of several recipes, the cheapest whose reagents are all priced; per item). Unknown shows '-', and hovering the line says why. The columns update after every Auction House scan. The list beside the Auction House and the builder are unchanged.",
+	} },
 	{ version = "1.2.95", date = "2026-12-15", heads = { [1] = "Fixed", [2] = "Changed", }, items = {
 		"|cff6e2c0aUsing a quest item in combat|r (Hunting for Ectoplasm) is no longer blocked. Valhalla used to put your collapsed tracker sections (Professions, Quests ...) back after a /reload by calling the game's own tracker code, and that tainted the tracker so the quest item button was blocked as an addon action. That restore is gone: the tracker sections start the way the game starts them after a /reload (expanded). Valhalla no longer reads or writes the saved states.",
 		"|cff6e2c0aOne row for the versions of a quest that share a name|r in the quest chain window: Just Compensation (the first step of In Search of Anthion) showed one row and 16 'or Just Compensation' rows, one for each class and race. It is one row now: the version you completed, else the one in your quest log, else the one for your class or race, else the first. It is done when any version is. Quests with a different name are still 'or' rows. The details window's 'Or:' line leaves the same-name versions out, and the Total Gold Reward counts the step once.",

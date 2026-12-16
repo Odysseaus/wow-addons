@@ -21,8 +21,8 @@ for line in toc:gmatch("[^\r\n]+") do
   if f and (line:find("^Investments") or f:find("Recipes") or f:find("TopSkills")) then files[#files + 1] = f:gsub("\\", "/") end
 end
 local order = table.concat(files, ",")
-ok(order == "Invest,Scan,Tabs,Views,Market,Watch,Tooltip,Data/Forever/Recipes,Data/Forever/TopSkills,Craft,Trainer,Merchant,AHPanel", "TOC: Watch.lua right after Market.lua, before Tooltip.lua", order)
-ok(toc:find("## Version: 1.2.95", 1, true) ~= nil, "TOC: version 1.2.83")
+ok(order == "Invest,Scan,Tabs,Views,Market,Watch,Tooltip,Data/Forever/Recipes,Data/Forever/TopSkills,Craft,ShopCols,Trainer,Merchant,AHPanel", "TOC: Watch.lua right after Market.lua, before Tooltip.lua", order)
+ok(toc:find("## Version: 1.2.96", 1, true) ~= nil, "TOC: version 1.2.83")
 
 local ns = { modules = {}, version = "v1.2.16", Media = { path = "Interface\\AddOns\\Valhalla\\Media\\" } }
 ns.L = setmetatable({}, { __index = function(_, k) return k end })
