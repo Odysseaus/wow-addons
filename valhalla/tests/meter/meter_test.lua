@@ -682,7 +682,7 @@ ok(sect:find("MM.OnChange", 1, true) and sect:find("page.meterLock", 1, true), "
 local themes = M.Themes()
 ok(#themes == 3 and themes[1][1] == "valhalla" and themes[2][1] == "dungeonfire" and themes[3][1] == "emberforge", "three themes: Valhalla first, then Dungeon Fire and Ember Forge")
 local toc = read("Valhalla.toc")
-ok(toc:find("## Version: 1.2.103", 1, true) ~= nil, "TOC: version 1.2.88")
+ok(toc:find("## Version: 1.2.104", 1, true) ~= nil, "TOC: version 1.2.88")
 local a0 = toc:find("Meter\\Layout.lua", 1, true)
 local a1, a2, a3, api = toc:find("Meter\\Data.lua", 1, true), toc:find("Meter\\View.lua", 1, true), toc:find("Meter\\Core.lua", 1, true), toc:find("API.lua", 1, true)
 ok(a0 and a1 and a2 and a3 and a0 < a1 and a1 < a2 and a2 < a3 and api < a1 and a3 < toc:find("Init.lua", 1, true), "TOC: the meter's files load after API.lua and before Init.lua")
@@ -968,7 +968,7 @@ do
 	end
 	local toc2 = read("Valhalla.toc")
 	local maj, min, pat = toc2:match("## Version: (%d+)%.(%d+)%.(%d+)")
-	ok(maj == "1" and min == "2" and pat == "103" and #pat == 3, "TOC version 1.2.103: three-digit patch read whole", toc2:match("## Version: [^\n]*"))
+	ok(maj == "1" and min == "2" and pat == "104" and #pat == 3, "TOC version 1.2.104: three-digit patch read whole", toc2:match("## Version: [^\n]*"))
 	ok(ns.MeterLayout.emberforge.tabs.x >= 40, "Ember Forge: tabs stay moved right, clear of the bigger reset button")
 	-- 1.2.101: the visible reset glyph: Blizzard's refresh arrow (fills its texture), drawn at 78% of the button,
 	-- so its visible height matches the padlock glyph (~72% of its button); the old rotation button's arrow was ~22%
@@ -988,7 +988,7 @@ do
 end
 
 
--- 1.2.103: pets/minions toggle (button left of the padlock, /vmeter pets)
+-- 1.2.104: pets/minions toggle (button left of the padlock, /vmeter pets)
 do
 	local function names(p) local t = {} for i = 1, p.n do t[#t + 1] = tostring(p.list[i].name) .. "=" .. tostring(p.list[i].value) end table.sort(t) return table.concat(t, ",") end
 	local function row(p, nm) for i = 1, p.n do if p.list[i].name == nm then return p.list[i] end end end
@@ -999,8 +999,8 @@ do
 	local f = V.Frame()
 	local db = mod.db
 
-	ok(db.petRows == false or db.petRows == nil, "1.2.103: pet rows off by default", tostring(db.petRows))
-	ok(f.pets ~= nil, "1.2.103: the pets button exists")
+	ok(db.petRows == false or db.petRows == nil, "1.2.104: pet rows off by default", tostring(db.petRows))
+	ok(f.pets ~= nil, "1.2.104: the pets button exists")
 
 	-- group: you (mage) with pet Wolf; Garrosh (warrior) with pet Boar; Vexx (rogue), no pet
 	inGroup, members, inRaid = true, 3, false
@@ -1020,10 +1020,10 @@ do
 	breakdowns["P-5"] = { totalAmount = 40000, combatSpells = { spell(4, 30000), spell(5, 10000, "Shadowfiend", true) } }
 	durations[0] = 300
 
-	-- toggle off: identical to 1.2.103
+	-- toggle off: identical to 1.2.104
 	D.petRows = false
 	local p = D.CollectDPS("overall")
-	ok(names(p) == "Garrosh=210000,Vexx=40000,You=100000" and p.total == 350000, "off: 1.2.103 behaviour, pets folded, breakdown pets stay in the owner", names(p) .. " total=" .. tostring(p.total))
+	ok(names(p) == "Garrosh=210000,Vexx=40000,You=100000" and p.total == 350000, "off: 1.2.104 behaviour, pets folded, breakdown pets stay in the owner", names(p) .. " total=" .. tostring(p.total))
 
 	-- toggle on
 	D.petRows = true
@@ -1066,7 +1066,7 @@ do
 	sessions[0][0].combatSources[3].totalAmount = Secret(100000)
 	p = D.CollectDPS("overall")
 	local anyPet = false for i = 1, p.n do if p.list[i].isPet then anyPet = true end end
-	ok(not anyPet and row(p, "Garrosh").value == 210000, "on, hidden numbers: pets stay folded as in 1.2.103", names(p))
+	ok(not anyPet and row(p, "Garrosh").value == 210000, "on, hidden numbers: pets stay folded as in 1.2.104", names(p))
 	sessions[0][0].combatSources[3].totalAmount = savedYou
 
 	-- owner without a row of its own: its separate pet still gets its own row
@@ -1087,7 +1087,7 @@ do
 	threat.pet = { false, 0, 30, 30, 300 } threat.party1pet = { false, 0, 20, 20, 200 }
 	D.petRows = false
 	p = D.CollectThreat()
-	ok(names(p) ~= "" and row(p, "Wolf (You)") == nil and row(p, "Boar (Garrosh)") == nil and p.n == 3, "Threat off: players only, as in 1.2.103", names(p))
+	ok(names(p) ~= "" and row(p, "Wolf (You)") == nil and row(p, "Boar (Garrosh)") == nil and p.n == 3, "Threat off: players only, as in 1.2.104", names(p))
 	D.petRows = true
 	p = D.CollectThreat()
 	local wp, bp = row(p, "Wolf (You)"), row(p, "Boar (Garrosh)")
@@ -1124,11 +1124,11 @@ do
 		M.SetTheme(th)
 		if V.ApplyAll then V.ApplyAll() end
 		local LY = ns.MeterLayout[th]
-		ok(f.pets:GetWidth() == LY.lock.size and f.pets:GetHeight() == LY.lock.size, "1.2.103 " .. th .. ": pets button same size as the padlock")
+		ok(f.pets:GetWidth() == LY.lock.size and f.pets:GetHeight() == LY.lock.size, "1.2.104 " .. th .. ": pets button same size as the padlock")
 		local pp, _, _, px = unpack(f.pets._points[1])
 		local lp, _, _, lx = unpack(f.lock._points[1])
-		ok(pp == lp and math.abs((lx - px) - (LY.lock.size + 4)) < 1e-9, "1.2.103 " .. th .. ": pets button 4 px left of the padlock", tostring(px) .. " vs " .. tostring(lx))
-		ok(f.pets.icon._tex == "Interface\\Icons\\Ability_Hunter_Pet_Assist", "1.2.103 " .. th .. ": pet icon texture")
+		ok(pp == lp and math.abs((lx - px) - (LY.lock.size + 4)) < 1e-9, "1.2.104 " .. th .. ": pets button 4 px left of the padlock", tostring(px) .. " vs " .. tostring(lx))
+		ok(f.pets.icon._tex == "Interface\\Icons\\Ability_Hunter_Pet_Assist", "1.2.104 " .. th .. ": pet icon texture")
 	end
 	local DF = ns.MeterLayout.dungeonfire
 	local sesL = DF.width - DF.session.right - DF.session.w
@@ -1151,6 +1151,42 @@ do
 	ok(txt:find("threat pets:", 1, true) and txt:find("unit pet (owner player)", 1, true), "diag: group pet threat recorded")
 	ok(txt:find("pet rows toggle: petRows=", 1, true) ~= nil, "diag: the pet rows setting recorded")
 	D.petRows = false
+end
+
+
+-- 1.2.104: the pets button has a visible edge and backdrop in every look, also when off
+do
+	local f = V.Frame()
+	local function same(a, b) return a and b and math.abs(a[1] - b[1]) < 1e-9 and math.abs(a[2] - b[2]) < 1e-9 and math.abs(a[3] - b[3]) < 1e-9 end
+	ok(f.pets.edge and #f.pets.edge == 4 and f.pets.bg ~= nil, "1.2.104: the pets button has four edge lines and a backdrop")
+	for _, th in ipairs({ "valhalla", "dungeonfire", "emberforge" }) do
+		M.SetTheme(th)
+		if V.ApplyAll then V.ApplyAll() end
+		local LY = ns.MeterLayout[th]
+		local E = V.PETS_EDGE[ns.MeterLayout[th].frame] or V.PETS_EDGE[{ valhalla = "VH", dungeonfire = "DF", emberforge = "EF" } and ({ valhalla = "VH", dungeonfire = "DF", emberforge = "EF" })[th]]
+		M.SetPetRows(false)
+		ok(f.pets:GetAlpha() == 1, "1.2.104 " .. th .. ": off: the button itself is not faded", f.pets:GetAlpha())
+		local allEdge = true
+		for k = 1, 4 do if not same(f.pets.edge[k]._vc, E.off) then allEdge = false end end
+		ok(allEdge, "1.2.104 " .. th .. ": off: all four edges drawn in the look's edge colour")
+		ok(f.pets.bg._vc and f.pets.bg._vc[4] and f.pets.bg._vc[4] >= 0.85, "1.2.104 " .. th .. ": off: dark backdrop behind the icon")
+		local vc = f.pets.icon._vc
+		ok(vc and vc[1] >= 0.8 and vc[1] < 1, "1.2.104 " .. th .. ": off: icon dimmed but still readable", vc and vc[1])
+		M.SetPetRows(true)
+		local onEdge = true
+		for k = 1, 4 do if not same(f.pets.edge[k]._vc, E.on) then onEdge = false end end
+		ok(onEdge and not same(E.on, E.off), "1.2.104 " .. th .. ": on: accent edge, different from off")
+		ok(same(f.pets.icon._vc, { 1, 1, 1 }), "1.2.104 " .. th .. ": on: full-colour icon")
+		ok(f.pets:GetWidth() == LY.lock.size and f.pets:GetHeight() == LY.lock.size, "1.2.104 " .. th .. ": size unchanged (same as the padlock)")
+		local _, _, _, px = unpack(f.pets._points[1])
+		local _, _, _, lx = unpack(f.lock._points[1])
+		ok(math.abs((lx - px) - (LY.lock.size + 4)) < 1e-9, "1.2.104 " .. th .. ": still 4 px left of the padlock")
+		ok(f.pets.icon:GetWidth() < LY.lock.size - 2, "1.2.104 " .. th .. ": icon sits inside the edge", f.pets.icon:GetWidth())
+	end
+	local DF = ns.MeterLayout.dungeonfire
+	ok(DF.session.w == 126 and DF.width - DF.session.right - DF.session.w == 238, "1.2.104 Dungeon Fire: Current/Overall unchanged (126 wide, left edge 238)")
+	M.SetPetRows(false)
+	M.SetTheme("valhalla")
 end
 
 print(("\n%d passed, %d failed"):format(pass, fail))

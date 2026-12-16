@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.104", date = "2026-12-16", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aDPS Meter: pets and minions button|r: the button left of the padlock now has a visible edge and a dark backdrop in every look, so it can be seen when it is off. Off: the look's normal button edge (bronze in Valhalla, gold in Dungeon Fire, iron in Ember Forge) and a desaturated icon that is only slightly dimmed. On: the full-colour icon with the look's accent edge (gold, bright gold, ember orange). Size and position are unchanged.",
+	} },
 	{ version = "1.2.103", date = "2026-12-16", heads = { [1] = "Added", }, items = {
 		"|cff6e2c0aDPS Meter: pets and minions button|r: a button left of the padlock, the same size, toggles whether pets and minions show as their own rows. Off by default: pets count in their owner's row, as before. On, a pet or minion gets its own row named like 'Wolf (Vaelan)', in its owner's class color (dimmed), sorted by value with everyone else. On the DPS tab this covers pets the game lists separately and pet or minion damage the game folds into the owner, when the numbers can be read; anything that can't be split stays with the owner. On the Threat tab, your pet and each group member's pet get their own rows. The group total is unchanged, and only pets of your current group are shown. /vmeter pets toggles it too. In Dungeon Fire, Current/Overall is a little narrower so the button fits. /vmeter diag now also records each source's spell breakdown (creature name and pet flag) and the threat of each group pet.",
 	} },

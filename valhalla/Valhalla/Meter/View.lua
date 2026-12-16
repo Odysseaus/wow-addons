@@ -25,6 +25,14 @@ local WHITE = "Interface\\Buttons\\WHITE8x8"
 local CLASS_TEX = "Interface\\TargetingFrame\\UI-Classes-Circles"
 local RESET_GLYPH = 0.78
 local PETS_GLYPH = 1.0     -- 1.2.103: the pet icon fills its button
+local PETS_INSET = 0.14    -- 1.2.104: the icon sits inside the edge
+-- 1.2.104: the pets button's edge and backdrop per look: off = the look's normal button edge, on = its accent
+V.PETS_EDGE = {
+	VH = { off = { 0.69, 0.5, 0.25 }, on = { 1, 0.8, 0.35 }, bg = { 0.08, 0.07, 0.06, 0.92 } },      -- Norse iron: bronze edge, gold when chosen
+	DF = { off = { 0.72, 0.56, 0.32 }, on = { 1, 0.86, 0.5 }, bg = { 0.07, 0.05, 0.03, 0.92 } },      -- Dungeon Fire: the tab plates' gold edge
+	EF = { off = { 0.62, 0.56, 0.5 }, on = { 1, 0.55, 0.12 }, bg = { 0.05, 0.04, 0.035, 0.92 } },     -- Ember Forge: iron edge, ember orange when on
+}
+local PETS_EDGE = V.PETS_EDGE
 local PET_ICON = "Interface\\Icons\\Ability_Hunter_Pet_Assist"
 local TITLE_FONT = "Fonts\\MORPHEUS.TTF"
 local FONT = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
@@ -510,6 +518,16 @@ function V.Build()
 	f.pets.icon:SetPoint("CENTER", f.pets, "CENTER", 0, 0)
 	f.pets.icon:SetTexture(PET_ICON)
 	f.pets.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	-- 1.2.104: a visible edge in each look's button style, with a dark backdrop, so the button shows when off
+	f.pets.bg = f.pets:CreateTexture(nil, "BACKGROUND")
+	f.pets.bg:SetTexture(WHITE)
+	f.pets.bg:SetPoint("TOPLEFT", 1, -1) f.pets.bg:SetPoint("BOTTOMRIGHT", -1, 1)
+	f.pets.edge = {}
+	for k = 1, 4 do f.pets.edge[k] = f.pets:CreateTexture(nil, "BORDER") f.pets.edge[k]:SetTexture(WHITE) end
+	f.pets.edge[1]:SetPoint("TOPLEFT") f.pets.edge[1]:SetPoint("TOPRIGHT") f.pets.edge[1]:SetHeight(1)
+	f.pets.edge[2]:SetPoint("BOTTOMLEFT") f.pets.edge[2]:SetPoint("BOTTOMRIGHT") f.pets.edge[2]:SetHeight(1)
+	f.pets.edge[3]:SetPoint("TOPLEFT") f.pets.edge[3]:SetPoint("BOTTOMLEFT") f.pets.edge[3]:SetWidth(1)
+	f.pets.edge[4]:SetPoint("TOPRIGHT") f.pets.edge[4]:SetPoint("BOTTOMRIGHT") f.pets.edge[4]:SetWidth(1)
 	f.pets:EnableMouse(true)
 	f.pets:SetScript("OnClick", function() local m = M() if m and m.SetPetRows then m.SetPetRows(DB().petRows ~= true) end end)
 	f.pets:SetScript("OnEnter", function(self)
@@ -525,7 +543,7 @@ function V.Build()
 		GameTooltip:AddLine(L["Click to switch."], 0.8, 0.8, 0.8, true)
 		GameTooltip:Show()
 	end)
-	f.pets:SetScript("OnLeave", function(self) self.icon:SetVertexColor(1, 1, 1) if GameTooltip then GameTooltip:Hide() end end)
+	f.pets:SetScript("OnLeave", function(self) V.ApplyPets() if GameTooltip then GameTooltip:Hide() end end)
 
 	-- tabs and the Current / Overall plate
 	local function Click(fn) return function() local m = M() if m then fn(m) end end end
@@ -610,7 +628,13 @@ function V.ApplyPets()
 	if not f or not f.pets then return end
 	local on = DB().petRows == true
 	if f.pets.icon.SetDesaturated then f.pets.icon:SetDesaturated(not on) end
-	f.pets:SetAlpha(on and 1 or 0.55)
+	-- 1.2.104: off: the button stays fully visible (edge + backdrop); only the icon is desaturated and a little dimmer
+	f.pets:SetAlpha(1)
+	if on then f.pets.icon:SetVertexColor(1, 1, 1) else f.pets.icon:SetVertexColor(0.85, 0.85, 0.85) end
+	local E = PETS_EDGE[Theme().frame] or PETS_EDGE.VH
+	local c = on and E.on or E.off
+	if f.pets.edge then for k = 1, 4 do f.pets.edge[k]:SetVertexColor(c[1], c[2], c[3], 1) end end
+	if f.pets.bg then f.pets.bg:SetVertexColor(E.bg[1], E.bg[2], E.bg[3], E.bg[4] or 0.9) end
 end
 
 function V.ApplyLock()
@@ -803,7 +827,8 @@ function V.ApplyAll()
 		f.pets:ClearAllPoints()
 		f.pets:SetSize(PB.size, PB.size)
 		local g = PB.size * PETS_GLYPH
-		f.pets.icon:SetSize(g, g)
+		local inset = PB.size * PETS_INSET
+		f.pets.icon:SetSize(g - 2 * inset, g - 2 * inset)
 		f.pets:SetPoint("CENTER", f, LK.point, LK.x - (LK.size + PB.size) / 2 - PB.gap, LK.y)
 		V.ApplyPets()
 	end
