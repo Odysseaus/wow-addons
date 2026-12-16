@@ -427,6 +427,28 @@ local function Pos()
 	f:SetPoint(p.point or "CENTER", UIParent, p.relPoint or p.point or "CENTER", p.x or 360, p.y or 0)
 end
 
+-- 1.2.106: tooltips on the meter header buttons (pets, reset, padlock) wait 2 seconds, in every look.
+-- Each hover gets a new token; the timer shows the tooltip only if that hover is still the current one and the
+-- mouse is still over the same button. Leaving the button cancels it, so an old timer never shows a stale tooltip.
+V.TIP_DELAY = 2.0
+local tipToken = 0
+function V.HeaderTipEnter(btn, show)
+	tipToken = tipToken + 1
+	local token = tipToken
+	btn.tipToken = token
+	local function fire()
+		if btn.tipToken ~= token then return end
+		if btn.IsMouseOver and not btn:IsMouseOver() then btn.tipToken = nil return end
+		if not GameTooltip then return end
+		show()
+	end
+	if C_Timer and C_Timer.After then C_Timer.After(V.TIP_DELAY, fire) else fire() end
+end
+function V.HeaderTipLeave(btn)
+	btn.tipToken = nil
+	if GameTooltip then GameTooltip:Hide() end
+end
+
 function V.Build()
 	if f then return f end
 	f = CreateFrame("Frame", "ValhallaMeter", UIParent)
@@ -473,7 +495,7 @@ function V.Build()
 	f.lock:SetScript("OnClick", function() local m = M() if m then m.SetLocked(DB().locked == false) end end)
 	f.lock:SetScript("OnEnter", function(self)
 		self.icon:SetVertexColor(1, 1, 0.8)
-		if not GameTooltip then return end
+		V.HeaderTipEnter(self, function()
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		if DB().locked == false then
 			GameTooltip:AddLine(L["Unlocked"], 1, 0.82, 0)
@@ -483,8 +505,9 @@ function V.Build()
 			GameTooltip:AddLine(L["Clicks pass through the meter (except its tabs). Click to unlock and move it."], 1, 1, 1, true)
 		end
 		GameTooltip:Show()
+		end)
 	end)
-	f.lock:SetScript("OnLeave", function(self) self.icon:SetVertexColor(1, 1, 1) if GameTooltip then GameTooltip:Hide() end end)
+	f.lock:SetScript("OnLeave", function(self) self.icon:SetVertexColor(1, 1, 1) V.HeaderTipLeave(self) end)
 
 	-- 1.2.98: the reset button, top left of the header: clears the game's Damage Meter data (Current and Overall)
 	f.reset = CreateFrame("Button", nil, f)
@@ -499,7 +522,7 @@ function V.Build()
 	f.reset:SetScript("OnClick", function() local m = M() if m then m.ResetData() end end)
 	f.reset:SetScript("OnEnter", function(self)
 		self.icon:SetVertexColor(1, 1, 0.8)
-		if not GameTooltip then return end
+		V.HeaderTipEnter(self, function()
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:AddLine(L["Reset Overall meter data"], 1, 0.82, 0)
 		local m = M()
@@ -510,8 +533,9 @@ function V.Build()
 		end
 		if m and not m.CanReset() then GameTooltip:AddLine(L["The game's Damage Meter can't be reset here."], 1, 0.3, 0.3, true) end
 		GameTooltip:Show()
+		end)
 	end)
-	f.reset:SetScript("OnLeave", function(self) self.icon:SetVertexColor(1, 1, 1) if GameTooltip then GameTooltip:Hide() end end)
+	f.reset:SetScript("OnLeave", function(self) self.icon:SetVertexColor(1, 1, 1) V.HeaderTipLeave(self) end)
 
 	-- pets button (1.2.103): left of the padlock, same size; toggles pets/minions as their own rows
 	f.pets = CreateFrame("Button", nil, f)
@@ -539,7 +563,7 @@ function V.Build()
 	f.pets:SetScript("OnClick", function() local m = M() if m and m.SetPetRows then m.SetPetRows(DB().petRows ~= true) end end)
 	f.pets:SetScript("OnEnter", function(self)
 		self.icon:SetVertexColor(1, 1, 0.8)
-		if not GameTooltip then return end
+		V.HeaderTipEnter(self, function()
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:AddLine(L["Pets and minions"], 1, 0.82, 0)
 		if DB().petRows == true then
@@ -549,8 +573,9 @@ function V.Build()
 		end
 		GameTooltip:AddLine(L["Click to switch."], 0.8, 0.8, 0.8, true)
 		GameTooltip:Show()
+		end)
 	end)
-	f.pets:SetScript("OnLeave", function(self) V.ApplyPets() if GameTooltip then GameTooltip:Hide() end end)
+	f.pets:SetScript("OnLeave", function(self) V.ApplyPets() V.HeaderTipLeave(self) end)
 
 	-- tabs and the Current / Overall plate
 	local function Click(fn) return function() local m = M() if m then fn(m) end end end
@@ -841,7 +866,11 @@ function V.ApplyAll()
 		local inset = PB.size * PETS_INSET
 		f.pets.icon:SetSize(g - 2 * inset, g - 2 * inset)
 		f.pets.glow:SetSize(PB.size * PETS_GLOW_SCALE, PB.size * PETS_GLOW_SCALE)
-		f.pets:SetPoint("CENTER", f, LK.point, LK.x - (LK.size + PB.size) / 2 - PB.gap, LK.y)
+		if PB.point then   -- 1.2.106: Dungeon Fire / Ember Forge place the pets button explicitly (left of the reset button)
+			f.pets:SetPoint("CENTER", f, PB.point, PB.x, LK.y)
+		else
+			f.pets:SetPoint("CENTER", f, LK.point, LK.x - (LK.size + PB.size) / 2 - PB.gap, LK.y)
+		end
 		V.ApplyPets()
 	end
 	-- rows

@@ -243,7 +243,7 @@ mod.db.charItemLevel = true
 
 print("== 8. wiring, defaults, version")
 local toc = read("Valhalla.toc")
-ok(toc:find("## Version: 1.2.105", 1, true) ~= nil, "TOC: version 1.2.87")
+ok(toc:find("## Version: 1.2.106", 1, true) ~= nil, "TOC: version 1.2.87")
 ok(toc:find("Objectives\\CharItemLevel.lua", 1, true) ~= nil, "TOC loads Objectives\\CharItemLevel.lua")
 ok(read("Objectives/Objectives.lua"):find("charItemLevel = true", 1, true) ~= nil, "default charItemLevel = true in Objectives.lua")
 local views = read("Investments/Views.lua")
