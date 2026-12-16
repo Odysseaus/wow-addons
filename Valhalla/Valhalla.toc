@@ -16,7 +16,7 @@
 ## AddonCompartmentFunc: Valhalla_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: Valhalla_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: Valhalla_OnAddonCompartmentLeave
-## Version: 1.2.92
+## Version: 1.2.102
 ## SavedVariables: ValhallaDB, ValhallaInvestDB
 ## SavedVariablesPerCharacter: ValhallaCharDB
 ## OptionalDeps: Questie, Leatrix_Maps, BetterMaps, HighFidelityWorldMap, HiddenMaps, Mapster, Magnify
@@ -145,6 +145,8 @@ Investments\Tooltip.lua
 Data\Forever\Recipes.lua
 Data\Forever\TopSkills.lua
 Investments\Craft.lua
+# Shopping List columns Single, Stack, Cost to Make (1.2.96)
+Investments\ShopCols.lua
 Investments\Trainer.lua
 Investments\Merchant.lua
 Investments\AHPanel.lua

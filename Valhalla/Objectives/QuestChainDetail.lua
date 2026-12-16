@@ -123,6 +123,8 @@ function QD.Static(id)
 	return d or nil
 end
 
+function QD.ForgetStatic() for k in pairs(cache) do cache[k] = nil end end   -- (1.2.93: tests change the data)
+
 function QD.Count()
 	local data = ns.QuestDetailData
 	local n = 0
@@ -181,9 +183,11 @@ local function RewardList(countFn, infoFn, id)
 	local out = {}
 	if not (countFn and infoFn) then return out end
 	for i = 1, Whole(Call(countFn, id)) or 0 do
-		local name, _, n, quality, _, itemID = ns.Util.CallAll(infoFn, i, id)
+		local name, texture, n, quality, _, itemID = ns.Util.CallAll(infoFn, i, id)
 		if type(itemID) == "number" and itemID > 0 then
-			out[#out + 1] = { id = itemID, count = Whole(n) or 1, quality = Whole(quality), name = type(name) == "string" and name ~= "" and name or nil }
+			-- (1.2.94) the game's own icon for the reward is kept (GetQuestLogRewardInfo's second answer)
+			out[#out + 1] = { id = itemID, count = Whole(n) or 1, quality = Whole(quality), name = type(name) == "string" and name ~= "" and name or nil,
+				icon = (type(texture) == "number" or (type(texture) == "string" and texture ~= "")) and texture or nil }
 		end
 	end
 	return out
@@ -232,6 +236,7 @@ function QD.ReadLive(id)
 	end
 	local ready = RewardDataReady(id)
 	if ready or idx then
+		t.rewards = true   -- (1.2.93: the game answered the reward readers: a money of 0 is then known, not missing)
 		t.items = RewardList(Global("GetNumQuestLogRewards"), Global("GetQuestLogRewardInfo"), id)
 		t.choices = RewardList(Global("GetNumQuestLogChoices"), Global("GetQuestLogChoiceInfo"), id)
 		local money, xp = Whole(Call(Global("GetQuestLogRewardMoney"), id)), Whole(Call(Global("GetQuestLogRewardXP"), id))
@@ -284,19 +289,40 @@ function QD.ChainInfo(id)
 	local chain = entry.chain
 	local steps = chain.steps
 	local step = steps[entry.step]
-	local name, own
+	local name, own, group
 	local others = {}
 	if step then
-		if step.id == id then name, own = step.name, step
-		else for _, a in ipairs(step.alt or {}) do if a.id == id then name, own = a.name, a end end end
-		-- the quests that can stand in this step instead of it
-		if step.id ~= id then others[#others + 1] = step.name end
-		for _, a in ipairs(step.alt or {}) do if a.id ~= id then others[#others + 1] = a.name end end
+		-- (1.2.95) the entries of the step are named once: versions of a quest that share a name are one entry, and "Or:" never lists them
+		local entries = { step }
+		for _, a in ipairs(step.alt or {}) do entries[#entries + 1] = a end
+		for _, g in ipairs(entries) do
+			for _, q in ipairs(g.versions or { g }) do if q.id == id then name, own, group = g.name, q, g end end
+		end
+		-- the quests that can stand in this step instead of it: other names only
+		for _, g in ipairs(entries) do
+			if g ~= group and g.name ~= name then others[#others + 1] = g.name end
+		end
 	end
 	local prev, nxt = steps[entry.step - 1], steps[entry.step + 1]
 	return { name = name or "", step = entry.step, steps = #steps, opt = own and own.opt or (step and step.opt), alt = entry.alt, others = #others > 0 and others or nil,
-		prev = prev and prev.name or nil, prevID = prev and prev.id or nil, next = nxt and nxt.name or nil,
+		prev = prev and prev.name or nil, prevID = prev and prev.id or nil, prevStep = prev, next = nxt and nxt.name or nil,
 		side = (own and own.side) or chain.side, class = (own and own.class) or chain.class }
+end
+
+-- (1.2.95) does Wowhead's page for this version name this character's class or race (the quest is for it)? false when the page names
+-- neither, or another class / race
+function QD.Matches(id)
+	local st = QD.Static(id)
+	if not (st and (st.class or st.race)) then return false end
+	local function Has(list, name)
+		if type(list) ~= "string" or type(name) ~= "string" or name == "" then return false end
+		return list:lower():find(name:lower(), 1, true) ~= nil
+	end
+	local className = Call(rawget(_G, "UnitClass"), "player")
+	local raceName = Call(rawget(_G, "UnitRace"), "player")
+	if st.class and not Has(st.class, className) then return false end
+	if st.race and not Has(st.race, raceName) then return false end
+	return true
 end
 
 -- every field with its source: { name, level, ..., from = { log = true, wowhead = true }, waiting = true (combat) }
@@ -329,6 +355,65 @@ function QD.Gather(id)
 end
 
 --------------------------------------------------------------------------------
+-- (1.2.93) The money of a quest, in copper, for the chain's total: the game's own answer for a quest in your log (read by quest
+-- id, as the detail window does), else the saved Wowhead page (Data/Forever/QuestDetails.lua); the log's number wins over the
+-- file's when it has one. 0 is a known "no money" (the game answered the reward readers, or the saved page has the quest's data and
+-- no money); nil is not known (no page saved, the game has not loaded it, in combat for a log quest with no page).
+--------------------------------------------------------------------------------
+function QD.MoneyOf(id)
+	local st = QD.Static(id)
+	local lv = (not InCombat()) and QD.LogIndex(id) and QD.ReadLive(id) or nil
+	if type(lv) ~= "table" then lv = nil end
+	local v = Pick(lv and lv.money, st and st.money)
+	if v ~= nil then return v end
+	if lv and lv.rewards then return 0 end
+	if st and st.level ~= nil then return 0 end   -- (the page's data was read: its level is there; a quest with money has it in the file)
+	return nil
+end
+
+-- the quests that make up a chain for this player and their money: one quest per step (a step's other quests, 'or' paths and the
+-- other faction's copy, are not added up too: the step's quest that is done or in your log, else its first; the versions of a quest
+-- that share a name are one quest, the one the window shows), an optional step
+-- only when you did it or have it, a quest id once. Returns { copper, known, unknown, counted, optional (left out) }
+function QD.ChainMoney(chain)
+	local out = { copper = 0, known = 0, unknown = 0, counted = 0, optional = 0 }
+	if type(chain) ~= "table" or type(chain.steps) ~= "table" then return out end
+	local seen = {}
+	for _, s in ipairs(chain.steps) do
+		-- (1.2.95) an entry is a quest with all its same-name versions: it counts once, by the version the window shows (QC.Rep)
+		local group = s
+		local function Mine(g) return QC.AnyDone(g) or QC.AnyInLog(g) end
+		if not Mine(group) then
+			for _, a in ipairs(s.alt or {}) do if Mine(a) then group = a break end end
+		end
+		local pick = QC.Rep(group)
+		if (pick.opt or group.opt) and not Mine(group) then
+			out.optional = out.optional + 1
+		elseif not seen[pick.id] then
+			seen[pick.id] = true
+			out.counted = out.counted + 1
+			local m = QD.MoneyOf(pick.id)
+			if m then out.copper, out.known = out.copper + m, out.known + 1 else out.unknown = out.unknown + 1 end
+		end
+	end
+	return out
+end
+
+-- the line under the chain window's title: "Total Gold Reward: <coins>  (3 quests not known yet)"
+function QD.MoneyLine(m)
+	local body, note
+	if m.unknown == 0 then
+		body = m.copper > 0 and QD.Coins(m.copper) or L["none"]
+	elseif m.known == 0 then
+		body = L["not known yet"]   -- (nothing known: the count in the note would only repeat it)
+	else
+		body = m.copper > 0 and QD.Coins(m.copper) or L["none so far"]
+		note = m.unknown == 1 and L["(1 quest not known yet)"] or L["(%d quests not known yet)"]:format(m.unknown)
+	end
+	return L["Total Gold Reward: %s"]:format(body) .. (note and ("  " .. note) or "")
+end
+
+--------------------------------------------------------------------------------
 -- Words
 --------------------------------------------------------------------------------
 
@@ -346,6 +431,20 @@ function QD.Money(copper)
 	if s > 0 then out[#out + 1] = s .. "s" end
 	if c > 0 then out[#out + 1] = c .. "c" end
 	return table.concat(out, " ")
+end
+
+-- (1.2.93) money as the game shows it: the coin textures its own coin strings use (GetCoinTextureString: Interface\MoneyFrame\UI-GoldIcon,
+-- UI-SilverIcon, UI-CopperIcon), a coin left out when it is zero, thousands in the gold. Text only: no game function is called
+QD.COIN_ICONS = { "Interface\\MoneyFrame\\UI-GoldIcon", "Interface\\MoneyFrame\\UI-SilverIcon", "Interface\\MoneyFrame\\UI-CopperIcon" }
+function QD.Coins(copper)
+	copper = Whole(copper)
+	if not copper then return "" end
+	local parts = {}
+	for i, n in ipairs({ math.floor(copper / 10000), math.floor(copper % 10000 / 100), copper % 100 }) do
+		if n > 0 then parts[#parts + 1] = ("%s|T%s:0:0:2:0|t"):format(i == 1 and Thousands(n) or tostring(n), QD.COIN_ICONS[i]) end
+	end
+	if #parts == 0 then parts[1] = ("0|T%s:0:0:2:0|t"):format(QD.COIN_ICONS[3]) end
+	return table.concat(parts, " ")
 end
 
 function QD.ClassNames(cl)
@@ -387,7 +486,7 @@ function QD.Lines(d)
 		if not d.class and c.class then req[#req + 1] = L["Class: %s"]:format(QD.ClassNames(c.class)) end
 		if c.opt then req[#req + 1] = L["Optional quest"] end
 		if c.prev then
-			local done = c.prevID and QC.Done(c.prevID)
+			local done = c.prevStep and QC.AnyDone(c.prevStep) or (c.prevID and QC.Done(c.prevID))
 			req[#req + 1] = L["After: %s"]:format(c.prev) .. (done and ("  (" .. L["done"] .. ")") or "")
 		else
 			req[#req + 1] = L["First quest of this chain"]
@@ -408,7 +507,11 @@ function QD.Lines(d)
 		if d.progress then
 			for _, o in ipairs(d.progress) do Add(o.done and "dim" or "text", o.text) end
 		elseif d.lines then
-			for _, r in ipairs(d.lines) do Add("text", r) end
+			for _, r in ipairs(d.lines) do
+				-- (1.2.94) "Required money: @400000" (the saved page's coins): the coin icons, no "(1)" quantity
+				local copper = r:match("^Required money: @(%d+)$")
+				if copper then Add("text", L["Required money: %s"]:format(QD.Coins(tonumber(copper))), { raw = true }) else Add("text", r) end
+			end
 		end
 	end
 	if d.description then
@@ -426,7 +529,7 @@ function QD.Lines(d)
 		for _, it in ipairs(d.items) do Add("item", it.name or "", { item = it }) end
 	end
 	if d.xp then Head() Add("text", L["%s experience"]:format(Thousands(d.xp))) end
-	if d.money then Head() Add("text", L["Money: %s"]:format(QD.Money(d.money))) end
+	if d.money then Head() Add("text", QD.Coins(d.money), { raw = true }) end   -- (1.2.93: the coin icons, no "Money:" label)
 	if d.rep then
 		Head()
 		for _, r in ipairs(d.rep) do
@@ -493,7 +596,72 @@ local function TextLine(i)
 	return fs
 end
 
-local QUALITY = { [0] = { 0.62, 0.62, 0.62 }, [1] = { 1, 1, 1 }, [2] = { 0.12, 1, 0 }, [3] = { 0, 0.44, 0.87 }, [4] = { 0.64, 0.21, 0.93 }, [5] = { 1, 0.5, 0 } }
+local QUALITY = { [0] = { 0.62, 0.62, 0.62 }, [1] = { 1, 1, 1 }, [2] = { 0.12, 1, 0 }, [3] = { 0, 0.44, 0.87 }, [4] = { 0.64, 0.21, 0.93 }, [5] = { 1, 0.5, 0 },
+	[6] = { 0.9, 0.8, 0.5 }, [7] = { 0, 0.8, 1 }, [8] = { 0, 0.8, 1 } }
+QD.UNKNOWN_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
+
+-- (1.2.94) an item's quality colour: the game's (C_Item.GetItemQualityColor) when it answers, else the table above; white when the quality is not known
+function QD.QualityColor(q)
+	local C = rawget(_G, "C_Item")
+	if type(q) == "number" and C and C.GetItemQualityColor then
+		local r, g, b = Call(C.GetItemQualityColor, q)
+		if type(r) == "number" and type(g) == "number" and type(b) == "number" then return { r, g, b } end
+	end
+	return QUALITY[q or 1] or QUALITY[1]
+end
+
+-- (1.2.94) an item's name, icon and quality: what the row already has (the game's reward answer or the saved page), the rest from the
+-- game's item readers by item id (client data; nil until the item is loaded). { name, icon, quality, complete }
+function QD.ItemInfo(id, given)
+	given = given or {}
+	local C = rawget(_G, "C_Item")
+	local name, icon, quality = given.name, given.icon, given.quality
+	if C then
+		if not name and C.GetItemNameByID then name = Call(C.GetItemNameByID, id) end
+		if not icon and C.GetItemIconByID then icon = Call(C.GetItemIconByID, id) end
+		if not icon and C.GetItemInfoInstant then icon = select(5, ns.Util.CallAll(C.GetItemInfoInstant, id)) end   -- (the fifth answer: itemID, type, subtype, equip slot, ICON)
+		if quality == nil and C.GetItemQualityByID then quality = Whole(Call(C.GetItemQualityByID, id)) end
+	end
+	if not icon then icon = Call(rawget(_G, "GetItemIcon"), id) end
+	if type(name) ~= "string" or name == "" then name = nil end
+	if not (type(icon) == "number" or (type(icon) == "string" and icon ~= "")) then icon = nil end
+	-- loaded in the client? (a name from the saved page does not make the game's tooltip data appear)
+	local cached = true
+	if C then
+		if C.IsItemDataCachedByID then cached = Call(C.IsItemDataCachedByID, id) and true or false
+		elseif C.GetItemNameByID then cached = Call(C.GetItemNameByID, id) ~= nil end
+	end
+	return { name = name, icon = icon, quality = quality, cached = cached, complete = (name and icon and quality ~= nil and cached) and true or false }
+end
+
+-- ask the game to load an item (C_Item.RequestLoadItemDataByID, else Item:ContinueOnItemLoad); ITEM_DATA_LOAD_RESULT / GET_ITEM_INFO_RECEIVED
+-- repaints. Once in 30 seconds per item
+local askedItem = {}
+function QD.RequestItem(id)
+	local now = (rawget(_G, "GetTime") and GetTime()) or 0
+	if askedItem[id] and now - askedItem[id] < 30 then return false end
+	askedItem[id] = now
+	local C = rawget(_G, "C_Item")
+	if C and C.RequestLoadItemDataByID then pcall(C.RequestLoadItemDataByID, id) return true end
+	local Item = rawget(_G, "Item")
+	if type(Item) == "table" and Item.CreateFromItemID then
+		local ok, it = pcall(Item.CreateFromItemID, Item, id)
+		if ok and type(it) == "table" and it.ContinueOnItemLoad then pcall(it.ContinueOnItemLoad, it, function() Defer("questchain:detail", QD.Refresh) end) return true end
+	end
+	return false
+end
+
+-- (1.2.94) the game's own item tooltip by item id (the hyperlink when this client has no SetItemByID); an item not loaded yet is asked
+-- for, and the tooltip is set again when it arrives (QD.Fill, below)
+function QD.ShowTip(row)
+	local it = row.item
+	if not (it and it.id and GameTooltip and GameTooltip.SetOwner) then return false end
+	GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+	if GameTooltip.SetItemByID then GameTooltip:SetItemByID(it.id) elseif GameTooltip.SetHyperlink then GameTooltip:SetHyperlink("item:" .. it.id) end
+	if not (row.info and row.info.complete) then QD.RequestItem(it.id) end
+	GameTooltip:Show()
+	return true
+end
 
 local function ItemRow(i)
 	local b = pools.item[i]
@@ -511,23 +679,10 @@ local function ItemRow(i)
 	b.hl = b:CreateTexture(nil, "HIGHLIGHT")
 	b.hl:SetAllPoints()
 	b.hl:SetColorTexture(1, 0.82, 0.3, 0.12)
-	b:SetScript("OnEnter", function(self)
-		local it = self.item
-		if not (it and it.id and GameTooltip and GameTooltip.SetOwner) then return end
-		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		if GameTooltip.SetHyperlink then GameTooltip:SetHyperlink("item:" .. it.id) elseif GameTooltip.SetItemByID then GameTooltip:SetItemByID(it.id) end
-		GameTooltip:Show()
-	end)
+	b:SetScript("OnEnter", function(self) QD.ShowTip(self) end)
 	b:SetScript("OnLeave", function() if GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end end)
 	pools.item[i] = b
 	return b
-end
-
-local function IconOf(id)
-	local C = rawget(_G, "C_Item")
-	if not (C and C.GetItemInfoInstant) then return nil end
-	local _, _, _, _, icon = Call(C.GetItemInfoInstant, id)
-	return icon
 end
 
 -- the window painted for quest id (also after a turn-in, an accept, a Look change, combat ending)
@@ -550,11 +705,15 @@ function QD.Fill()
 			b:SetPoint("TOPLEFT", win.child, "TOPLEFT", 0, y)
 			b:SetWidth(W)
 			local it = ln.item
-			local q = QUALITY[it.quality or 1] or QUALITY[1]
-			b.name:SetText(Esc(it.name or (L["Item %d"]:format(it.id))) .. ((it.count or 1) > 1 and ("  x" .. it.count) or ""))
+			-- (1.2.94) icon, name and quality colour whole: what the row has, the rest by item id; an item not loaded yet is asked for and shows
+			-- the game's question mark and "Item <id>" until it arrives (repainted by ITEM_DATA_LOAD_RESULT / GET_ITEM_INFO_RECEIVED)
+			local info = QD.ItemInfo(it.id, it)
+			b.info = info
+			if not info.complete then QD.RequestItem(it.id) end
+			local q = QD.QualityColor(info.quality)
+			b.name:SetText(Esc(info.name or (L["Item %d"]:format(it.id))) .. ((it.count or 1) > 1 and ("  x" .. it.count) or ""))
 			b.name:SetTextColor(q[1], q[2], q[3])
-			local icon = IconOf(it.id)
-			if icon then b.icon:SetTexture(icon) else b.icon:SetColorTexture(0.2, 0.2, 0.2, 1) end
+			b.icon:SetTexture(info.icon or QD.UNKNOWN_ICON)
 			b:Show()
 			y = y - (QD.ICON + 6)
 		else
@@ -567,7 +726,7 @@ function QD.Fill()
 			elseif ln.kind == "head" then fs:SetFontObject(GameFontNormal) fs:SetTextColor(head[1], head[2], head[3]) y = y - 4 fs:SetPoint("TOPLEFT", win.child, "TOPLEFT", 0, y)
 			elseif ln.kind == "dim" then fs:SetFontObject(GameFontHighlightSmall) fs:SetTextColor(dim[1], dim[2], dim[3])
 			else fs:SetFontObject(GameFontHighlight) fs:SetTextColor(text[1], text[2], text[3]) end
-			fs:SetText(Esc(ln.text))
+			fs:SetText(ln.raw and ln.text or Esc(ln.text))
 			fs:Show()
 			local h = (fs.GetStringHeight and fs:GetStringHeight()) or 14
 			if type(h) ~= "number" or h < 12 then h = 14 end
@@ -576,6 +735,12 @@ function QD.Fill()
 	end
 	for i = nt + 1, #pools.text do pools.text[i]:Hide() end
 	for i = ni + 1, #pools.item do pools.item[i]:Hide() end
+	-- (1.2.94) the pointer is on an item whose data just arrived: its tooltip is set again
+	local tip = rawget(_G, "GameTooltip")
+	if tip and tip.GetOwner then
+		local owner = Call(tip.GetOwner, tip)
+		for i = 1, ni do if pools.item[i] == owner then QD.ShowTip(owner) break end end
+	end
 	win.child:SetHeight(-y + 8)
 	QD.shownHeight = -y + 8
 end
@@ -610,7 +775,9 @@ QC.CloseDetail = QD.Close
 -- the chain window changed (another chain, or closed): a quest not in it closes the detail window
 function QD.AfterFill(list)
 	if not shownFor then return end
-	for _, ln in ipairs(list or {}) do if ln.id == shownFor then return end end
+	for _, ln in ipairs(list or {}) do
+		if ln.id == shownFor or (ln.entry and QC.HasQuest(ln.entry, shownFor)) then return end   -- (1.2.95: any version of a row's quest)
+	end
 	QD.Close()
 end
 QC.AfterFill = QD.AfterFill
@@ -628,9 +795,19 @@ events:SetScript("OnEvent", function(_, event, a1)
 	if event == "QUEST_ACCEPTED" or event == "QUEST_REMOVED" or event == "QUEST_TURNED_IN" then
 		if type(a1) == "number" then live[a1] = nil end
 	end
+	-- (1.2.93) the chain window's money total follows what the game has loaded
+	if (event == "QUEST_DATA_LOAD_RESULT" or event == "PLAYER_REGEN_ENABLED") and QC.ShownFor() then Defer("questchain:money", QC.Fill) end
 	if event == "QUEST_DATA_LOAD_RESULT" then
 		if type(a1) == "number" then live[a1] = nil end
 		if shownFor and a1 == shownFor then Defer("questchain:detail", QD.Refresh) end
+		return
+	end
+	if event == "ITEM_DATA_LOAD_RESULT" or event == "GET_ITEM_INFO_RECEIVED" then
+		if shownFor and type(a1) == "number" then
+			for _, ln in ipairs(QD.lastLines or {}) do
+				if ln.item and ln.item.id == a1 then Defer("questchain:detail", QD.Refresh) break end
+			end
+		end
 		return
 	end
 	if not shownFor then return end
@@ -638,6 +815,6 @@ events:SetScript("OnEvent", function(_, event, a1)
 		Defer("questchain:detail", QD.Refresh)
 	end
 end)
-for _, e in ipairs({ "PLAYER_REGEN_ENABLED", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN", "QUEST_DATA_LOAD_RESULT" }) do pcall(events.RegisterEvent, events, e) end
+for _, e in ipairs({ "PLAYER_REGEN_ENABLED", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN", "QUEST_DATA_LOAD_RESULT", "ITEM_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED" }) do pcall(events.RegisterEvent, events, e) end
 
 if ns.Style and ns.Style.OnLook then ns.Style.OnLook(function() QD.Refresh() end) end

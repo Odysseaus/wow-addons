@@ -4,6 +4,9 @@
 -- 4 s after the group leaves combat. Turned off, it stays on screen with the last fight (or its empty state).
 -- Test mode and an unlocked meter (to move it) show it out of combat with example bars.
 -- Locked, it lets clicks through except its tabs and its lock button; unlocked, drag it by its header.
+-- 1.2.98: Current and Overall list only the current group (Meter/Data.lua). A reset button at the top left of the
+-- header (and /vmeter cleardata) clears the game's Damage Meter data, out of combat. When you leave a dungeon or raid,
+-- a popup asks "You left the dungeon. Reset the Overall meter?" (Yes/No), as a reminder.
 -- Plain frames only (no secure templates), so showing and hiding it in combat never taints anything.
 local _, ns = ...
 local L = ns.L
@@ -39,6 +42,7 @@ M.EVENTS = {
 	"PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED",
 	"UNIT_THREAT_LIST_UPDATE", "UNIT_THREAT_SITUATION_UPDATE", "GROUP_ROSTER_UPDATE", "UNIT_PET", "UNIT_FLAGS",
 	"DAMAGE_METER_COMBAT_SESSION_UPDATED", "DAMAGE_METER_CURRENT_SESSION_UPDATED", "DAMAGE_METER_RESET",
+	"ZONE_CHANGED_NEW_AREA",
 }
 
 -- visibility: hidden -> shown (combat) -> linger (4 s) -> fading -> hidden; forced (test / unlocked) stays shown
@@ -89,14 +93,28 @@ for i = 1, 40 do GROUP_UNIT["raid" .. i] = true end
 function M.OnEvent(_, event, unit)
 	if event == "PLAYER_REGEN_DISABLED" then
 		M.EnterCombat()
+		M.HidePrompt()
+		if ns.MeterView and ns.MeterView.ApplyReset then ns.MeterView.ApplyReset() end
 	elseif event == "PLAYER_REGEN_ENABLED" then
+		M.dirty = true
 		M.CheckCombatEnd()
+		if M.resetAfterCombat then M.resetAfterCombat = nil M.ResetData(true) end
+		M.ShowPendingPrompt()
+		if ns.MeterView and ns.MeterView.ApplyReset then ns.MeterView.ApplyReset() end
 	elseif event == "UNIT_FLAGS" then
 		-- a group member entering combat brings the meter up (only checked while it is down)
 		if M.state ~= "shown" and GROUP_UNIT[unit or ""] and UnitAffectingCombat(unit) then M.EnterCombat() end
 	elseif event == "PLAYER_ENTERING_WORLD" then
 		D.Reset()
+		M.CheckInstance()
 		if D.GroupInCombat() then M.EnterCombat() elseif M.state ~= "hidden" then M.state, M.alpha = "hidden", 0 M.UpdateShown() end
+	elseif event == "ZONE_CHANGED_NEW_AREA" then
+		M.dirty = true
+		M.CheckInstance()
+	elseif event == "DAMAGE_METER_RESET" then
+		M.dirty = true
+		M.pendingPrompt = nil
+		M.HidePrompt()
 	else
 		M.dirty = true
 	end
@@ -106,6 +124,7 @@ function M.Start()
 	if M.running then return end
 	M.Sanitize()
 	M.running = true
+	M.instance = M.InstanceKind()
 	if not ev then ev = CreateFrame("Frame") end
 	ev:SetScript("OnEvent", M.OnEvent)
 	for _, e in ipairs(M.EVENTS) do pcall(ev.RegisterEvent, ev, e) end
@@ -155,6 +174,11 @@ end
 -- one tick of the meter's clock (its OnUpdate while shown); returns true when it should refresh
 function M.Tick(dt)
 	dt = dt or 0
+	-- 1.2.98: a reset or a prompt that waited for combat, once nobody in the group is fighting
+	if (M.resetAfterCombat or M.pendingPrompt) and not InCombat() and not D.GroupInCombat() then
+		if M.resetAfterCombat then M.resetAfterCombat = nil M.ResetData(true) end
+		M.ShowPendingPrompt()
+	end
 	if M.Forced() then
 		M.alpha = 1
 	elseif M.state == "shown" then
@@ -211,6 +235,235 @@ function M.Collect()
 	return D.CollectThreat(), "threat"
 end
 
+
+--------------------------------------------------------------------------------
+-- 1.2.98: reset
+--------------------------------------------------------------------------------
+local function InCombat()
+	local locked = (InCombatLockdown and InCombatLockdown()) and true or false
+	local fighting = (UnitAffectingCombat and UnitAffectingCombat("player")) and true or false
+	return locked or fighting
+end
+M.InCombat = InCombat
+
+function M.CanReset()
+	return C_DamageMeter ~= nil and type(C_DamageMeter.ResetAllCombatSessions) == "function"
+end
+
+-- usable now: the call exists and we're out of combat
+function M.ResetAllowed()
+	return M.CanReset() and not InCombat()
+end
+
+-- after = true: the delayed reset asked for in combat
+function M.ResetData(after)
+	if not M.CanReset() then
+		if ns.Print then ns:Print(L["meter: the game's Damage Meter can't be reset here."]) end
+		return false
+	end
+	if InCombat() then
+		M.resetAfterCombat = true
+		if ns.Print then ns:Print(L["meter: the Overall meter will be reset when combat ends."]) end
+		return false
+	end
+	local ok = pcall(C_DamageMeter.ResetAllCombatSessions)
+	M.pendingPrompt = nil
+	M.dirty = true
+	if ns.Print and not after then ns:Print(ok and L["meter: Overall data reset."] or L["meter: the game's Damage Meter can't be reset here."]) end
+	return ok
+end
+
+--------------------------------------------------------------------------------
+-- 1.2.98: the "You left the dungeon. Reset the Overall meter?" reminder when you leave a dungeon or raid
+--------------------------------------------------------------------------------
+local POPUP = "VALHALLA_METER_RESET"
+local function SetupPopup()
+	if not StaticPopupDialogs or StaticPopupDialogs[POPUP] then return end
+	StaticPopupDialogs[POPUP] = {
+		text = L["You left the dungeon. Reset the Overall meter?"],
+		button1 = YES or "Yes",
+		button2 = NO or "No",
+		OnAccept = function() M.ResetData() end,
+		timeout = 0,
+		whileDead = true,
+		hideOnEscape = true,
+		preferredIndex = 3,
+	}
+end
+
+function M.HidePrompt()
+	if StaticPopup_Hide then pcall(StaticPopup_Hide, POPUP) end
+end
+
+local function Prompt()
+	SetupPopup()
+	if StaticPopup_Show then pcall(StaticPopup_Show, POPUP) end
+	M.prompts = (M.prompts or 0) + 1
+end
+
+-- "party" or "raid" while inside a dungeon or raid; nil otherwise (outside, battleground, arena, scenario)
+function M.InstanceKind()
+	if not (IsInInstance and GetInstanceInfo) then return nil end
+	local ok, inside, kind = pcall(IsInInstance)
+	if not ok or not inside then return nil end
+	if kind ~= "party" and kind ~= "raid" then
+		local ok2, _, k2 = pcall(GetInstanceInfo)
+		kind = ok2 and k2 or kind
+	end
+	return (kind == "party" or kind == "raid") and kind or nil
+end
+
+-- is there meter data to reset? (Overall has sources, or Current has sources)
+function M.HasData()
+	if not D.DamageMeterReady() then return false end
+	for _, which in ipairs({ "overall", "current" }) do
+		local ok, session = pcall(C_DamageMeter.GetCombatSessionFromType, D.SessionType(which), 0)
+		if ok and type(session) == "table" and type(session.combatSources) == "table" and #session.combatSources > 0 then return true end
+	end
+	return false
+end
+
+-- called on PLAYER_ENTERING_WORLD and ZONE_CHANGED_NEW_AREA: one reminder per exit from a dungeon or raid
+function M.CheckInstance()
+	local now = M.InstanceKind()
+	local was = M.instance
+	M.instance = now
+	if was and not now then
+		if not M.HasData() then return end
+		if InCombat() or D.GroupInCombat() then M.pendingPrompt = true else Prompt() end
+	elseif now then
+		M.pendingPrompt = nil   -- (went back in: nothing to remind)
+	end
+end
+
+function M.ShowPendingPrompt()
+	if not M.pendingPrompt then return end
+	if InCombat() then return end
+	M.pendingPrompt = nil
+	if M.instance then return end
+	if not M.HasData() then return end
+	Prompt()
+end
+
+
+--------------------------------------------------------------------------------
+-- 1.2.99: /vmeter diag. Read-only look at why a Damage Meter source is kept or dropped: for every Overall and Current
+-- source, its name and GUID (and whether each is hidden), the group unit it matched, and the keep / drop reason; plus
+-- the group roster. Saved in ValhallaDB.meterDiag (the last 5 runs); /reload writes it to disk.
+--------------------------------------------------------------------------------
+local function Sec(v) return D.IsSecret(v) end
+local function Txt(v)
+	if v == nil then return "nil" end
+	if D.IsSecret(v) then return "<secret>" end
+	local ok, s = pcall(tostring, v)
+	return ok and s or "?"
+end
+local function Call(f, ...)
+	if type(f) ~= "function" then return nil end
+	local ok, a, b, c = pcall(f, ...)
+	if not ok then return nil end
+	return a, b, c
+end
+-- the group units with their GUIDs and names, and each one's pet
+local function Roster()
+	local out = {}
+	local list, count = D.GroupUnits()
+	for i = 1, count do
+		local u = list[i]
+		local units = (u == "pet") and {} or { u }
+		if u ~= "pet" then units[#units + 1] = (u == "player") and "pet" or (u .. "pet") end
+		for _, x in ipairs(units) do
+			local e = { unit = x, exists = UnitExists(x) and true or false }
+			if e.exists then
+				e.guid, e.name = Call(UnitGUID, x), Call(UnitName, x)
+				local full = Call(GetUnitName, x, true)
+				e.fullName = full
+			end
+			out[#out + 1] = e
+		end
+	end
+	return out
+end
+local function MatchUnit(roster, s)
+	local g, nm = s.sourceGUID, s.name
+	if g ~= nil and not Sec(g) then
+		for _, e in ipairs(roster) do if e.exists and e.guid ~= nil and not Sec(e.guid) and e.guid == g then return e.unit, "GUID" end end
+	end
+	if nm ~= nil and not Sec(nm) then
+		local short = type(nm) == "string" and nm:match("^([^%-]+)%-") or nil
+		for _, e in ipairs(roster) do
+			if e.exists and e.name ~= nil and not Sec(e.name) then
+				if e.name == nm then return e.unit, "name" end
+				if short and e.name == short then return e.unit, "name (realm stripped)" end
+				if e.fullName ~= nil and not Sec(e.fullName) and e.fullName == nm then return e.unit, "name with realm" end
+			end
+		end
+	end
+	return nil
+end
+local function SourceLine(i, s, roster, which)
+	local unit, how = MatchUnit(roster, s)
+	local pet = (not s.isLocalPlayer) and D.PetOwner(s) or nil
+	local ing = D.InGroup(s)
+	local verdict
+	if pet then verdict = "FOLD into owner " .. Txt(pet.owner) .. " (" .. Txt(pet.ownerUnit) .. ")"
+	elseif ing == false then verdict = "DROP (not in the current group)"
+	elseif ing == nil then verdict = "KEEP (can't tell: name and GUID missing or hidden)"
+	elseif s.isLocalPlayer then verdict = "KEEP (you)"
+	else verdict = "KEEP (in the current group)" end
+	return string.format("  #%d name=%s%s guid=%s%s localPlayer=%s class=%s creatureID=%s display=%s classEmpty=%s | matched=%s%s | inGroup=%s | %s",
+		i, Txt(s.name), Sec(s.name) and " (secret)" or "", Txt(s.sourceGUID), Sec(s.sourceGUID) and " (secret)" or "",
+		Txt(s.isLocalPlayer), Txt(s.classFilename), Txt(s.sourceCreatureID), Txt(s.sourceDisplayType),
+		(not Sec(s.classFilename) and s.classFilename == "") and "empty" or "-",
+		unit or "none", how and (" by " .. how) or "", tostring(ing), verdict)
+end
+function M.Diag()
+	local db = DB()
+	local out = {}
+	local function add(line) out[#out + 1] = line end
+	add("Valhalla meter diag 1.2.99  " .. (date and date("%Y-%m-%d %H:%M:%S") or ""))
+	add(string.format("settings: enabled=%s locked=%s test=%s combatOnly=%s tab=%s session=%s | example bars showing=%s | in combat=%s",
+		Txt(db.enabled), Txt(db.locked), Txt(db.test), Txt(db.combatOnly), Txt(db.tab), Txt(db.session), Txt(M.UseSample()),
+		Txt(UnitAffectingCombat and UnitAffectingCombat("player"))))
+	add(string.format("group: IsInGroup=%s IsInRaid=%s GetNumGroupMembers=%s | issecretvalue present=%s",
+		Txt(Call(IsInGroup)), Txt(Call(IsInRaid)), Txt(Call(GetNumGroupMembers)), Txt(type(issecretvalue) == "function")))
+	local roster = Roster()
+	D.GroupSets()
+	for _, e in ipairs(roster) do
+		if e.exists then
+			add(string.format("  unit %s: name=%s%s full=%s guid=%s%s", e.unit, Txt(e.name), Sec(e.name) and " (secret)" or "",
+				Txt(e.fullName), Txt(e.guid), Sec(e.guid) and " (secret)" or ""))
+		else
+			add(string.format("  unit %s: (not present)", e.unit))
+		end
+	end
+	for _, which in ipairs({ "overall", "current" }) do
+		local st = D.SessionType(which)
+		local ok, session = pcall(C_DamageMeter and C_DamageMeter.GetCombatSessionFromType or function() end, st, (Enum and Enum.DamageMeterType and Enum.DamageMeterType.DamageDone) or 0)
+		add(string.format("%s (session type %s): %s", which, Txt(st), (ok and type(session) == "table") and (#(session.combatSources or {}) .. " sources, total=" .. Txt(session.totalAmount)) or "not available"))
+		if ok and type(session) == "table" then
+			for i, s in ipairs(session.combatSources or {}) do
+				local okL, line = pcall(SourceLine, i, s, roster, which)
+				add(okL and line or ("  #" .. i .. " could not be read: " .. Txt(line)))
+			end
+		end
+		local p = D.CollectDPS(which)
+		local names = {}
+		for i = 1, p.n do names[#names + 1] = Txt(p.list[i].name) end
+		add(string.format("  rows shown for %s: %d [%s] dropped=%s total=%s", which, p.n, table.concat(names, ", "), Txt(p.dropped), Txt(p.total)))
+	end
+	local gdb = rawget(_G, "ValhallaDB")
+	if type(gdb) ~= "table" then gdb = {} _G.ValhallaDB = gdb end
+	if type(gdb.meterDiag) ~= "table" then gdb.meterDiag = {} end
+	local log = gdb.meterDiag
+	log[#log + 1] = out
+	while #log > 5 do table.remove(log, 1) end
+	if ns.Print then
+		ns:Print(L["meter: diagnostic saved in ValhallaDB.meterDiag. /reload (or log out) to write it to disk."])
+	end
+	return out
+end
+
 --------------------------------------------------------------------------------
 -- settings (Settings tab and /vmeter)
 --------------------------------------------------------------------------------
@@ -261,6 +514,8 @@ function M.Slash(msg)
 	elseif cmd == "theme" and ThemeKey(arg) then M.SetTheme(arg)
 	elseif cmd == "scale" and tonumber(arg) then M.SetScale(arg)
 	elseif cmd == "reset" then M.ResetPos()
+	elseif cmd == "cleardata" then M.ResetData() return
+	elseif cmd == "diag" then M.Diag() return
 	elseif cmd == "" then M.SetEnabled(not db.enabled)
 	else
 		if ns.Print then ns:Print(L["meter: /vmeter on | off | lock | unlock | combat (show only in combat on/off) | test | theme valhalla (or norse)|dungeonfire|emberforge | scale 0.6-1.6 | reset"]) end
