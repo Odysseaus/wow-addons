@@ -23,6 +23,7 @@ ns.MeterView = V
 local MEDIA = "Interface\\AddOns\\Valhalla\\Meter\\Media\\"
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 local CLASS_TEX = "Interface\\TargetingFrame\\UI-Classes-Circles"
+local RESET_GLYPH = 0.78   -- 1.2.101: the refresh arrow's share of the reset button (visible height = the padlock's)
 local PET_ICON = "Interface\\Icons\\Ability_Hunter_Pet_Assist"
 local TITLE_FONT = "Fonts\\MORPHEUS.TTF"
 local FONT = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
@@ -474,6 +475,33 @@ function V.Build()
 	end)
 	f.lock:SetScript("OnLeave", function(self) self.icon:SetVertexColor(1, 1, 1) if GameTooltip then GameTooltip:Hide() end end)
 
+	-- 1.2.98: the reset button, top left of the header: clears the game's Damage Meter data (Current and Overall)
+	f.reset = CreateFrame("Button", nil, f)
+	f.reset:SetFrameLevel(f.header:GetFrameLevel() + 3)
+	f.reset.icon = f.reset:CreateTexture(nil, "ARTWORK")
+	-- 1.2.101: Blizzard's refresh arrow, which fills its texture. The old rotation button was a small arrow inside a
+	-- dark square, so its visible arrow was only about a fifth of the button's height (the padlock's glyph is ~72%).
+	-- The arrow is drawn at 78% of the button, centred: its visible height then matches the padlock's.
+	f.reset.icon:SetPoint("CENTER", f.reset, "CENTER", 0, 0)
+	f.reset.icon:SetTexture("Interface\\Buttons\\UI-RefreshButton")
+	f.reset:EnableMouse(true)
+	f.reset:SetScript("OnClick", function() local m = M() if m then m.ResetData() end end)
+	f.reset:SetScript("OnEnter", function(self)
+		self.icon:SetVertexColor(1, 1, 0.8)
+		if not GameTooltip then return end
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:AddLine(L["Reset Overall meter data"], 1, 0.82, 0)
+		local m = M()
+		if InCombatLockdown and InCombatLockdown() then
+			GameTooltip:AddLine(L["Not in combat. The Overall meter data is cleared when combat ends."], 1, 1, 1, true)
+		else
+			GameTooltip:AddLine(L["Clears the Overall meter data (and the Current fight view with it)."], 1, 1, 1, true)
+		end
+		if m and not m.CanReset() then GameTooltip:AddLine(L["The game's Damage Meter can't be reset here."], 1, 0.3, 0.3, true) end
+		GameTooltip:Show()
+	end)
+	f.reset:SetScript("OnLeave", function(self) self.icon:SetVertexColor(1, 1, 1) if GameTooltip then GameTooltip:Hide() end end)
+
 	-- tabs and the Current / Overall plate
 	local function Click(fn) return function() local m = M() if m then fn(m) end end end
 	f.tabThreat = Tab(f, L["Threat"], Click(function(m) m.SetTab("threat") end))
@@ -544,6 +572,15 @@ end
 function V.Frame() return f end
 
 -- the lock button's look, and which parts take the mouse: locked = click-through except tabs and the lock
+-- the reset button: greyed while it can't be used (in combat, or no reset call in this client)
+function V.ApplyReset()
+	if not f or not f.reset then return end
+	local m = M()
+	local ok = m and m.ResetAllowed and m.ResetAllowed()
+	if ok then f.reset.icon:SetDesaturated(false) f.reset:SetAlpha(1)
+	else f.reset.icon:SetDesaturated(true) f.reset:SetAlpha(0.5) end
+end
+
 function V.ApplyLock()
 	if not f then return end
 	local locked = DB().locked ~= false
@@ -718,6 +755,15 @@ function V.ApplyAll()
 	-- lock button
 	Corner(T.lock.point, nil, T.lock)
 	V.ApplyLock()
+	-- reset button (1.2.98): top left of the header, clear of each theme's art
+	do
+		local R = T.reset or { size = 18, x = 20, y = -20 }
+		f.reset:ClearAllPoints()
+		f.reset:SetSize(R.size, R.size)
+		f.reset.icon:SetSize(R.size * RESET_GLYPH, R.size * RESET_GLYPH)
+		f.reset:SetPoint("CENTER", f, "TOPLEFT", R.x, R.y)
+		V.ApplyReset()
+	end
 	-- rows
 	local R = T.rows
 	for i = 1, MAX_ROWS do
@@ -945,7 +991,9 @@ function V.Render(p, mode)
 		if mode == "dps" then
 			local dps = p.groupDps
 			f.footer:SetText(L["Group Total"])
-			if D.IsSecret(p.total) or D.IsSecret(dps) then
+			if dps == nil and not D.IsSecret(p.total) then
+				f.footerVal:SetText(D.Short(p.total))   -- (1.2.98: hidden numbers with players left out: the total only)
+			elseif D.IsSecret(p.total) or D.IsSecret(dps) then
 				f.footerVal:SetText(D.Short(p.total))
 			else
 				f.footerVal:SetText(L["%s   %s DPS"]:format(D.Short(p.total or 0), D.Commas(dps or 0)))

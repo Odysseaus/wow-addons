@@ -94,6 +94,86 @@ end
 D.threat = Pool()
 D.dps = Pool()
 
+--------------------------------------------------------------------------------
+-- 1.2.98: only the current group. The game's Overall session keeps everyone who fought since its last reset, past
+-- group members included. DPS rows are kept only for you, your current party or raid, and their pets (a pet row
+-- matches its owner's pet by GUID or name; pet damage the game adds to the owner stays with the owner). Match by
+-- GUID, else by name. A hidden ("secret") GUID or name is never compared: that row stays. The session is only read.
+--------------------------------------------------------------------------------
+local groupGuids, groupNames = {}, {}
+local function AddUnit(u)
+	if not UnitExists(u) then return end
+	local g = UnitGUID and UnitGUID(u)
+	if g ~= nil and not IsSecret(g) then groupGuids[g] = true end
+	local nm = UnitName and UnitName(u)
+	if nm ~= nil and not IsSecret(nm) and nm ~= "" then groupNames[nm] = true end
+end
+-- true: in the group; false: not; nil: can't tell (hidden values), keep the row
+function D.InGroup(s)
+	if s.isLocalPlayer then return true end
+	local g, nm = s.sourceGUID, s.name
+	local gSecret, nSecret = IsSecret(g), IsSecret(nm)
+	if g ~= nil and not gSecret and groupGuids[g] then return true end
+	if nm ~= nil and not nSecret then
+		if groupNames[nm] then return true end
+		local short = type(nm) == "string" and nm:match("^([^%-]+)%-")
+		if short and groupNames[short] then return true end
+	end
+	if (g == nil or gSecret) and (nm == nil or nSecret) then return nil end
+	return false
+end
+-- 1.2.98: the current group's pets, each with its owner: pet GUID / pet name -> { owner, class }
+local petByGuid, petByName = {}, {}
+local petSources = {}
+D.petByGuid, D.petByName = petByGuid, petByName
+local function AddPet(owner, pu)
+	if not UnitExists(pu) then return end
+	local oname = UnitName(owner)
+	if oname ~= nil and IsSecret(oname) then oname = nil end
+	local _, oclass = UnitClass(owner)
+	local info = { owner = oname, class = oclass or "WARRIOR", unit = pu, ownerUnit = owner }
+	local g = UnitGUID and UnitGUID(pu)
+	if g ~= nil and not IsSecret(g) then petByGuid[g] = info end
+	local nm = UnitName(pu)
+	if nm ~= nil and not IsSecret(nm) and nm ~= "" and petByName[nm] == nil then petByName[nm] = info end
+end
+function D.PetUnits()
+	local out = {}
+	local list, count = D.GroupUnits()
+	for i = 1, count do
+		local u = list[i]
+		if u ~= "pet" and UnitExists(u) then out[#out + 1] = { owner = u, pet = (u == "player") and "pet" or (u .. "pet") } end
+	end
+	return out
+end
+function D.GroupSets()
+	for k in pairs(groupGuids) do groupGuids[k] = nil end
+	for k in pairs(groupNames) do groupNames[k] = nil end
+	for k in pairs(petByGuid) do petByGuid[k] = nil end
+	for k in pairs(petByName) do petByName[k] = nil end
+	local list, count = D.GroupUnits()
+	for i = 1, count do
+		local u = list[i]
+		AddUnit(u)
+		if u ~= "pet" then AddUnit(u .. "pet") end
+	end
+	AddUnit("pet")
+	for _, x in ipairs(D.PetUnits()) do AddPet(x.owner, x.pet) end
+	return groupGuids, groupNames
+end
+-- the owner info if this source is a current group pet (by GUID, else by name), else nil
+function D.PetOwner(s)
+	local g, nm = s.sourceGUID, s.name
+	if g ~= nil and not IsSecret(g) and petByGuid[g] then return petByGuid[g] end
+	if nm ~= nil and not IsSecret(nm) then
+		if petByName[nm] then return petByName[nm] end
+		local short = type(nm) == "string" and nm:match("^([^%-]+)%-")
+		if short and petByName[short] then return petByName[short] end
+	end
+	return nil
+end
+
+
 -- highest first; secret rows (no number to compare) go last in roster order; ties by name
 local function ByValue(a, b)
 	if a.secret ~= b.secret then return not a.secret end
@@ -126,6 +206,12 @@ function D.CollectThreat()
 	if not mob then Trim(p, 0) return p end
 	for k in pairs(seen) do seen[k] = nil end
 	local list, count = D.GroupUnits()
+	-- 1.2.98: players only on Threat: no pet rows (your pet and group pets are left out; pets fold into their owner)
+	local tUnits, tCount = {}, 0
+	for i = 1, count do
+		if list[i] ~= "pet" then tCount = tCount + 1 tUnits[tCount] = list[i] end
+	end
+	list, count = tUnits, tCount
 	local n = 0
 	for i = 1, count do
 		local u = list[i]
@@ -140,8 +226,8 @@ function D.CollectThreat()
 					local e = Take(p, n)
 					e.unit, e.order, e.name = u, i, UnitName(u)
 					local _, class = UnitClass(u)
-					e.isPet = (u == "pet")
-					e.class = e.isPet and "PET" or class or "WARRIOR"
+					e.isPet = false
+					e.class = class or "WARRIOR"
 					local me = (u == "player")
 					if not me and u ~= "pet" and UnitIsUnit then
 						local same = UnitIsUnit(u, "player")
@@ -227,37 +313,105 @@ function D.CollectDPS(which)
 	local okD, dur = pcall(C_DamageMeter.GetSessionDurationSeconds, st)
 	if okD then p.duration = dur end
 	if p.duration == nil then p.duration = session.durationSeconds end
-	local n = 0
+	local n, dropped = 0, 0
 	local sources = session.combatSources or {}
+	for k = #petSources, 1, -1 do petSources[k] = nil end
+	D.GroupSets()
 	for i = 1, #sources do
 		local s = sources[i]
-		n = n + 1
-		local e = Take(p, n)
-		e.order, e.rank = i, i
-		e.name, e.class = s.name, s.classFilename or "WARRIOR"
-		e.isPlayer = s.isLocalPlayer and true or false
-		e.amount, e.perSec = s.totalAmount, s.amountPerSecond
-		if IsSecret(s.totalAmount) then
-			e.secret, e.value = true, 0
+		local pet = (not s.isLocalPlayer) and D.PetOwner(s) or nil
+		if pet then
+			petSources[#petSources + 1] = { s = s, pet = pet }
+		elseif D.InGroup(s) == false then
+			dropped = dropped + 1
 		else
-			e.value = s.totalAmount or 0
+			n = n + 1
+			local e = Take(p, n)
+			e.order, e.rank = i, i
+			e.name, e.class = s.name, s.classFilename or "WARRIOR"
+			e.guid = (s.sourceGUID ~= nil and not IsSecret(s.sourceGUID)) and s.sourceGUID or nil
+			e.isPlayer = s.isLocalPlayer and true or false
+			e.amount, e.perSec = s.totalAmount, s.amountPerSecond
+			if IsSecret(s.totalAmount) then
+				e.secret, e.value = true, 0
+			else
+				e.value = s.totalAmount or 0
+			end
+			if e.isPlayer then p.myRank = i end
 		end
-		if e.isPlayer then p.myRank = i end
 	end
 	Trim(p, n)
+	p.dropped = dropped
 	-- the game hands sources in its own order (highest first); sort only when every amount is a plain number
 	local plain = not IsSecret(p.total)
 	for i = 1, n do if p.list[i].secret then plain = false end end
+	-- 1.2.98: pets fold into their owner. Pet damage the game lists inside the owner's breakdown (isPet spells) is
+	-- already in the owner's row. A pet the game lists as its own source is added to its owner's row (a new owner row
+	-- if the owner has none), so it counts once. Hidden numbers can't be added: such a pet source is left out.
+	n = D.MergePets(p, n)
+	plain = not IsSecret(p.total)
+	for i = 1, n do if p.list[i].secret then plain = false end end
 	if plain and n > 1 then table.sort(p.list, ByValue) for i = 1, n do p.list[i].rank = i if p.list[i].isPlayer then p.myRank = i end end end
+	-- 1.2.98: the footer follows the selected view (Current: this fight; Overall: the Overall session): the group total
+	-- is the sum of ALL current-group rows, pets included, not just the 8 the meter can show. Hidden numbers (combat)
+	-- can't be added: the session total stays.
+	if plain then
+		local sum, top = 0, 0
+		for i = 1, n do
+			local v = p.list[i].value or 0
+			sum = sum + v
+			if v > top then top = v end
+		end
+		p.total, p.max = sum, top
+	end
 	-- group DPS: total / time when both are plain numbers, else the game's own Dps session total (passed through)
 	if plain and type(p.total) == "number" and type(p.duration) == "number" and not IsSecret(p.duration) and p.duration > 0 then
 		p.groupDps = p.total / p.duration
+	elseif dropped > 0 and not plain then
+		p.groupDps = nil   -- (the session's DPS counts the players left out; the footer shows the total only)
 	else
 		local okP, ps = pcall(C_DamageMeter.GetCombatSessionFromType, st, TypeEnum("Dps", 1))
 		if okP and type(ps) == "table" then p.groupDps = ps.totalAmount end
 	end
 	p.plain = plain
 	return p
+end
+
+
+-- pet sources folded into their owners (see CollectDPS). Returns the new row count.
+function D.MergePets(p, n)
+	for _, ps in ipairs(petSources) do
+		local s, pet = ps.s, ps.pet
+		local ownerGuid = UnitGUID and UnitGUID(pet.ownerUnit)
+		if ownerGuid ~= nil and IsSecret(ownerGuid) then ownerGuid = nil end
+		local owner
+		for k = 1, n do
+			local e = p.list[k]
+			if not owner and ownerGuid and e.guid == ownerGuid then owner = e end
+			if not owner and pet.ownerUnit == "player" and e.isPlayer then owner = e end
+			if not owner and pet.owner and e.name ~= nil and not IsSecret(e.name) and (e.name == pet.owner or e.name:match("^([^%-]+)%-") == pet.owner) then owner = e end
+		end
+		local amt, rate = s.totalAmount, s.amountPerSecond
+		if owner then
+			if not owner.secret and not IsSecret(amt) and type(amt) == "number" and type(owner.value) == "number" then
+				owner.value = owner.value + amt
+				owner.amount = owner.value
+				if type(owner.perSec) == "number" and type(rate) == "number" and not IsSecret(rate) then owner.perSec = owner.perSec + rate end
+			end
+		elseif not IsSecret(amt) then
+			n = n + 1
+			local e = Take(p, n)
+			e.order, e.rank = 100 + n, n
+			e.guid = ownerGuid
+			e.name = pet.owner or "?"
+			e.class = pet.class or "WARRIOR"
+			e.isPlayer = pet.ownerUnit == "player"
+			e.amount, e.perSec = amt, rate
+			e.value = type(amt) == "number" and amt or 0
+		end
+	end
+	Trim(p, n)
+	return n
 end
 
 --------------------------------------------------------------------------------
@@ -330,4 +484,42 @@ function D.Clock(sec)
 	if IsSecret(sec) or type(sec) ~= "number" then return "" end
 	sec = math.max(0, math.floor(sec))
 	return string.format("%d:%02d", math.floor(sec / 60), sec % 60)
+end
+
+--------------------------------------------------------------------------------
+-- 1.2.98: does the Overall session hold anyone outside the current group? true / false; nil when it can't be told
+-- (hidden values) or the Damage Meter isn't there
+--------------------------------------------------------------------------------
+function D.OverallHasOutsiders()
+	if not D.DamageMeterReady() then return nil end
+	local ok, session = pcall(C_DamageMeter.GetCombatSessionFromType, SessionEnum("Overall", 0), TypeEnum("DamageDone", 0))
+	if not ok or type(session) ~= "table" then return nil end
+	D.GroupSets()
+	local unsure = false
+	for _, s in ipairs(session.combatSources or {}) do
+		local ing = D.InGroup(s)
+		if ing == false then return true end
+		if ing == nil then unsure = true end
+	end
+	if unsure then return nil end
+	return false
+end
+
+-- the current group's members (GUIDs, else names), sorted: the same set means the same roster, online or offline
+function D.RosterKey()
+	local keys = {}
+	local list, count = D.GroupUnits()
+	for i = 1, count do
+		local u = list[i]
+		if u ~= "pet" and UnitExists(u) then
+			local g = UnitGUID and UnitGUID(u)
+			if g == nil or IsSecret(g) then g = UnitName and UnitName(u) end
+			if g ~= nil and not IsSecret(g) then keys[#keys + 1] = tostring(g) end
+		end
+	end
+	table.sort(keys)
+	-- the same player can be listed twice (raid tokens): unique
+	local out, last = {}, nil
+	for _, k in ipairs(keys) do if k ~= last then out[#out + 1] = k end last = k end
+	return table.concat(out, "|")
 end

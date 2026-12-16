@@ -4,6 +4,44 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.102", date = "2026-12-16", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aQuest chain details|r: quest chain details now cover all 2,618 chain quests from Wowhead Forever (was 477). 764 of them show a money reward. Six quests (5652, 5658, 5664, 5691, 5704, 5707) have no description because their Wowhead pages have none.",
+	} },
+	{ version = "1.2.101", date = "2026-12-15", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aDPS Meter: reset button|r: the reset button now shows Blizzard's refresh arrow, which fills its texture, instead of the rotation button's small arrow inside a dark square. The arrow is drawn so it looks the same size as the padlock in every theme. The button's click area is unchanged.",
+	} },
+	{ version = "1.2.100", date = "2026-12-15", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aDPS Meter: reset button|r: the reset button at the top left of the meter is now the same size as the padlock button in every theme. In Ember Forge it grows from 14 to 20, still clear of the lion emblem, the title, the Threat tab and the padlock.",
+	} },
+	{ version = "1.2.99", date = "2026-12-15", heads = { [1] = "Added", }, items = {
+		"|cff6e2c0aDPS Meter: diagnostic|r: /vmeter diag saves a report of the Overall and Current Damage Meter sources (each name and GUID, whether either is hidden, the group member it matched, and why it is kept or left out) and of your current group. It is saved in ValhallaDB.meterDiag; /reload writes it to disk.",
+	} },
+	{ version = "1.2.98", date = "2026-12-15", heads = { [1] = "Changed", [2] = "Added", }, items = {
+		"|cff6e2c0aDPS Meter: current group only|r: Current and Overall, on both DPS and Threat, list only you and your current party or raid. Pets have no rows of their own: a pet's damage is added into its owner's row, counted once, and the row shows only the owner's name. Group Total and its DPS in the footer are worked out from the rows shown.",
+		"|cff6e2c0aDPS Meter: reset|r: a reset button at the top left of the meter clears the Overall meter data (and the Current fight view with it); /vmeter cleardata does the same. Clicked in combat, the reset waits and runs when combat ends. When you leave a dungeon or raid, a reminder asks 'You left the dungeon. Reset the Overall meter?' Yes resets it, No keeps it.",
+	} },
+	{ version = "1.2.97", date = "2026-12-15", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aShopping List columns|r on Investments > Shopping List: the column titles have their own row under 'Your shopping lists', in AH Market > Craft's header look, so they no longer overlap the description. The columns are Single, Stack, Cost/Single (the old Cost to Make) and Cost/Stack (20 x Cost/Single), moved left with clear space before Edit and Delete. The Done / xN status column is gone from this page. Hovering a column title explains what it means. The list beside the Auction House is unchanged.",
+	} },
+	{ version = "1.2.96", date = "2026-12-15", heads = { [1] = "Added", }, items = {
+		"|cff6e2c0aShopping List columns|r: every saved list on Investments > Shopping List shows three new columns on its item lines: Single (the price of 1, the Auction House's lowest from your scans), Stack (20 x Single) and Cost to Make (for an item a recipe makes: its reagents at the cheaper of the Auction House's lowest and a vendor you've visited, all counted as bought, bags and bank ignored; of several recipes, the cheapest whose reagents are all priced; per item). Unknown shows '-', and hovering the line says why. The columns update after every Auction House scan. The list beside the Auction House and the builder are unchanged.",
+	} },
+	{ version = "1.2.95", date = "2026-12-15", heads = { [1] = "Fixed", [2] = "Changed", }, items = {
+		"|cff6e2c0aUsing a quest item in combat|r (Hunting for Ectoplasm) is no longer blocked. Valhalla used to put your collapsed tracker sections (Professions, Quests ...) back after a /reload by calling the game's own tracker code, and that tainted the tracker so the quest item button was blocked as an addon action. That restore is gone: the tracker sections start the way the game starts them after a /reload (expanded). Valhalla no longer reads or writes the saved states.",
+		"|cff6e2c0aOne row for the versions of a quest that share a name|r in the quest chain window: Just Compensation (the first step of In Search of Anthion) showed one row and 16 'or Just Compensation' rows, one for each class and race. It is one row now: the version you completed, else the one in your quest log, else the one for your class or race, else the first. It is done when any version is. Quests with a different name are still 'or' rows. The details window's 'Or:' line leaves the same-name versions out, and the Total Gold Reward counts the step once.",
+		"Valhalla saved more quests' pages from Wowhead: more chain quests now have their details and rewards.",
+	} },
+	{ version = "1.2.94", date = "2026-12-15", heads = { [1] = "Fixed", [2] = "Changed", }, items = {
+		"|cff6e2c0aReward items in the quest details window|r now show their item icon (they showed a grey square: the icon was read from the wrong answer of the game's item lookup), their name in the item's quality colour, and the count when it is more than 1. Hovering one shows the game's own item tooltip. An item the game has not loaded yet is asked for, and the window (and the tooltip, when the pointer is on it) repaints when it arrives; until then it shows the question-mark icon and 'Item <number>'.",
+		"|cff6e2c0aRequired money|r in a quest's requirements (for example 40 gold for The Ectoplasmic Distiller) shows as the gold, silver and copper icons instead of '40 (1)'.",
+		"The quest chain window's money line is now labelled 'Total Gold Reward', still with the gold, silver and copper icons and the '(3 quests not known yet)' note.",
+		"Valhalla saved more quests' pages from Wowhead: more chain quests now have their details and rewards.",
+	} },
+	{ version = "1.2.93", date = "2026-12-15", heads = { [1] = "Added", }, items = {
+		"|cff6e2c0aThe quest chain window shows the money for the whole chain|r, under 'Step 1 of 5' as 'Chain money', with the game's gold, silver and copper icons: the money of each quest of the chain added up, once per step (the quest you did or have in your log, else the step's first; an optional step only when you did it; the other faction's copy of a step is not added). A quest's money comes from your quest log when it is in it, else from what Valhalla saved from Wowhead's WoW Forever quest pages. A quest with no money known is never guessed: the total says '(3 quests not known yet)'.",
+		"The quest details window shows a quest's money as the gold, silver and copper icons instead of the words 'Money:'.",
+		"Valhalla saved more quests' pages from Wowhead: 337 chain quests now have their details and rewards.",
+	} },
 	{ version = "1.2.92", date = "2026-12-15", heads = { [1] = "Fixed", }, items = {
 		"|cff6e2c0aUsing a quest item from the tracker|r (for example Hunting for Ectoplasm) no longer shows 'Valhalla has been blocked from an action only available to the Blizzard UI'. The quest details window used to select a quest in your quest log to read it; it now only reads, and never selects a quest or changes anything the game's quest buttons rely on.",
 		"Quest details for a quest in your log still show its objectives with your progress, its rewards and XP (read by quest ID), and its description (read by its place in the log, and only when the game gives each quest its own text; otherwise the saved Wowhead description shows).",
