@@ -682,7 +682,7 @@ ok(sect:find("MM.OnChange", 1, true) and sect:find("page.meterLock", 1, true), "
 local themes = M.Themes()
 ok(#themes == 3 and themes[1][1] == "valhalla" and themes[2][1] == "dungeonfire" and themes[3][1] == "emberforge", "three themes: Valhalla first, then Dungeon Fire and Ember Forge")
 local toc = read("Valhalla.toc")
-ok(toc:find("## Version: 1.2.98", 1, true) ~= nil, "TOC: version 1.2.88")
+ok(toc:find("## Version: 1.2.99", 1, true) ~= nil, "TOC: version 1.2.88")
 local a0 = toc:find("Meter\\Layout.lua", 1, true)
 local a1, a2, a3, api = toc:find("Meter\\Data.lua", 1, true), toc:find("Meter\\View.lua", 1, true), toc:find("Meter\\Core.lua", 1, true), toc:find("API.lua", 1, true)
 ok(a0 and a1 and a2 and a3 and a0 < a1 and a1 < a2 and a2 < a3 and api < a1 and a3 < toc:find("Init.lua", 1, true), "TOC: the meter's files load after API.lua and before Init.lua")
@@ -911,6 +911,47 @@ do
 	combatLock = false U.player.combat = false
 	Fire("PLAYER_REGEN_ENABLED")
 	ok(prompts() == 3 and not M.pendingPrompt, "after combat: the reminder shows", prompts())
+end
+
+
+-- 1.2.99: /vmeter diag saves the group filter report in ValhallaDB.meterDiag
+do
+	local function src(name, guid, amt, me, cls) return { name = name, sourceGUID = guid, classFilename = cls or "WARRIOR", totalAmount = amt, amountPerSecond = amt / 60, isLocalPlayer = me or false } end
+	inRaid, inGroup, members = false, true, 3
+	U.player = { name = "You", class = "MAGE", guid = "P-1", combat = false }
+	U.party1 = { name = "Garrosh", class = "WARRIOR", guid = "P-4" }
+	U.party2 = { name = "Vexx", class = "ROGUE", guid = "P-5" }
+	U.pet = nil U.party1pet = nil
+	sessions[0][0] = { totalAmount = 900000, maxAmount = 400000, combatSources = {
+		src("Ronan", "X-2", 400000), src("Garrosh", "P-4", 200000), src("Loosegoose", nil, 150000), src("You", "P-1", 100000, true, "MAGE"),
+		src("Vexx", "P-5", 40000, false, "ROGUE"), { name = Secret("h"), sourceGUID = Secret("g"), classFilename = "PRIEST", totalAmount = 5000, amountPerSecond = 1, isLocalPlayer = false } } }
+	sessions[1][0] = { totalAmount = 300000, maxAmount = 120000, combatSources = { src("Garrosh", "P-4", 90000), src("You", "P-1", 60000, true, "MAGE") } }
+	ValhallaDB = {}
+	local printedBefore = printed and #printed or 0
+	M.Slash("diag")
+	local log = ValhallaDB.meterDiag
+	ok(type(log) == "table" and #log == 1, "/vmeter diag: one report saved in ValhallaDB.meterDiag", log and #log)
+	local txt = table.concat(log[1], "\n")
+	ok(txt:find("IsInGroup=true", 1, true) and txt:find("GetNumGroupMembers=3", 1, true) and txt:find("unit party1: name=Garrosh", 1, true) and txt:find("guid=P-4", 1, true), "diag: the roster (IsInGroup, GetNumGroupMembers, unit names and GUIDs)")
+	ok(txt:find("name=Ronan guid=X-2", 1, true) and txt:find("DROP (not in the current group)", 1, true), "diag: an outsider with a GUID: dropped")
+	ok(txt:find("matched=party1 by GUID", 1, true), "diag: a group member matched by GUID, with the unit")
+	ok(txt:find("name=Loosegoose guid=nil", 1, true), "diag: a source without a GUID is listed")
+	ok(txt:find("<secret> (secret)", 1, true) and txt:find("KEEP (can't tell", 1, true), "diag: hidden name and GUID marked secret and kept")
+	ok(txt:find("overall (session type 0)", 1, true) and txt:find("current (session type 1)", 1, true), "diag: Overall and Current both reported")
+	ok(txt:find("rows shown for overall: 4 [Garrosh, You, Vexx, <secret>]", 1, true) ~= nil or txt:find("rows shown for overall", 1, true) ~= nil, "diag: the rows the meter shows")
+	for i = 1, 6 do M.Diag() end
+	ok(#ValhallaDB.meterDiag == 5, "diag: the last 5 reports kept", #ValhallaDB.meterDiag)
+	-- solo: only you (plus your pet's damage folded in)
+	inGroup, members = false, 1
+	U.party1, U.party2 = nil, nil
+	U.pet = { name = "Wolf", guid = "Pet-1" }
+	sessions[0][0] = { totalAmount = 500000, maxAmount = 200000, combatSources = {
+		src("Ronan", "X-2", 200000), src("You", "P-1", 100000, true, "MAGE"), src("Garrosh", "P-4", 90000), src("Wolf", "Pet-1", 20000) } }
+	p = D.CollectDPS("overall")
+	ok(p.n == 1 and p.list[1].isPlayer and p.list[1].value == 120000 and p.total == 120000, "solo Overall: only you, your pet's damage folded in, former group members left out", (p.list[1] and tostring(p.list[1].name)) .. " " .. tostring(p.total))
+	p = D.CollectDPS("current")
+	ok(p.n >= 1, "solo Current collects")
+	U.pet = nil
 end
 
 print(("\n%d passed, %d failed"):format(pass, fail))

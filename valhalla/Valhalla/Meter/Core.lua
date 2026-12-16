@@ -345,6 +345,125 @@ function M.ShowPendingPrompt()
 	Prompt()
 end
 
+
+--------------------------------------------------------------------------------
+-- 1.2.99: /vmeter diag. Read-only look at why a Damage Meter source is kept or dropped: for every Overall and Current
+-- source, its name and GUID (and whether each is hidden), the group unit it matched, and the keep / drop reason; plus
+-- the group roster. Saved in ValhallaDB.meterDiag (the last 5 runs); /reload writes it to disk.
+--------------------------------------------------------------------------------
+local function Sec(v) return D.IsSecret(v) end
+local function Txt(v)
+	if v == nil then return "nil" end
+	if D.IsSecret(v) then return "<secret>" end
+	local ok, s = pcall(tostring, v)
+	return ok and s or "?"
+end
+local function Call(f, ...)
+	if type(f) ~= "function" then return nil end
+	local ok, a, b, c = pcall(f, ...)
+	if not ok then return nil end
+	return a, b, c
+end
+-- the group units with their GUIDs and names, and each one's pet
+local function Roster()
+	local out = {}
+	local list, count = D.GroupUnits()
+	for i = 1, count do
+		local u = list[i]
+		local units = (u == "pet") and {} or { u }
+		if u ~= "pet" then units[#units + 1] = (u == "player") and "pet" or (u .. "pet") end
+		for _, x in ipairs(units) do
+			local e = { unit = x, exists = UnitExists(x) and true or false }
+			if e.exists then
+				e.guid, e.name = Call(UnitGUID, x), Call(UnitName, x)
+				local full = Call(GetUnitName, x, true)
+				e.fullName = full
+			end
+			out[#out + 1] = e
+		end
+	end
+	return out
+end
+local function MatchUnit(roster, s)
+	local g, nm = s.sourceGUID, s.name
+	if g ~= nil and not Sec(g) then
+		for _, e in ipairs(roster) do if e.exists and e.guid ~= nil and not Sec(e.guid) and e.guid == g then return e.unit, "GUID" end end
+	end
+	if nm ~= nil and not Sec(nm) then
+		local short = type(nm) == "string" and nm:match("^([^%-]+)%-") or nil
+		for _, e in ipairs(roster) do
+			if e.exists and e.name ~= nil and not Sec(e.name) then
+				if e.name == nm then return e.unit, "name" end
+				if short and e.name == short then return e.unit, "name (realm stripped)" end
+				if e.fullName ~= nil and not Sec(e.fullName) and e.fullName == nm then return e.unit, "name with realm" end
+			end
+		end
+	end
+	return nil
+end
+local function SourceLine(i, s, roster, which)
+	local unit, how = MatchUnit(roster, s)
+	local pet = (not s.isLocalPlayer) and D.PetOwner(s) or nil
+	local ing = D.InGroup(s)
+	local verdict
+	if pet then verdict = "FOLD into owner " .. Txt(pet.owner) .. " (" .. Txt(pet.ownerUnit) .. ")"
+	elseif ing == false then verdict = "DROP (not in the current group)"
+	elseif ing == nil then verdict = "KEEP (can't tell: name and GUID missing or hidden)"
+	elseif s.isLocalPlayer then verdict = "KEEP (you)"
+	else verdict = "KEEP (in the current group)" end
+	return string.format("  #%d name=%s%s guid=%s%s localPlayer=%s class=%s creatureID=%s display=%s classEmpty=%s | matched=%s%s | inGroup=%s | %s",
+		i, Txt(s.name), Sec(s.name) and " (secret)" or "", Txt(s.sourceGUID), Sec(s.sourceGUID) and " (secret)" or "",
+		Txt(s.isLocalPlayer), Txt(s.classFilename), Txt(s.sourceCreatureID), Txt(s.sourceDisplayType),
+		(not Sec(s.classFilename) and s.classFilename == "") and "empty" or "-",
+		unit or "none", how and (" by " .. how) or "", tostring(ing), verdict)
+end
+function M.Diag()
+	local db = DB()
+	local out = {}
+	local function add(line) out[#out + 1] = line end
+	add("Valhalla meter diag 1.2.99  " .. (date and date("%Y-%m-%d %H:%M:%S") or ""))
+	add(string.format("settings: enabled=%s locked=%s test=%s combatOnly=%s tab=%s session=%s | example bars showing=%s | in combat=%s",
+		Txt(db.enabled), Txt(db.locked), Txt(db.test), Txt(db.combatOnly), Txt(db.tab), Txt(db.session), Txt(M.UseSample()),
+		Txt(UnitAffectingCombat and UnitAffectingCombat("player"))))
+	add(string.format("group: IsInGroup=%s IsInRaid=%s GetNumGroupMembers=%s | issecretvalue present=%s",
+		Txt(Call(IsInGroup)), Txt(Call(IsInRaid)), Txt(Call(GetNumGroupMembers)), Txt(type(issecretvalue) == "function")))
+	local roster = Roster()
+	D.GroupSets()
+	for _, e in ipairs(roster) do
+		if e.exists then
+			add(string.format("  unit %s: name=%s%s full=%s guid=%s%s", e.unit, Txt(e.name), Sec(e.name) and " (secret)" or "",
+				Txt(e.fullName), Txt(e.guid), Sec(e.guid) and " (secret)" or ""))
+		else
+			add(string.format("  unit %s: (not present)", e.unit))
+		end
+	end
+	for _, which in ipairs({ "overall", "current" }) do
+		local st = D.SessionType(which)
+		local ok, session = pcall(C_DamageMeter and C_DamageMeter.GetCombatSessionFromType or function() end, st, (Enum and Enum.DamageMeterType and Enum.DamageMeterType.DamageDone) or 0)
+		add(string.format("%s (session type %s): %s", which, Txt(st), (ok and type(session) == "table") and (#(session.combatSources or {}) .. " sources, total=" .. Txt(session.totalAmount)) or "not available"))
+		if ok and type(session) == "table" then
+			for i, s in ipairs(session.combatSources or {}) do
+				local okL, line = pcall(SourceLine, i, s, roster, which)
+				add(okL and line or ("  #" .. i .. " could not be read: " .. Txt(line)))
+			end
+		end
+		local p = D.CollectDPS(which)
+		local names = {}
+		for i = 1, p.n do names[#names + 1] = Txt(p.list[i].name) end
+		add(string.format("  rows shown for %s: %d [%s] dropped=%s total=%s", which, p.n, table.concat(names, ", "), Txt(p.dropped), Txt(p.total)))
+	end
+	local gdb = rawget(_G, "ValhallaDB")
+	if type(gdb) ~= "table" then gdb = {} _G.ValhallaDB = gdb end
+	if type(gdb.meterDiag) ~= "table" then gdb.meterDiag = {} end
+	local log = gdb.meterDiag
+	log[#log + 1] = out
+	while #log > 5 do table.remove(log, 1) end
+	if ns.Print then
+		ns:Print(L["meter: diagnostic saved in ValhallaDB.meterDiag. /reload (or log out) to write it to disk."])
+	end
+	return out
+end
+
 --------------------------------------------------------------------------------
 -- settings (Settings tab and /vmeter)
 --------------------------------------------------------------------------------
@@ -396,6 +515,7 @@ function M.Slash(msg)
 	elseif cmd == "scale" and tonumber(arg) then M.SetScale(arg)
 	elseif cmd == "reset" then M.ResetPos()
 	elseif cmd == "cleardata" then M.ResetData() return
+	elseif cmd == "diag" then M.Diag() return
 	elseif cmd == "" then M.SetEnabled(not db.enabled)
 	else
 		if ns.Print then ns:Print(L["meter: /vmeter on | off | lock | unlock | combat (show only in combat on/off) | test | theme valhalla (or norse)|dungeonfire|emberforge | scale 0.6-1.6 | reset"]) end

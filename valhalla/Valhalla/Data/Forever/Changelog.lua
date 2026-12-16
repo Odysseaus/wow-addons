@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.99", date = "2026-12-15", heads = { [1] = "Added", }, items = {
+		"|cff6e2c0aDPS Meter: diagnostic|r: /vmeter diag saves a report of the Overall and Current Damage Meter sources (each name and GUID, whether either is hidden, the group member it matched, and why it is kept or left out) and of your current group. It is saved in ValhallaDB.meterDiag; /reload writes it to disk.",
+	} },
 	{ version = "1.2.98", date = "2026-12-15", heads = { [1] = "Changed", [2] = "Added", }, items = {
 		"|cff6e2c0aDPS Meter: current group only|r: Current and Overall, on both DPS and Threat, list only you and your current party or raid. Pets have no rows of their own: a pet's damage is added into its owner's row, counted once, and the row shows only the owner's name. Group Total and its DPS in the footer are worked out from the rows shown.",
 		"|cff6e2c0aDPS Meter: reset|r: a reset button at the top left of the meter clears the Overall meter data (and the Current fight view with it); /vmeter cleardata does the same. Clicked in combat, the reset waits and runs when combat ends. When you leave a dungeon or raid, a reminder asks 'You left the dungeon. Reset the Overall meter?' Yes resets it, No keeps it.",
