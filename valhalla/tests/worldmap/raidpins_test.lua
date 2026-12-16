@@ -131,7 +131,7 @@ ok(#ns.MapPlaces.instances == before and #bm2[4] == 2, "running the patch again 
 
 -- TOC and changelog
 local toc = read("Valhalla.toc")
-ok(toc:find("## Version: 1.2.106", 1, true) ~= nil, "TOC: version 1.2.95")
+ok(toc:find("## Version: 1.2.107", 1, true) ~= nil, "TOC: version 1.2.95")
 local a = toc:find("Data\\Forever\\Places.lua\n", 1, true)
 local b = toc:find("Data\\Forever\\PlacesPatch.lua\n", 1, true)
 ok(a and b and b > a and not toc:sub(a + #"Data\\Forever\\Places.lua\n", b - 1):find("%S"), "TOC loads PlacesPatch.lua right after Places.lua")

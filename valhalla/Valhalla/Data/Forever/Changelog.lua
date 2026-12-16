@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.107", date = "2026-12-16", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aDPS Meter: Valhalla look buttons|r: the reset button moves from the top left of the header to the right side, between the pets button and the padlock, so the order reads pets, reset, padlock, with 8 px between them, the same as Dungeon Fire and Ember Forge. The padlock, the title, the tabs and Current/Overall stay where they were.",
+	} },
 	{ version = "1.2.106", date = "2026-12-16", heads = { [1] = "Changed", }, items = {
 		"|cff6e2c0aDPS Meter: pets, reset and padlock buttons|r: in Dungeon Fire and Ember Forge the buttons on the right now read pets, reset, padlock from left to right, with 8 px between them (was 4). In Ember Forge the whole group, padlock included, moves 10 px left. Current/Overall is 98 px wide in Dungeon Fire and 88 px wide in Ember Forge (was 106). The Valhalla look is unchanged.",
 		"|cff6e2c0aDPS Meter: button tooltips|r: the tooltips of the pets, reset and padlock buttons wait 2 seconds before they pop up, in every look. Leaving the button before then cancels the tooltip.",

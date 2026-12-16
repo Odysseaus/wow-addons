@@ -44,8 +44,9 @@ ns.MeterLayout = {
 		tabs = { x = 22, y = 52, w = 96, h = 26, gap = 6, text = 13 },
 		session = { w = 140, h = 24, text = 12, right = 22 },
 		lock = { size = 18, point = "TOPRIGHT", x = -22, y = -22 },
-		pets = { size = 18, gap = 4 },
-		reset = { size = 18, point = "TOPLEFT", x = 24, y = -22 },   -- 1.2.98: top left, mirroring the lock (1.2.105: unchanged)
+		-- 1.2.107: order pets, reset, padlock on the right, 8 px gaps, as in Dungeon Fire and Ember Forge (reset was top left)
+		pets = { size = 18, gap = 8, point = "TOPRIGHT", x = -74 },
+		reset = { size = 18, point = "TOPRIGHT", x = -48, y = -22 },
 		rows = { y = 92, h = 40, gap = 4, x = 18, right = 18, icon = 34, ring = 34, barH = 26, valueW = 64,
 			name = 14, pct = 15, raw = 12, spark = 40 },
 		pull = { label = 12, below = 32 }, footer = { h = 32, text = 13, value = 16 },

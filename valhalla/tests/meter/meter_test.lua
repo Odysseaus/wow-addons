@@ -682,7 +682,7 @@ ok(sect:find("MM.OnChange", 1, true) and sect:find("page.meterLock", 1, true), "
 local themes = M.Themes()
 ok(#themes == 3 and themes[1][1] == "valhalla" and themes[2][1] == "dungeonfire" and themes[3][1] == "emberforge", "three themes: Valhalla first, then Dungeon Fire and Ember Forge")
 local toc = read("Valhalla.toc")
-ok(toc:find("## Version: 1.2.106", 1, true) ~= nil, "TOC: version 1.2.88")
+ok(toc:find("## Version: 1.2.107", 1, true) ~= nil, "TOC: version 1.2.88")
 local a0 = toc:find("Meter\\Layout.lua", 1, true)
 local a1, a2, a3, api = toc:find("Meter\\Data.lua", 1, true), toc:find("Meter\\View.lua", 1, true), toc:find("Meter\\Core.lua", 1, true), toc:find("API.lua", 1, true)
 ok(a0 and a1 and a2 and a3 and a0 < a1 and a1 < a2 and a2 < a3 and api < a1 and a3 < toc:find("Init.lua", 1, true), "TOC: the meter's files load after API.lua and before Init.lua")
@@ -968,7 +968,7 @@ do
 	end
 	local toc2 = read("Valhalla.toc")
 	local maj, min, pat = toc2:match("## Version: (%d+)%.(%d+)%.(%d+)")
-	ok(maj == "1" and min == "2" and pat == "106" and #pat == 3, "TOC version 1.2.106: three-digit patch read whole", toc2:match("## Version: [^\n]*"))
+	ok(maj == "1" and min == "2" and pat == "107" and #pat == 3, "TOC version 1.2.107: three-digit patch read whole", toc2:match("## Version: [^\n]*"))
 	ok(ns.MeterLayout.emberforge.tabs.x >= 40, "Ember Forge: tabs stay moved right, clear of the bigger reset button")
 	-- 1.2.101: the visible reset glyph: Blizzard's refresh arrow (fills its texture), drawn at 78% of the button,
 	-- so its visible height matches the padlock glyph (~72% of its button); the old rotation button's arrow was ~22%
@@ -988,7 +988,7 @@ do
 end
 
 
--- 1.2.106: pets/minions toggle (button left of the padlock, /vmeter pets)
+-- 1.2.107: pets/minions toggle (button left of the padlock, /vmeter pets)
 do
 	local function names(p) local t = {} for i = 1, p.n do t[#t + 1] = tostring(p.list[i].name) .. "=" .. tostring(p.list[i].value) end table.sort(t) return table.concat(t, ",") end
 	local function row(p, nm) for i = 1, p.n do if p.list[i].name == nm then return p.list[i] end end end
@@ -999,8 +999,8 @@ do
 	local f = V.Frame()
 	local db = mod.db
 
-	ok(db.petRows == false or db.petRows == nil, "1.2.106: pet rows off by default", tostring(db.petRows))
-	ok(f.pets ~= nil, "1.2.106: the pets button exists")
+	ok(db.petRows == false or db.petRows == nil, "1.2.107: pet rows off by default", tostring(db.petRows))
+	ok(f.pets ~= nil, "1.2.107: the pets button exists")
 
 	-- group: you (mage) with pet Wolf; Garrosh (warrior) with pet Boar; Vexx (rogue), no pet
 	inGroup, members, inRaid = true, 3, false
@@ -1020,10 +1020,10 @@ do
 	breakdowns["P-5"] = { totalAmount = 40000, combatSpells = { spell(4, 30000), spell(5, 10000, "Shadowfiend", true) } }
 	durations[0] = 300
 
-	-- toggle off: identical to 1.2.106
+	-- toggle off: identical to 1.2.107
 	D.petRows = false
 	local p = D.CollectDPS("overall")
-	ok(names(p) == "Garrosh=210000,Vexx=40000,You=100000" and p.total == 350000, "off: 1.2.106 behaviour, pets folded, breakdown pets stay in the owner", names(p) .. " total=" .. tostring(p.total))
+	ok(names(p) == "Garrosh=210000,Vexx=40000,You=100000" and p.total == 350000, "off: 1.2.107 behaviour, pets folded, breakdown pets stay in the owner", names(p) .. " total=" .. tostring(p.total))
 
 	-- toggle on
 	D.petRows = true
@@ -1066,7 +1066,7 @@ do
 	sessions[0][0].combatSources[3].totalAmount = Secret(100000)
 	p = D.CollectDPS("overall")
 	local anyPet = false for i = 1, p.n do if p.list[i].isPet then anyPet = true end end
-	ok(not anyPet and row(p, "Garrosh").value == 210000, "on, hidden numbers: pets stay folded as in 1.2.106", names(p))
+	ok(not anyPet and row(p, "Garrosh").value == 210000, "on, hidden numbers: pets stay folded as in 1.2.107", names(p))
 	sessions[0][0].combatSources[3].totalAmount = savedYou
 
 	-- owner without a row of its own: its separate pet still gets its own row
@@ -1087,7 +1087,7 @@ do
 	threat.pet = { false, 0, 30, 30, 300 } threat.party1pet = { false, 0, 20, 20, 200 }
 	D.petRows = false
 	p = D.CollectThreat()
-	ok(names(p) ~= "" and row(p, "Wolf (You)") == nil and row(p, "Boar (Garrosh)") == nil and p.n == 3, "Threat off: players only, as in 1.2.106", names(p))
+	ok(names(p) ~= "" and row(p, "Wolf (You)") == nil and row(p, "Boar (Garrosh)") == nil and p.n == 3, "Threat off: players only, as in 1.2.107", names(p))
 	D.petRows = true
 	p = D.CollectThreat()
 	local wp, bp = row(p, "Wolf (You)"), row(p, "Boar (Garrosh)")
@@ -1124,16 +1124,14 @@ do
 		M.SetTheme(th)
 		if V.ApplyAll then V.ApplyAll() end
 		local LY = ns.MeterLayout[th]
-		ok(f.pets:GetWidth() == LY.lock.size and f.pets:GetHeight() == LY.lock.size, "1.2.106 " .. th .. ": pets button same size as the padlock")
+		ok(f.pets:GetWidth() == LY.lock.size and f.pets:GetHeight() == LY.lock.size, "1.2.107 " .. th .. ": pets button same size as the padlock")
 		local pp, _, _, px = unpack(f.pets._points[1])
 		local lp, _, _, lx = unpack(f.lock._points[1])
-		if th == "valhalla" then
-			ok(pp == lp and math.abs((lx - px) - (LY.lock.size + 4)) < 1e-9, "1.2.106 " .. th .. ": pets button 4 px left of the padlock", tostring(px) .. " vs " .. tostring(lx))
-		else
+		do
 			local _, _, _, rx = unpack(f.reset._points[1])
-			ok(pp == lp and px < rx and rx < lx, "1.2.106 " .. th .. ": pets button left of the reset button, reset left of the padlock", tostring(px) .. " " .. tostring(rx) .. " " .. tostring(lx))
+			ok(pp == lp and px < rx and rx < lx, "1.2.107 " .. th .. ": pets button left of the reset button, reset left of the padlock", tostring(px) .. " " .. tostring(rx) .. " " .. tostring(lx))
 		end
-		ok(f.pets.icon._tex == "Interface\\Icons\\Ability_Hunter_Pet_Assist", "1.2.106 " .. th .. ": pet icon texture")
+		ok(f.pets.icon._tex == "Interface\\Icons\\Ability_Hunter_Pet_Assist", "1.2.107 " .. th .. ": pet icon texture")
 	end
 	local DF = ns.MeterLayout.dungeonfire
 	local sesL = DF.width - DF.session.right - DF.session.w
@@ -1142,7 +1140,7 @@ do
 	local petsR = lockL - DF.pets.gap
 	local petsL = petsR - DF.pets.size
 	ok(sesL == 238, "Dungeon Fire: Current/Overall keeps its left edge (238)", sesL)
-	ok(DF.session.w == 98, "Dungeon Fire: Current/Overall narrowed to 98 (126 in 1.2.103, 106 in 1.2.105, 98 in 1.2.106)", DF.session.w)
+	ok(DF.session.w == 98, "Dungeon Fire: Current/Overall narrowed to 98 (126 in 1.2.103, 106 in 1.2.105, 98 in 1.2.107)", DF.session.w)
 	ok(petsL - sesR >= 4 and lockL - petsR >= 4, "Dungeon Fire: pets button clear of Current/Overall and the padlock", (petsL - sesR) .. "/" .. (lockL - petsR))
 	local dpsTabR = DF.tabs.x + 2 * DF.tabs.w + DF.tabs.gap
 	ok(sesL - dpsTabR >= 4, "Dungeon Fire: Current/Overall still clear of the DPS tab", sesL - dpsTabR)
@@ -1159,47 +1157,43 @@ do
 end
 
 
--- 1.2.106: the pets button has a visible edge and backdrop in every look, also when off
+-- 1.2.107: the pets button has a visible edge and backdrop in every look, also when off
 do
 	local f = V.Frame()
 	local function same(a, b) return a and b and math.abs(a[1] - b[1]) < 1e-9 and math.abs(a[2] - b[2]) < 1e-9 and math.abs(a[3] - b[3]) < 1e-9 end
-	ok(f.pets.edge and #f.pets.edge == 4 and f.pets.bg ~= nil, "1.2.106: the pets button has four edge lines and a backdrop")
+	ok(f.pets.edge and #f.pets.edge == 4 and f.pets.bg ~= nil, "1.2.107: the pets button has four edge lines and a backdrop")
 	for _, th in ipairs({ "valhalla", "dungeonfire", "emberforge" }) do
 		M.SetTheme(th)
 		if V.ApplyAll then V.ApplyAll() end
 		local LY = ns.MeterLayout[th]
 		local E = V.PETS_EDGE[ns.MeterLayout[th].frame] or V.PETS_EDGE[{ valhalla = "VH", dungeonfire = "DF", emberforge = "EF" } and ({ valhalla = "VH", dungeonfire = "DF", emberforge = "EF" })[th]]
 		M.SetPetRows(false)
-		ok(f.pets:GetAlpha() == 1, "1.2.106 " .. th .. ": off: the button itself is not faded", f.pets:GetAlpha())
+		ok(f.pets:GetAlpha() == 1, "1.2.107 " .. th .. ": off: the button itself is not faded", f.pets:GetAlpha())
 		local allEdge = true
 		for k = 1, 4 do if not same(f.pets.edge[k]._vc, E.off) then allEdge = false end end
-		ok(allEdge, "1.2.106 " .. th .. ": off: all four edges drawn in the look's edge colour")
-		ok(f.pets.bg._vc and f.pets.bg._vc[4] and f.pets.bg._vc[4] >= 0.85, "1.2.106 " .. th .. ": off: dark backdrop behind the icon")
+		ok(allEdge, "1.2.107 " .. th .. ": off: all four edges drawn in the look's edge colour")
+		ok(f.pets.bg._vc and f.pets.bg._vc[4] and f.pets.bg._vc[4] >= 0.85, "1.2.107 " .. th .. ": off: dark backdrop behind the icon")
 		local vc = f.pets.icon._vc
-		ok(vc and vc[1] >= 0.8 and vc[1] < 1, "1.2.106 " .. th .. ": off: icon dimmed but still readable", vc and vc[1])
+		ok(vc and vc[1] >= 0.8 and vc[1] < 1, "1.2.107 " .. th .. ": off: icon dimmed but still readable", vc and vc[1])
 		M.SetPetRows(true)
 		local onEdge = true
 		for k = 1, 4 do if not same(f.pets.edge[k]._vc, E.on) then onEdge = false end end
-		ok(onEdge and not same(E.on, E.off), "1.2.106 " .. th .. ": on: accent edge, different from off")
-		ok(same(f.pets.icon._vc, { 1, 1, 1 }), "1.2.106 " .. th .. ": on: full-colour icon")
-		ok(f.pets:GetWidth() == LY.lock.size and f.pets:GetHeight() == LY.lock.size, "1.2.106 " .. th .. ": size unchanged (same as the padlock)")
+		ok(onEdge and not same(E.on, E.off), "1.2.107 " .. th .. ": on: accent edge, different from off")
+		ok(same(f.pets.icon._vc, { 1, 1, 1 }), "1.2.107 " .. th .. ": on: full-colour icon")
+		ok(f.pets:GetWidth() == LY.lock.size and f.pets:GetHeight() == LY.lock.size, "1.2.107 " .. th .. ": size unchanged (same as the padlock)")
 		local _, _, _, px = unpack(f.pets._points[1])
 		local _, _, _, lx = unpack(f.lock._points[1])
-		if th == "valhalla" then
-			ok(math.abs((lx - px) - (LY.lock.size + 4)) < 1e-9, "1.2.106 " .. th .. ": still 4 px left of the padlock")
-		else
-			ok(px < lx - (LY.lock.size + 4), "1.2.106 " .. th .. ": left of the reset button, which is left of the padlock")
-		end
-		ok(f.pets.icon:GetWidth() < LY.lock.size - 2, "1.2.106 " .. th .. ": icon sits inside the edge", f.pets.icon:GetWidth())
+		ok(px < lx - (LY.lock.size + 4), "1.2.107 " .. th .. ": left of the reset button, which is left of the padlock")
+		ok(f.pets.icon:GetWidth() < LY.lock.size - 2, "1.2.107 " .. th .. ": icon sits inside the edge", f.pets.icon:GetWidth())
 	end
 	local DF = ns.MeterLayout.dungeonfire
-	ok(DF.session.w == 98 and DF.session.right == 104, "1.2.106 Dungeon Fire: Current/Overall 98 wide, left edge 238 kept")
+	ok(DF.session.w == 98 and DF.session.right == 104, "1.2.107 Dungeon Fire: Current/Overall 98 wide, left edge 238 kept")
 	M.SetPetRows(false)
 	M.SetTheme("valhalla")
 end
 
 
--- 1.2.106: reset, pets, padlock on the right (Dungeon Fire, Ember Forge); glow when pet rows are on
+-- 1.2.107: reset, pets, padlock on the right (Dungeon Fire, Ember Forge); glow when pet rows are on
 do
 	local f = V.Frame()
 	local function pt(fr) return unpack(fr._points[1]) end
@@ -1208,63 +1202,64 @@ do
 		if V.ApplyAll then V.ApplyAll() end
 		local LY = ns.MeterLayout[th]
 		local W = LY.width
-		ok(LY.lock.point == "TOPRIGHT" and LY.reset.point == "TOPRIGHT", "1.2.106 " .. th .. ": padlock and reset anchored from the top right")
+		ok(LY.lock.point == "TOPRIGHT" and LY.reset.point == "TOPRIGHT", "1.2.107 " .. th .. ": padlock and reset anchored from the top right")
 		local _, _, lp, lx, ly = pt(f.lock)
 		local _, _, pp, px, py = pt(f.pets)
 		local _, _, rp, rx, ry = pt(f.reset)
-		ok(rp == "TOPRIGHT" and pp == "TOPRIGHT" and lp == "TOPRIGHT", "1.2.106 " .. th .. ": all three buttons use the top-right anchor", tostring(rp))
-		ok(ly == ry and ly == py, "1.2.106 " .. th .. ": reset, pets and padlock on the same row")
+		ok(rp == "TOPRIGHT" and pp == "TOPRIGHT" and lp == "TOPRIGHT", "1.2.107 " .. th .. ": all three buttons use the top-right anchor", tostring(rp))
+		ok(ly == ry and ly == py, "1.2.107 " .. th .. ": reset, pets and padlock on the same row")
 		local lockL = W + lx - LY.lock.size / 2
 		local petsR = W + px + LY.pets.size / 2
 		local petsL = W + px - LY.pets.size / 2
 		local resetR = W + rx + LY.reset.size / 2
 		local resetL = W + rx - LY.reset.size / 2
-		ok(math.abs(lockL - resetR - 8) < 1e-9, "1.2.106 " .. th .. ": reset 8 px left of the padlock", lockL - resetR)
-		ok(math.abs(resetL - petsR - 8) < 1e-9, "1.2.106 " .. th .. ": pets 8 px left of the reset button", resetL - petsR)
-		ok(px < rx and rx < lx, "1.2.106 " .. th .. ": order pets, reset, padlock")
-		ok(f.reset:GetWidth() == LY.lock.size, "1.2.106 " .. th .. ": reset same size as the padlock")
+		ok(math.abs(lockL - resetR - 8) < 1e-9, "1.2.107 " .. th .. ": reset 8 px left of the padlock", lockL - resetR)
+		ok(math.abs(resetL - petsR - 8) < 1e-9, "1.2.107 " .. th .. ": pets 8 px left of the reset button", resetL - petsR)
+		ok(px < rx and rx < lx, "1.2.107 " .. th .. ": order pets, reset, padlock")
+		ok(f.reset:GetWidth() == LY.lock.size, "1.2.107 " .. th .. ": reset same size as the padlock")
 		local sesR = W - LY.session.right
-		ok(resetL - sesR >= 4, "1.2.106 " .. th .. ": Current/Overall clear of the reset button", resetL - sesR)
+		ok(resetL - sesR >= 4, "1.2.107 " .. th .. ": Current/Overall clear of the reset button", resetL - sesR)
 		local sesL = sesR - LY.session.w
 		local dpsR = LY.tabs.x + 2 * LY.tabs.w + LY.tabs.gap
-		ok(sesL - dpsR >= 4, "1.2.106 " .. th .. ": Current/Overall clear of the DPS tab", sesL - dpsR)
-		ok(LY.session.w / 2 >= 44, "1.2.106 " .. th .. ": each half of Current/Overall at least 44 px for its label", LY.session.w / 2)
+		ok(sesL - dpsR >= 4, "1.2.107 " .. th .. ": Current/Overall clear of the DPS tab", sesL - dpsR)
+		ok(LY.session.w / 2 >= 44, "1.2.107 " .. th .. ": each half of Current/Overall at least 44 px for its label", LY.session.w / 2)
 		-- tab row: buttons vertically centred on the tabs
 		local tabC = LY.tabs.y + LY.tabs.h / 2
-		ok(math.abs(-ly - tabC) <= 2, "1.2.106 " .. th .. ": buttons centred on the tab row", (-ly) .. " vs " .. tabC)
+		ok(math.abs(-ly - tabC) <= 2, "1.2.107 " .. th .. ": buttons centred on the tab row", (-ly) .. " vs " .. tabC)
 	end
 	local DF = ns.MeterLayout.dungeonfire
-	ok(DF.session.w == 98 and DF.width - DF.session.right - DF.session.w == 238, "1.2.106 Dungeon Fire: Current/Overall 98 wide, left edge kept at 238")
+	ok(DF.session.w == 98 and DF.width - DF.session.right - DF.session.w == 238, "1.2.107 Dungeon Fire: Current/Overall 98 wide, left edge kept at 238")
 	local EF = ns.MeterLayout.emberforge
-	ok(EF.lock.y == -(EF.tabs.y + EF.tabs.h / 2), "1.2.106 Ember Forge: padlock moved from the bottom right to the tab row")
+	ok(EF.lock.y == -(EF.tabs.y + EF.tabs.h / 2), "1.2.107 Ember Forge: padlock moved from the bottom right to the tab row")
 	-- Valhalla unchanged
 	local VH = ns.MeterLayout.valhalla
-	ok(VH.reset.point == "TOPLEFT" and VH.reset.x == 24 and VH.reset.y == -22 and VH.lock.x == -22 and VH.lock.y == -22 and VH.session.w == 140, "1.2.106 Valhalla: layout unchanged")
+	ok(VH.reset.point == "TOPRIGHT" and VH.reset.x == -48 and VH.reset.y == -22 and VH.lock.x == -22 and VH.lock.y == -22 and VH.session.w == 140, "1.2.107 Valhalla: reset on the right, padlock and Current/Overall unchanged")
 	M.SetTheme("valhalla")
 	if V.ApplyAll then V.ApplyAll() end
 	local _, _, _, vrx = pt(f.reset)
-	ok(vrx == 24, "1.2.106 Valhalla: reset still top left", vrx)
+	local _, _, vrp = pt(f.reset)
+	ok(vrp == "TOPRIGHT" and vrx == -48, "1.2.107 Valhalla: reset anchored on the right", tostring(vrp) .. " " .. tostring(vrx))
 
 	-- glow
-	ok(f.pets.glow ~= nil and f.pets.glow._tex == "Interface\\Buttons\\CheckButtonHilight", "1.2.106: pets button glow uses CheckButtonHilight", f.pets.glow and f.pets.glow._tex)
+	ok(f.pets.glow ~= nil and f.pets.glow._tex == "Interface\\Buttons\\CheckButtonHilight", "1.2.107: pets button glow uses CheckButtonHilight", f.pets.glow and f.pets.glow._tex)
 	for _, th in ipairs({ "valhalla", "dungeonfire", "emberforge" }) do
 		M.SetTheme(th)
 		if V.ApplyAll then V.ApplyAll() end
 		local E = V.PETS_EDGE[({ valhalla = "VH", dungeonfire = "DF", emberforge = "EF" })[th]]
 		M.SetPetRows(false)
-		ok(not f.pets.glow:IsShown(), "1.2.106 " .. th .. ": off: no glow")
+		ok(not f.pets.glow:IsShown(), "1.2.107 " .. th .. ": off: no glow")
 		M.SetPetRows(true)
 		local g = f.pets.glow._vc
-		ok(f.pets.glow:IsShown() and g and math.abs(g[1] - E.on[1]) < 1e-9 and math.abs(g[2] - E.on[2]) < 1e-9 and math.abs(g[3] - E.on[3]) < 1e-9, "1.2.106 " .. th .. ": on: glow shown in the accent colour")
-		ok(f.pets.glow:GetWidth() > f.pets:GetWidth(), "1.2.106 " .. th .. ": glow extends around the button", f.pets.glow:GetWidth())
+		ok(f.pets.glow:IsShown() and g and math.abs(g[1] - E.on[1]) < 1e-9 and math.abs(g[2] - E.on[2]) < 1e-9 and math.abs(g[3] - E.on[3]) < 1e-9, "1.2.107 " .. th .. ": on: glow shown in the accent colour")
+		ok(f.pets.glow:GetWidth() > f.pets:GetWidth(), "1.2.107 " .. th .. ": glow extends around the button", f.pets.glow:GetWidth())
 	end
-	ok(V.PETS_EDGE.EF.off[1] >= 0.75, "1.2.106 Ember Forge: off edge brighter so all four sides read clearly")
+	ok(V.PETS_EDGE.EF.off[1] >= 0.75, "1.2.107 Ember Forge: off edge brighter so all four sides read clearly")
 	M.SetPetRows(false)
 	M.SetTheme("valhalla")
 end
 
 
--- 1.2.106: pets, reset, padlock order with 8 px gaps (Dungeon Fire, Ember Forge); Ember Forge group 10 px left; 2 s tooltip delay
+-- 1.2.107: pets, reset, padlock order with 8 px gaps (Dungeon Fire, Ember Forge); Ember Forge group 10 px left; 2 s tooltip delay
 do
 	local f = V.Frame()
 	local function pt(fr) return unpack(fr._points[1]) end
@@ -1279,34 +1274,34 @@ do
 		local LY = ns.MeterLayout[th]
 		local sz = LY.lock.size
 		local p, r, l = cx(th, f.pets), cx(th, f.reset), cx(th, f.lock)
-		ok(p < r and r < l, "1.2.106 " .. th .. ": order pets, reset, padlock (left to right)", p .. " " .. r .. " " .. l)
-		ok(math.abs((r - sz / 2) - (p + sz / 2) - 8) < 1e-9, "1.2.106 " .. th .. ": 8 px between pets and reset", (r - sz / 2) - (p + sz / 2))
-		ok(math.abs((l - sz / 2) - (r + sz / 2) - 8) < 1e-9, "1.2.106 " .. th .. ": 8 px between reset and padlock", (l - sz / 2) - (r + sz / 2))
+		ok(p < r and r < l, "1.2.107 " .. th .. ": order pets, reset, padlock (left to right)", p .. " " .. r .. " " .. l)
+		ok(math.abs((r - sz / 2) - (p + sz / 2) - 8) < 1e-9, "1.2.107 " .. th .. ": 8 px between pets and reset", (r - sz / 2) - (p + sz / 2))
+		ok(math.abs((l - sz / 2) - (r + sz / 2) - 8) < 1e-9, "1.2.107 " .. th .. ": 8 px between reset and padlock", (l - sz / 2) - (r + sz / 2))
 		local _, _, _, _, py = pt(f.pets)
 		local _, _, _, _, ry = pt(f.reset)
 		local _, _, _, _, ly = pt(f.lock)
-		ok(py == ry and ry == ly, "1.2.106 " .. th .. ": pets, reset and padlock on the same row")
+		ok(py == ry and ry == ly, "1.2.107 " .. th .. ": pets, reset and padlock on the same row")
 		local sesR = LY.width - LY.session.right
-		ok((p - sz / 2) - sesR >= 4, "1.2.106 " .. th .. ": Current/Overall clear of the pets button", (p - sz / 2) - sesR)
+		ok((p - sz / 2) - sesR >= 4, "1.2.107 " .. th .. ": Current/Overall clear of the pets button", (p - sz / 2) - sesR)
 		local sesL = sesR - LY.session.w
 		local dpsR = LY.tabs.x + 2 * LY.tabs.w + LY.tabs.gap
-		ok(sesL - dpsR >= 4, "1.2.106 " .. th .. ": Current/Overall clear of the DPS tab", sesL - dpsR)
+		ok(sesL - dpsR >= 4, "1.2.107 " .. th .. ": Current/Overall clear of the DPS tab", sesL - dpsR)
 	end
 	local DF = ns.MeterLayout.dungeonfire
-	ok(DF.lock.x == -34 and DF.lock.y == -94, "1.2.106 Dungeon Fire: padlock stays where it was")
-	ok(DF.session.w == 98 and DF.width - DF.session.right - DF.session.w == 238, "1.2.106 Dungeon Fire: Current/Overall 98 wide, left edge 238 kept")
+	ok(DF.lock.x == -34 and DF.lock.y == -94, "1.2.107 Dungeon Fire: padlock stays where it was")
+	ok(DF.session.w == 98 and DF.width - DF.session.right - DF.session.w == 238, "1.2.107 Dungeon Fire: Current/Overall 98 wide, left edge 238 kept")
 	local EF = ns.MeterLayout.emberforge
-	ok(EF.lock.x == -44 and EF.reset.x == -72 and EF.pets.x == -100 and EF.lock.y == -79, "1.2.106 Ember Forge: button group 10 px left of 1.2.105 (-34/-62/-90 would be unshifted)")
-	ok(EF.session.w == 88 and EF.width - EF.session.right - EF.session.w == 248, "1.2.106 Ember Forge: Current/Overall 88 wide, left edge 248 kept")
+	ok(EF.lock.x == -44 and EF.reset.x == -72 and EF.pets.x == -100 and EF.lock.y == -79, "1.2.107 Ember Forge: button group 10 px left of 1.2.105 (-34/-62/-90 would be unshifted)")
+	ok(EF.session.w == 88 and EF.width - EF.session.right - EF.session.w == 248, "1.2.107 Ember Forge: Current/Overall 88 wide, left edge 248 kept")
 	local VH = ns.MeterLayout.valhalla
-	ok(VH.reset.x == 24 and VH.reset.y == -22 and VH.lock.x == -22 and VH.lock.y == -22 and VH.session.w == 140 and VH.pets.gap == 4 and VH.pets.point == nil, "1.2.106 Valhalla: layout unchanged")
+	ok(VH.reset.point == "TOPRIGHT" and VH.reset.x == -48 and VH.reset.y == -22 and VH.lock.x == -22 and VH.lock.y == -22 and VH.session.w == 140 and VH.pets.point == "TOPRIGHT" and VH.pets.x == -74, "1.2.107 Valhalla: pets, reset on the right; padlock and Current/Overall unchanged")
 	M.SetTheme("valhalla")
 	if V.ApplyAll then V.ApplyAll() end
 	local vp, vr, vl = cx("valhalla", f.pets), cx("valhalla", f.reset), cx("valhalla", f.lock)
-	ok(vr == 24 and math.abs((vl - 9) - (vp + 9) - 4) < 1e-9, "1.2.106 Valhalla: reset top left, pets 4 px left of the padlock", vr)
+	ok(vp < vr and vr < vl and math.abs((vr - 9) - (vp + 9) - 8) < 1e-9 and math.abs((vl - 9) - (vr + 9) - 8) < 1e-9, "1.2.107 Valhalla: order pets, reset, padlock with 8 px gaps", vp .. " " .. vr .. " " .. vl)
 
 	-- tooltip delay
-	ok(V.TIP_DELAY == 2.0, "1.2.106: header button tooltips wait 2 seconds")
+	ok(V.TIP_DELAY == 2.0, "1.2.107: header button tooltips wait 2 seconds")
 	local queue = {}
 	local savedAfter = C_Timer.After
 	C_Timer.After = function(t, fn) queue[#queue + 1] = { t = t, fn = fn } end
@@ -1328,39 +1323,75 @@ do
 		for name, b in pairs(btns) do
 			shown = 0 queue = {}
 			enter(b)
-			ok(shown == 0 and #queue == 1 and queue[1].t == 2.0, "1.2.106 " .. th .. " " .. name .. ": hover does not show the tooltip at once, schedules it for 2 s")
+			ok(shown == 0 and #queue == 1 and queue[1].t == 2.0, "1.2.107 " .. th .. " " .. name .. ": hover does not show the tooltip at once, schedules it for 2 s")
 			run()
-			ok(shown == 1 and owner == b, "1.2.106 " .. th .. " " .. name .. ": tooltip shows after 2 s while still hovered")
+			ok(shown == 1 and owner == b, "1.2.107 " .. th .. " " .. name .. ": tooltip shows after 2 s while still hovered")
 			leave(b)
-			ok(shown == 0, "1.2.106 " .. th .. " " .. name .. ": leaving hides the tooltip")
+			ok(shown == 0, "1.2.107 " .. th .. " " .. name .. ": leaving hides the tooltip")
 			-- leave before the delay ends
 			shown = 0 enter(b) leave(b) run()
-			ok(shown == 0, "1.2.106 " .. th .. " " .. name .. ": leaving before 2 s cancels the tooltip")
+			ok(shown == 0, "1.2.107 " .. th .. " " .. name .. ": leaving before 2 s cancels the tooltip")
 		end
 		-- move from pets to reset before 2 s: the pets timer must not show a stale tooltip
 		shown = 0 queue = {}
 		enter(btns.pets) leave(btns.pets) enter(btns.reset)
 		run()
-		ok(shown == 1 and owner == btns.reset, "1.2.106 " .. th .. ": moving to the reset button shows only the reset tooltip", tostring(owner == btns.reset))
+		ok(shown == 1 and owner == btns.reset, "1.2.107 " .. th .. ": moving to the reset button shows only the reset tooltip", tostring(owner == btns.reset))
 		leave(btns.reset)
 		-- re-enter the same button: the earlier timer is stale
 		shown = 0 queue = {}
 		enter(btns.lock) leave(btns.lock) enter(btns.lock)
 		local first = table.remove(queue, 1)
 		first.fn()
-		ok(shown == 0, "1.2.106 " .. th .. ": an earlier pending timer does not show the tooltip for a new hover")
+		ok(shown == 0, "1.2.107 " .. th .. ": an earlier pending timer does not show the tooltip for a new hover")
 		run()
-		ok(shown == 1, "1.2.106 " .. th .. ": the current hover's timer shows the tooltip")
+		ok(shown == 1, "1.2.107 " .. th .. ": the current hover's timer shows the tooltip")
 		leave(btns.lock)
 		-- timer fires but the mouse is no longer over the button (no OnLeave)
 		shown = 0 queue = {}
 		enter(btns.pets) over[btns.pets] = nil run()
-		ok(shown == 0, "1.2.106 " .. th .. ": no tooltip if the mouse is not over the button when the 2 s are up")
+		ok(shown == 0, "1.2.107 " .. th .. ": no tooltip if the mouse is not over the button when the 2 s are up")
 		leave(btns.pets)
 	end
 	for _, b in pairs(btns) do b.IsMouseOver = nil end
 	C_Timer.After = savedAfter
 	GameTooltip = savedTip
+	M.SetTheme("valhalla")
+end
+
+
+-- 1.2.107: Valhalla joins Dungeon Fire and Ember Forge: pets, reset, padlock on the right, 8 px gaps
+do
+	local f = V.Frame()
+	local function pt(fr) return unpack(fr._points[1]) end
+	for _, th in ipairs({ "valhalla", "dungeonfire", "emberforge" }) do
+		M.SetTheme(th)
+		if V.ApplyAll then V.ApplyAll() end
+		local LY = ns.MeterLayout[th]
+		local W, sz = LY.width, LY.lock.size
+		local function c(fr) local _, _, rp, x = pt(fr) return (rp == "TOPRIGHT") and (W + x) or x, select(3, pt(fr)), select(5, pt(fr)) end
+		local p, pp, py = c(f.pets)
+		local r, rp, ry = c(f.reset)
+		local l, lp, ly = c(f.lock)
+		ok(pp == "TOPRIGHT" and rp == "TOPRIGHT" and lp == "TOPRIGHT", "1.2.107 " .. th .. ": pets, reset and padlock all anchored from the top right")
+		ok(p < r and r < l, "1.2.107 " .. th .. ": order pets, reset, padlock (left to right)", p .. " " .. r .. " " .. l)
+		ok(math.abs((r - sz / 2) - (p + sz / 2) - 8) < 1e-9, "1.2.107 " .. th .. ": 8 px between pets and reset", (r - sz / 2) - (p + sz / 2))
+		ok(math.abs((l - sz / 2) - (r + sz / 2) - 8) < 1e-9, "1.2.107 " .. th .. ": 8 px between reset and padlock", (l - sz / 2) - (r + sz / 2))
+		ok(py == ry and ry == ly, "1.2.107 " .. th .. ": pets, reset and padlock on the same row")
+		ok(f.reset:GetWidth() == sz and f.pets:GetWidth() == sz, "1.2.107 " .. th .. ": reset and pets same size as the padlock")
+	end
+	local VH = ns.MeterLayout.valhalla
+	ok(VH.lock.x == -22 and VH.lock.y == -22 and VH.lock.size == 18, "1.2.107 Valhalla: padlock stays where it was")
+	ok(VH.session.w == 140 and VH.session.right == 22, "1.2.107 Valhalla: Current/Overall unchanged (140 wide)")
+	ok(VH.tabs.x == 22 and VH.header.titleY == 22, "1.2.107 Valhalla: tabs and title unchanged")
+	-- title row: buttons sit right of the centred title; Current/Overall is on the row below
+	local petsL = VH.width + VH.pets.x - VH.pets.size / 2
+	ok(petsL > VH.width / 2 + 60, "1.2.107 Valhalla: pets button well right of the centred title", petsL)
+	ok(VH.tabs.y >= -VH.lock.y + VH.lock.size / 2, "1.2.107 Valhalla: tabs and Current/Overall row is below the buttons")
+	local DF, EF = ns.MeterLayout.dungeonfire, ns.MeterLayout.emberforge
+	ok(DF.lock.x == -34 and DF.reset.x == -62 and DF.pets.x == -90 and DF.session.w == 98, "1.2.107 Dungeon Fire: layout unchanged from 1.2.106")
+	ok(EF.lock.x == -44 and EF.reset.x == -72 and EF.pets.x == -100 and EF.session.w == 88, "1.2.107 Ember Forge: layout unchanged from 1.2.106")
+	ok(V.TIP_DELAY == 2.0, "1.2.107: header button tooltips still wait 2 seconds")
 	M.SetTheme("valhalla")
 end
 
