@@ -4,6 +4,10 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.98", date = "2026-12-15", heads = { [1] = "Changed", [2] = "Added", }, items = {
+		"|cff6e2c0aDPS Meter: current group only|r: Current and Overall, on both DPS and Threat, list only you and your current party or raid. Pets have no rows of their own: a pet's damage is added into its owner's row, counted once, and the row shows only the owner's name. Group Total and its DPS in the footer are worked out from the rows shown.",
+		"|cff6e2c0aDPS Meter: reset|r: a reset button at the top left of the meter clears the Overall meter data (and the Current fight view with it); /vmeter cleardata does the same. Clicked in combat, the reset waits and runs when combat ends. When you leave a dungeon or raid, a reminder asks 'You left the dungeon. Reset the Overall meter?' Yes resets it, No keeps it.",
+	} },
 	{ version = "1.2.97", date = "2026-12-15", heads = { [1] = "Changed", }, items = {
 		"|cff6e2c0aShopping List columns|r on Investments > Shopping List: the column titles have their own row under 'Your shopping lists', in AH Market > Craft's header look, so they no longer overlap the description. The columns are Single, Stack, Cost/Single (the old Cost to Make) and Cost/Stack (20 x Cost/Single), moved left with clear space before Edit and Delete. The Done / xN status column is gone from this page. Hovering a column title explains what it means. The list beside the Auction House is unchanged.",
 	} },

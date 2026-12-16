@@ -4,6 +4,9 @@
 -- 4 s after the group leaves combat. Turned off, it stays on screen with the last fight (or its empty state).
 -- Test mode and an unlocked meter (to move it) show it out of combat with example bars.
 -- Locked, it lets clicks through except its tabs and its lock button; unlocked, drag it by its header.
+-- 1.2.98: Current and Overall list only the current group (Meter/Data.lua). A reset button at the top left of the
+-- header (and /vmeter cleardata) clears the game's Damage Meter data, out of combat. When you leave a dungeon or raid,
+-- a popup asks "You left the dungeon. Reset the Overall meter?" (Yes/No), as a reminder.
 -- Plain frames only (no secure templates), so showing and hiding it in combat never taints anything.
 local _, ns = ...
 local L = ns.L
@@ -39,6 +42,7 @@ M.EVENTS = {
 	"PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED",
 	"UNIT_THREAT_LIST_UPDATE", "UNIT_THREAT_SITUATION_UPDATE", "GROUP_ROSTER_UPDATE", "UNIT_PET", "UNIT_FLAGS",
 	"DAMAGE_METER_COMBAT_SESSION_UPDATED", "DAMAGE_METER_CURRENT_SESSION_UPDATED", "DAMAGE_METER_RESET",
+	"ZONE_CHANGED_NEW_AREA",
 }
 
 -- visibility: hidden -> shown (combat) -> linger (4 s) -> fading -> hidden; forced (test / unlocked) stays shown
@@ -89,14 +93,28 @@ for i = 1, 40 do GROUP_UNIT["raid" .. i] = true end
 function M.OnEvent(_, event, unit)
 	if event == "PLAYER_REGEN_DISABLED" then
 		M.EnterCombat()
+		M.HidePrompt()
+		if ns.MeterView and ns.MeterView.ApplyReset then ns.MeterView.ApplyReset() end
 	elseif event == "PLAYER_REGEN_ENABLED" then
+		M.dirty = true
 		M.CheckCombatEnd()
+		if M.resetAfterCombat then M.resetAfterCombat = nil M.ResetData(true) end
+		M.ShowPendingPrompt()
+		if ns.MeterView and ns.MeterView.ApplyReset then ns.MeterView.ApplyReset() end
 	elseif event == "UNIT_FLAGS" then
 		-- a group member entering combat brings the meter up (only checked while it is down)
 		if M.state ~= "shown" and GROUP_UNIT[unit or ""] and UnitAffectingCombat(unit) then M.EnterCombat() end
 	elseif event == "PLAYER_ENTERING_WORLD" then
 		D.Reset()
+		M.CheckInstance()
 		if D.GroupInCombat() then M.EnterCombat() elseif M.state ~= "hidden" then M.state, M.alpha = "hidden", 0 M.UpdateShown() end
+	elseif event == "ZONE_CHANGED_NEW_AREA" then
+		M.dirty = true
+		M.CheckInstance()
+	elseif event == "DAMAGE_METER_RESET" then
+		M.dirty = true
+		M.pendingPrompt = nil
+		M.HidePrompt()
 	else
 		M.dirty = true
 	end
@@ -106,6 +124,7 @@ function M.Start()
 	if M.running then return end
 	M.Sanitize()
 	M.running = true
+	M.instance = M.InstanceKind()
 	if not ev then ev = CreateFrame("Frame") end
 	ev:SetScript("OnEvent", M.OnEvent)
 	for _, e in ipairs(M.EVENTS) do pcall(ev.RegisterEvent, ev, e) end
@@ -155,6 +174,11 @@ end
 -- one tick of the meter's clock (its OnUpdate while shown); returns true when it should refresh
 function M.Tick(dt)
 	dt = dt or 0
+	-- 1.2.98: a reset or a prompt that waited for combat, once nobody in the group is fighting
+	if (M.resetAfterCombat or M.pendingPrompt) and not InCombat() and not D.GroupInCombat() then
+		if M.resetAfterCombat then M.resetAfterCombat = nil M.ResetData(true) end
+		M.ShowPendingPrompt()
+	end
 	if M.Forced() then
 		M.alpha = 1
 	elseif M.state == "shown" then
@@ -211,6 +235,116 @@ function M.Collect()
 	return D.CollectThreat(), "threat"
 end
 
+
+--------------------------------------------------------------------------------
+-- 1.2.98: reset
+--------------------------------------------------------------------------------
+local function InCombat()
+	local locked = (InCombatLockdown and InCombatLockdown()) and true or false
+	local fighting = (UnitAffectingCombat and UnitAffectingCombat("player")) and true or false
+	return locked or fighting
+end
+M.InCombat = InCombat
+
+function M.CanReset()
+	return C_DamageMeter ~= nil and type(C_DamageMeter.ResetAllCombatSessions) == "function"
+end
+
+-- usable now: the call exists and we're out of combat
+function M.ResetAllowed()
+	return M.CanReset() and not InCombat()
+end
+
+-- after = true: the delayed reset asked for in combat
+function M.ResetData(after)
+	if not M.CanReset() then
+		if ns.Print then ns:Print(L["meter: the game's Damage Meter can't be reset here."]) end
+		return false
+	end
+	if InCombat() then
+		M.resetAfterCombat = true
+		if ns.Print then ns:Print(L["meter: the Overall meter will be reset when combat ends."]) end
+		return false
+	end
+	local ok = pcall(C_DamageMeter.ResetAllCombatSessions)
+	M.pendingPrompt = nil
+	M.dirty = true
+	if ns.Print and not after then ns:Print(ok and L["meter: Overall data reset."] or L["meter: the game's Damage Meter can't be reset here."]) end
+	return ok
+end
+
+--------------------------------------------------------------------------------
+-- 1.2.98: the "You left the dungeon. Reset the Overall meter?" reminder when you leave a dungeon or raid
+--------------------------------------------------------------------------------
+local POPUP = "VALHALLA_METER_RESET"
+local function SetupPopup()
+	if not StaticPopupDialogs or StaticPopupDialogs[POPUP] then return end
+	StaticPopupDialogs[POPUP] = {
+		text = L["You left the dungeon. Reset the Overall meter?"],
+		button1 = YES or "Yes",
+		button2 = NO or "No",
+		OnAccept = function() M.ResetData() end,
+		timeout = 0,
+		whileDead = true,
+		hideOnEscape = true,
+		preferredIndex = 3,
+	}
+end
+
+function M.HidePrompt()
+	if StaticPopup_Hide then pcall(StaticPopup_Hide, POPUP) end
+end
+
+local function Prompt()
+	SetupPopup()
+	if StaticPopup_Show then pcall(StaticPopup_Show, POPUP) end
+	M.prompts = (M.prompts or 0) + 1
+end
+
+-- "party" or "raid" while inside a dungeon or raid; nil otherwise (outside, battleground, arena, scenario)
+function M.InstanceKind()
+	if not (IsInInstance and GetInstanceInfo) then return nil end
+	local ok, inside, kind = pcall(IsInInstance)
+	if not ok or not inside then return nil end
+	if kind ~= "party" and kind ~= "raid" then
+		local ok2, _, k2 = pcall(GetInstanceInfo)
+		kind = ok2 and k2 or kind
+	end
+	return (kind == "party" or kind == "raid") and kind or nil
+end
+
+-- is there meter data to reset? (Overall has sources, or Current has sources)
+function M.HasData()
+	if not D.DamageMeterReady() then return false end
+	for _, which in ipairs({ "overall", "current" }) do
+		local ok, session = pcall(C_DamageMeter.GetCombatSessionFromType, D.SessionType(which), 0)
+		if ok and type(session) == "table" and type(session.combatSources) == "table" and #session.combatSources > 0 then return true end
+	end
+	return false
+end
+
+-- called on PLAYER_ENTERING_WORLD and ZONE_CHANGED_NEW_AREA: one reminder per exit from a dungeon or raid
+function M.CheckInstance()
+	local now = M.InstanceKind()
+	local was = M.instance
+	M.instance = now
+	if was and not now then
+		if not M.HasData() then return end
+		if InCombat() or D.GroupInCombat() then M.pendingPrompt = true else Prompt() end
+	elseif now then
+		M.pendingPrompt = nil   -- (went back in: nothing to remind)
+	end
+end
+
+function M.ShowPendingPrompt()
+	if not M.pendingPrompt then return end
+	if InCombat() then return end
+	M.pendingPrompt = nil
+	if M.instance then return end
+	if not M.HasData() then return end
+	Prompt()
+end
+
 --------------------------------------------------------------------------------
 -- settings (Settings tab and /vmeter)
 --------------------------------------------------------------------------------
@@ -261,6 +395,7 @@ function M.Slash(msg)
 	elseif cmd == "theme" and ThemeKey(arg) then M.SetTheme(arg)
 	elseif cmd == "scale" and tonumber(arg) then M.SetScale(arg)
 	elseif cmd == "reset" then M.ResetPos()
+	elseif cmd == "cleardata" then M.ResetData() return
 	elseif cmd == "" then M.SetEnabled(not db.enabled)
 	else
 		if ns.Print then ns:Print(L["meter: /vmeter on | off | lock | unlock | combat (show only in combat on/off) | test | theme valhalla (or norse)|dungeonfire|emberforge | scale 0.6-1.6 | reset"]) end

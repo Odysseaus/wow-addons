@@ -343,15 +343,15 @@ threat.party1 = { true, 3, 100, 100, 1742 }
 threat.party2 = { false, 1, 61 / 1.1, 61, 866 }
 threat.pet = { false, 0, 10, 10, 142 }
 local p = D.CollectThreat()
-ok(p.n == 4, "threat: you, two party members and your pet", p.n)
-ok(p.list[1].name == "Thargan" and p.list[2].name == "You" and p.list[3].name == "Vexxin" and p.list[4].name == "Wolf", "threat: sorted by the scaled %, highest first")
+ok(p.n == 3, "threat: you and two party members (1.2.98: players only, no pet rows)", p.n)
+ok(p.list[1].name == "Thargan" and p.list[2].name == "You" and p.list[3].name == "Vexxin", "threat: sorted by the scaled %, highest first")
 ok(p.list[2].isPlayer and not p.list[1].isPlayer, "threat: your own row is marked")
 ok(p.list[1].value == 1742, "threat: raw threat shown as the game gives it (Forever: threat points, not x100)", p.list[1].value)
 ok(D.ThreatDivisor() == 1, "threat: no divisor")
 ok(p.list[1].pct == 100 and math.abs(p.list[2].pct - 86 / 1.3) < 1e-9, "threat: the percent is the scaled % (the tank is 100%)", p.list[2].pct)
 ok(p.list[2].rawPct == 86, "threat: rawPercentage is kept beside it")
 ok(p.pull == 130, "pull line: 130% at range (from scaledPercentage)", p.pull)
-ok(p.list[4].isPet and p.list[4].class == "PET", "your pet's threat is listed")
+ok(p.list[1].isPet == false and p.list[2].isPet == false and p.list[3].isPet == false, "1.2.98: no pet row on Threat")
 threat.player[3] = 86 / 1.1
 p = D.CollectThreat()
 ok(p.pull == 110, "pull line: 110% in melee range", p.pull)
@@ -477,6 +477,10 @@ ok(n == V.MAX_ROWS and slots[V.MAX_ROWS].isPlayer, "your row is pinned to the la
 --------------------------------------------------------------------------------
 -- DPS: C_DamageMeter, Current / Overall, the footer, the clock
 --------------------------------------------------------------------------------
+-- (1.2.98: only the current group is listed, so Garrosh and Vexx are in your party here)
+inGroup, members = true, 3
+U.party1 = { name = "Garrosh", class = "WARRIOR", guid = "P-4" }
+U.party2 = { name = "Vexx", class = "ROGUE", guid = "P-5" }
 sessions[1][0] = { totalAmount = 318800, maxAmount = 96600, combatSources = {
 	{ name = "Garrosh", classFilename = "WARRIOR", totalAmount = 96600, amountPerSecond = 1610, isLocalPlayer = false },
 	{ name = "You", classFilename = "MAGE", totalAmount = 53100, amountPerSecond = 885, isLocalPlayer = true },
@@ -490,7 +494,7 @@ p = D.CollectDPS("current")
 ok(dmCalls[#dmCalls][1] == 1 and dmCalls[#dmCalls][2] == 0, "Current: the Current session, DamageDone type")
 ok(p.n == 3 and p.list[1].name == "Garrosh" and p.list[2].name == "Vexx" and p.list[3].name == "You", "DPS: sorted by damage done")
 ok(p.myRank == 3 and p.list[3].isPlayer, "DPS: your rank")
-ok(p.duration == 60 and math.abs(p.groupDps - 318800 / 60) < 1e-9, "group DPS: total over the session's duration")
+ok(p.duration == 60 and math.abs(p.groupDps - 222100 / 60) < 1e-9, "group DPS: the current-group rows' sum (1.2.98) over the session's duration")
 p = D.CollectDPS("overall")
 ok(dmCalls[#dmCalls][1] == 0 and p.n == 2 and p.list[1].name == "You" and p.duration == 300, "Overall: the Overall session")
 -- through the module (the tab and the switch)
@@ -506,7 +510,7 @@ ok(q.session == "current" and q.n == 3, "and the data follows")
 V.Render(q, mode)
 ok(rows[1].v1._text == "1,610" and rows[1].v2._text == "96.6k", "DPS row text (Dungeon Fire): DPS and damage", tostring(rows[1].v1._text) .. "|" .. tostring(rows[1].v2._text))
 ok(math.abs(rows[1].bar._max - 96600 * 1.08) < 1e-6 and rows[1].bar._value == 96600 and rows[3].bar._value == 53100, "DPS bars: damage against the top amount (a little room past it)")
-ok(f.footer:IsShown() and f.footerVal._text == "319k   5,313 DPS", "the group total footer", f.footerVal._text)
+ok(f.footer:IsShown() and f.footerVal._text == "222k   3,702 DPS", "the group total footer: the sum of the current-group rows (1.2.98)", f.footerVal._text)
 ok(not f.pull:IsShown() and f.ses:IsShown(), "DPS: no pull line; Current / Overall shown")
 f.tabThreat:GetScript("OnClick")()
 ok(db.tab == "threat", "clicking Threat switches the tab")
@@ -607,6 +611,8 @@ ok(styleSrc:find('"heavybronze-frame-basic-c60"', 1, true) and styleSrc:find('"h
 --------------------------------------------------------------------------------
 -- secret values: passed straight to SetValue / SetText, never compared or added
 --------------------------------------------------------------------------------
+inGroup, members = true, 3
+U.party1 = { name = "Thargan", class = "WARRIOR", guid = "P-2" } U.party2 = { name = "Vexxin", class = "ROGUE", guid = "P-3" }
 local sRaw, sPct, sTank, sScaled = Secret(1), Secret(2), Secret(3), Secret(4)
 threat.party1 = { sTank, 3, sScaled, sPct, sRaw }
 local good, perr = pcall(D.CollectThreat)
@@ -676,7 +682,7 @@ ok(sect:find("MM.OnChange", 1, true) and sect:find("page.meterLock", 1, true), "
 local themes = M.Themes()
 ok(#themes == 3 and themes[1][1] == "valhalla" and themes[2][1] == "dungeonfire" and themes[3][1] == "emberforge", "three themes: Valhalla first, then Dungeon Fire and Ember Forge")
 local toc = read("Valhalla.toc")
-ok(toc:find("## Version: 1.2.97", 1, true) ~= nil, "TOC: version 1.2.88")
+ok(toc:find("## Version: 1.2.98", 1, true) ~= nil, "TOC: version 1.2.88")
 local a0 = toc:find("Meter\\Layout.lua", 1, true)
 local a1, a2, a3, api = toc:find("Meter\\Data.lua", 1, true), toc:find("Meter\\View.lua", 1, true), toc:find("Meter\\Core.lua", 1, true), toc:find("API.lua", 1, true)
 ok(a0 and a1 and a2 and a3 and a0 < a1 and a1 < a2 and a2 < a3 and api < a1 and a3 < toc:find("Init.lua", 1, true), "TOC: the meter's files load after API.lua and before Init.lua")
@@ -718,6 +724,194 @@ for _, name in ipairs(ART) do
 	if not used then ok(false, "art: " .. name .. " is used by the code") end
 end
 ok(code:find('"Fonts\\\\MORPHEUS.TTF"', 1, true) ~= nil, "titles in the Morpheus font")
+
+
+--------------------------------------------------------------------------------
+-- 1.2.98: current group only, footer, reset button, in-combat queue, dungeon-exit reminder, pets
+--------------------------------------------------------------------------------
+do
+	local function names(p) local t = {} for i = 1, p.n do t[#t + 1] = tostring(p.list[i].name) end table.sort(t) return table.concat(t, ",") end
+	local printed = {}
+	ns.Print = function(_, msg) printed[#printed + 1] = msg end
+	local resets = 0
+	C_DamageMeter.ResetAllCombatSessions = function() resets = resets + 1 end
+	local combatLock = false
+	InCombatLockdown = function() return combatLock end
+	local popups = {}
+	StaticPopupDialogs = {}
+	StaticPopup_Show = function(which) popups[#popups + 1] = which end
+	StaticPopup_Hide = function() end
+	local inside, kind = false, "none"
+	IsInInstance = function() return inside, kind end
+	GetInstanceInfo = function() return "Inst", kind end
+	YES, NO = "Yes", "No"
+
+	-- group: you (mage), Garrosh, Vexx; your pet Wolf; Garrosh's pet Boar
+	inGroup, members = true, 3
+	U.player = { name = "You", class = "MAGE", guid = "P-1", combat = false }
+	U.party1 = { name = "Garrosh", class = "WARRIOR", guid = "P-4" }
+	U.party2 = { name = "Vexx", class = "ROGUE", guid = "P-5" }
+	U.pet = { name = "Wolf", guid = "Pet-1" }
+	U.party1pet = { name = "Boar", guid = "Pet-4" }
+	U.party2pet = nil
+	U.player.combat = true
+
+	local function src(name, guid, amt, me, cls) return { name = name, sourceGUID = guid, classFilename = cls or "WARRIOR", totalAmount = amt, amountPerSecond = amt / 60, isLocalPlayer = me or false } end
+	-- Current: group + one outsider. Overall: group + two outsiders + a pet source
+	sessions[1][0] = { totalAmount = 300000, maxAmount = 120000, combatSources = {
+		src("Loosegoose", "X-1", 120000), src("Garrosh", "P-4", 90000), src("You", "P-1", 60000, true, "MAGE"), src("Vexx", "P-5", 30000, false, "ROGUE") } }
+	sessions[0][0] = { totalAmount = 900000, maxAmount = 400000, combatSources = {
+		src("Ronan", "X-2", 400000), src("Garrosh", "P-4", 200000), src("Loosegoose", "X-1", 150000), src("You", "P-1", 100000, true, "MAGE"),
+		src("Vexx", "P-5", 40000, false, "ROGUE"), src("Boar", "Pet-4", 10000) } }
+	durations[1], durations[0] = 60, 300
+
+	p = D.CollectDPS("current")
+	ok(p.n == 3 and names(p) == "Garrosh,Vexx,You", "1.2.98 Current: only the current group (Loosegoose left out)", names(p))
+	ok(p.total == 180000 and math.abs(p.groupDps - 180000 / 60) < 1e-9, "1.2.98 Current footer: sum of the current-group rows for this fight", tostring(p.total))
+	p = D.CollectDPS("overall")
+	ok(p.n == 3 and names(p) == "Garrosh,Vexx,You", "1.2.98 Overall: one row per current-group player, no pet rows; Ronan and Loosegoose left out", names(p))
+	local gar
+	for i = 1, p.n do if p.list[i].name == "Garrosh" then gar = p.list[i] end end
+	ok(gar and gar.value == 210000 and gar.class == "WARRIOR", "a pet listed as its own source is added into its owner's row (Garrosh 200k + Boar 10k)", gar and gar.value)
+	ok(p.total == 350000, "1.2.98 Overall footer: sum of the current-group rows, the pet counted once", tostring(p.total))
+	-- a pet source whose owner has no row of its own: shown under the owner's name
+	local cs = sessions[0][0].combatSources
+	local keep = { unpack(cs) }
+	table.remove(cs, 2)   -- Garrosh's own row gone: only his pet Boar is listed
+	p = D.CollectDPS("overall")
+	local gg
+	for i = 1, p.n do if p.list[i].name == "Garrosh" then gg = p.list[i] end end
+	ok(p.n == 3 and names(p) == "Garrosh,Vexx,You" and gg and gg.value == 10000 and gg.class == "WARRIOR" and p.total == 150000, "owner without a row: the pet's damage shows under the owner's name, once", names(p))
+	for i = #cs, 1, -1 do cs[i] = nil end
+	for i, v in ipairs(keep) do cs[i] = v end
+	sessions[0][0].combatSources = { src("Ronan", "X-2", 400000), src("Garrosh", "P-4", 200000), src("Loosegoose", "X-1", 150000), src("You", "P-1", 100000, true, "MAGE"),
+		src("Vexx", "P-5", 40000, false, "ROGUE"), src("Boar", "Pet-4", 10000) }
+	-- match by name when the GUID is missing; realm suffix stripped
+	sessions[0][0].combatSources[2].sourceGUID = nil
+	sessions[0][0].combatSources[4].name = "You-Realm"
+	p = D.CollectDPS("overall")
+	ok(p.n == 3, "no GUID: matched by name; a name with a realm still matches", names(p))
+	sessions[0][0].combatSources[2].sourceGUID = "P-4"
+	sessions[0][0].combatSources[4].name = "You"
+
+	-- more than 8 group rows: the footer sums all of them
+	inRaid, inGroup = true, false
+	local big = { totalAmount = 0, maxAmount = 0, combatSources = {} }
+	local sum = 0
+	members = 10
+	for i = 1, 10 do
+		U["raid" .. i] = (i == 1) and U.player or { name = "R" .. i, class = "WARRIOR", guid = "R-" .. i }
+		big.combatSources[i] = src(i == 1 and "You" or ("R" .. i), i == 1 and "P-1" or ("R-" .. i), i * 1000, i == 1)
+		sum = sum + i * 1000
+	end
+	big.combatSources[11] = src("Outsider", "X-9", 50000)
+	sessions[0][0] = big
+	p = D.CollectDPS("overall")
+	ok(p.n == 10 and p.total == sum, "footer: all 10 group rows counted, not just the 8 shown, outsider left out", p.n .. "/" .. tostring(p.total))
+	inRaid = false inGroup = true members = 3
+	for i = 1, 10 do U["raid" .. i] = nil end
+
+	-- hidden values in combat
+	local sT = Secret(1)
+	sessions[0][0] = { totalAmount = sT, maxAmount = Secret(2), combatSources = {
+		{ name = Secret("a"), sourceGUID = Secret("g"), classFilename = "WARRIOR", totalAmount = Secret(3), amountPerSecond = Secret(4), isLocalPlayer = false },
+		src("You", "P-1", 100, true, "MAGE"), src("Ronan", "X-2", 50) } }
+	sessions[0][1] = { totalAmount = Secret(9) }
+	local good, perr = pcall(D.CollectDPS, "overall")
+	p = D.dps
+	ok(good and p.n == 2, "hidden name and GUID: the row is kept (never compared), the known outsider still left out", tostring(perr) .. " " .. p.n)
+	ok(p.total == sT, "hidden numbers: the footer falls back to the session total")
+	good, perr = pcall(V.Render, p, "dps")
+	ok(good, "rendering that works", perr)
+
+	-- pet damage inside the owner's breakdown stays in the owner's row as the game reports it
+	U.player.combat = false
+	sessions[0][0] = { totalAmount = 300000, maxAmount = 200000, combatSources = {
+		src("Garrosh", "P-4", 200000), src("You", "P-1", 100000, true, "MAGE") } }
+	p = D.CollectDPS("overall")
+	local g
+	for i = 1, p.n do if p.list[i].name == "Garrosh" then g = p.list[i] end end
+	ok(p.n == 2 and g and g.value == 200000 and p.total == 300000, "pet damage in the owner's breakdown stays in the owner's row, counted once", p.n)
+
+	-- threat: players only
+	U.target = { name = "Boss", hostile = true, guid = "C-1" }
+	threat.player = { false, 1, 50, 50, 500 } threat.party1 = { true, 3, 100, 100, 1000 } threat.party2 = { false, 1, 40, 40, 400 }
+	threat.pet = { false, 0, 10, 10, 100 } threat.party1pet = { false, 0, 20, 20, 200 }
+	p = D.CollectThreat()
+	ok(names(p) == "Garrosh,Vexx,You", "Threat: players only, your pet and party pets have no rows", names(p))
+	threat.party1pet = nil
+
+	-- reset button and /vmeter cleardata
+	local f = V.Frame()
+	ok(f.reset ~= nil and f.reset:GetScript("OnClick") ~= nil, "the reset button exists at the top left of the header")
+	ok(f.reset ~= f.lock, "reset and the lock are separate buttons")
+	resets = 0
+	f.reset:GetScript("OnClick")()
+	ok(resets == 1, "clicking reset clears the Damage Meter data", resets)
+	M.Slash("cleardata")
+	ok(resets == 2, "/vmeter cleardata resets too", resets)
+	local saved = C_DamageMeter.ResetAllCombatSessions
+	C_DamageMeter.ResetAllCombatSessions = nil
+	ok(M.CanReset() == false and M.ResetData() == false and resets == 2, "no reset call in this client: guarded, nothing breaks")
+	C_DamageMeter.ResetAllCombatSessions = saved
+	-- in combat: queued until combat ends
+	U.player.combat = true combatLock = true
+	printed = {}
+	f.reset:GetScript("OnClick")()
+	ok(resets == 2 and M.resetAfterCombat == true, "in combat: reset waits for combat to end", resets)
+	ok(printed[1] and printed[1]:find("when combat ends", 1, true) ~= nil, "and says so in chat", printed[1])
+	ok(M.ResetAllowed() == false, "in combat: the reset button shows greyed")
+	combatLock = false U.player.combat = false
+	Fire("PLAYER_REGEN_ENABLED")
+	ok(resets == 3 and not M.resetAfterCombat, "combat ended: the queued reset runs", resets)
+
+	-- dungeon-exit reminder
+	local function prompts() return #popups end
+	inside, kind = true, "party"
+	Fire("PLAYER_ENTERING_WORLD")
+	popups = {}
+	sessions[0][0] = { totalAmount = 1000, combatSources = { src("You", "P-1", 1000, true) } }
+	sessions[1][0] = { totalAmount = 0, combatSources = {} }
+	Fire("GROUP_ROSTER_UPDATE")
+	inGroup, members = true, 2 U.party2 = nil
+	Fire("GROUP_ROSTER_UPDATE")
+	ok(prompts() == 0, "roster change: no reminder", prompts())
+	U.party2 = { name = "Vexx", class = "ROGUE", guid = "P-5" } members = 3
+	inside, kind = false, "none"
+	Fire("ZONE_CHANGED_NEW_AREA")
+	ok(prompts() == 1 and popups[1] == "VALHALLA_METER_RESET", "leaving a dungeon: the reminder shows once", prompts())
+	Fire("PLAYER_ENTERING_WORLD")
+	ok(prompts() == 1, "the same exit again (PLAYER_ENTERING_WORLD): not twice", prompts())
+	local dlg = StaticPopupDialogs.VALHALLA_METER_RESET
+	ok(dlg and dlg.text == "You left the dungeon. Reset the Overall meter?", "reminder text: You left the dungeon. Reset the Overall meter?", dlg and dlg.text)
+	ok(dlg.button1 == "Yes" and dlg.button2 == "No", "Yes / No")
+	resets = 0
+	dlg.OnAccept()
+	ok(resets == 1, "Yes resets", resets)
+	-- No: nothing happens
+	inside, kind = true, "raid" Fire("PLAYER_ENTERING_WORLD")
+	inside = false Fire("PLAYER_ENTERING_WORLD")
+	ok(prompts() == 2, "leaving a raid: reminder again", prompts())
+	ok(resets == 1, "No dismisses (nothing reset)", resets)
+	-- no data: no reminder
+	sessions[0][0] = { totalAmount = 0, combatSources = {} }
+	inside, kind = true, "party" Fire("PLAYER_ENTERING_WORLD")
+	inside = false Fire("PLAYER_ENTERING_WORLD")
+	ok(prompts() == 2, "no meter data: no reminder", prompts())
+	sessions[0][0] = { totalAmount = 1000, combatSources = { src("You", "P-1", 1000, true) } }
+	-- battleground exit: no reminder
+	inside, kind = true, "pvp" Fire("PLAYER_ENTERING_WORLD")
+	inside = false Fire("PLAYER_ENTERING_WORLD")
+	ok(prompts() == 2, "leaving a battleground: no reminder", prompts())
+	-- in combat on exit: deferred
+	inside, kind = true, "party" Fire("PLAYER_ENTERING_WORLD")
+	inside = false combatLock = true U.player.combat = true
+	Fire("PLAYER_ENTERING_WORLD")
+	ok(prompts() == 2 and M.pendingPrompt == true, "leaving in combat: reminder waits", prompts())
+	combatLock = false U.player.combat = false
+	Fire("PLAYER_REGEN_ENABLED")
+	ok(prompts() == 3 and not M.pendingPrompt, "after combat: the reminder shows", prompts())
+end
 
 print(("\n%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)
