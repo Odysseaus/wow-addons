@@ -4,6 +4,10 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.105", date = "2026-12-16", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aDPS Meter: reset, pets and padlock buttons|r: in Dungeon Fire the reset button moves from the left end of the banner to just left of the pets button, so the order is reset, pets, padlock, each 4 px apart. Ember Forge now uses the same arrangement on the right of the tab row: its padlock moves up from the bottom right and its reset button moves from the left of the tabs. Current/Overall is 106 px wide in both (was 126 in Dungeon Fire, 150 in Ember Forge). The Valhalla look is unchanged.",
+		"|cff6e2c0aDPS Meter: pets and minions button|r: when pet rows are on, the button glows in the look's accent colour (gold in Valhalla and Dungeon Fire, ember orange in Ember Forge), with the full-colour icon and accent edge, so on and off are easy to tell apart. When off, the icon stays grey and the edge stays visible.",
+	} },
 	{ version = "1.2.104", date = "2026-12-16", heads = { [1] = "Changed", }, items = {
 		"|cff6e2c0aDPS Meter: pets and minions button|r: the button left of the padlock now has a visible edge and a dark backdrop in every look, so it can be seen when it is off. Off: the look's normal button edge (bronze in Valhalla, gold in Dungeon Fire, iron in Ember Forge) and a desaturated icon that is only slightly dimmed. On: the full-colour icon with the look's accent edge (gold, bright gold, ember orange). Size and position are unchanged.",
 	} },

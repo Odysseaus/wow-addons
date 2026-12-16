@@ -26,11 +26,13 @@ local CLASS_TEX = "Interface\\TargetingFrame\\UI-Classes-Circles"
 local RESET_GLYPH = 0.78
 local PETS_GLYPH = 1.0     -- 1.2.103: the pet icon fills its button
 local PETS_INSET = 0.14    -- 1.2.104: the icon sits inside the edge
+local PETS_GLOW = "Interface\\Buttons\\CheckButtonHilight"   -- 1.2.105: glow around the pets button when on
+local PETS_GLOW_SCALE = 1.7
 -- 1.2.104: the pets button's edge and backdrop per look: off = the look's normal button edge, on = its accent
 V.PETS_EDGE = {
 	VH = { off = { 0.69, 0.5, 0.25 }, on = { 1, 0.8, 0.35 }, bg = { 0.08, 0.07, 0.06, 0.92 } },      -- Norse iron: bronze edge, gold when chosen
 	DF = { off = { 0.72, 0.56, 0.32 }, on = { 1, 0.86, 0.5 }, bg = { 0.07, 0.05, 0.03, 0.92 } },      -- Dungeon Fire: the tab plates' gold edge
-	EF = { off = { 0.62, 0.56, 0.5 }, on = { 1, 0.55, 0.12 }, bg = { 0.05, 0.04, 0.035, 0.92 } },     -- Ember Forge: iron edge, ember orange when on
+	EF = { off = { 0.78, 0.72, 0.64 }, on = { 1, 0.55, 0.12 }, bg = { 0.05, 0.04, 0.035, 0.92 } },     -- Ember Forge: light iron edge, ember orange when on
 }
 local PETS_EDGE = V.PETS_EDGE
 local PET_ICON = "Interface\\Icons\\Ability_Hunter_Pet_Assist"
@@ -519,6 +521,11 @@ function V.Build()
 	f.pets.icon:SetTexture(PET_ICON)
 	f.pets.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 	-- 1.2.104: a visible edge in each look's button style, with a dark backdrop, so the button shows when off
+	-- 1.2.105: glow when on (Blizzard's square checkbox highlight, additive), in the look's accent colour
+	f.pets.glow = f.pets:CreateTexture(nil, "OVERLAY")
+	f.pets.glow:SetTexture(PETS_GLOW)
+	f.pets.glow:SetBlendMode("ADD")
+	f.pets.glow:SetPoint("CENTER", f.pets, "CENTER", 0, 0)
 	f.pets.bg = f.pets:CreateTexture(nil, "BACKGROUND")
 	f.pets.bg:SetTexture(WHITE)
 	f.pets.bg:SetPoint("TOPLEFT", 1, -1) f.pets.bg:SetPoint("BOTTOMRIGHT", -1, 1)
@@ -635,6 +642,10 @@ function V.ApplyPets()
 	local c = on and E.on or E.off
 	if f.pets.edge then for k = 1, 4 do f.pets.edge[k]:SetVertexColor(c[1], c[2], c[3], 1) end end
 	if f.pets.bg then f.pets.bg:SetVertexColor(E.bg[1], E.bg[2], E.bg[3], E.bg[4] or 0.9) end
+	if f.pets.glow then
+		f.pets.glow:SetVertexColor(E.on[1], E.on[2], E.on[3], 1)
+		f.pets.glow:SetShown(on)
+	end
 end
 
 function V.ApplyLock()
@@ -817,7 +828,7 @@ function V.ApplyAll()
 		f.reset:ClearAllPoints()
 		f.reset:SetSize(R.size, R.size)
 		f.reset.icon:SetSize(R.size * RESET_GLYPH, R.size * RESET_GLYPH)
-		f.reset:SetPoint("CENTER", f, "TOPLEFT", R.x, R.y)
+		f.reset:SetPoint("CENTER", f, R.point or "TOPLEFT", R.x, R.y)   -- 1.2.105: Dungeon Fire / Ember Forge anchor it from the top right
 		V.ApplyReset()
 	end
 	-- pets button (1.2.103): left of the padlock, same size, about 4 px gap
@@ -829,6 +840,7 @@ function V.ApplyAll()
 		local g = PB.size * PETS_GLYPH
 		local inset = PB.size * PETS_INSET
 		f.pets.icon:SetSize(g - 2 * inset, g - 2 * inset)
+		f.pets.glow:SetSize(PB.size * PETS_GLOW_SCALE, PB.size * PETS_GLOW_SCALE)
 		f.pets:SetPoint("CENTER", f, LK.point, LK.x - (LK.size + PB.size) / 2 - PB.gap, LK.y)
 		V.ApplyPets()
 	end
