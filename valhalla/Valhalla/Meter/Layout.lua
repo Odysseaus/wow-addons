@@ -26,7 +26,7 @@ ns.MeterLayout = {
 		tabs = { x = 40, y = 64, w = 100, h = 30, gap = 4, cap = 0.085, text = 14 },   -- 1.2.98: 10 right, room for the reset button
 		session = { w = 150, h = 26, text = 12, right = 30 },
 		lock = { size = 20, point = "BOTTOMRIGHT", x = -40, y = 33 },
-		reset = { size = 14, x = 12, y = -79 },   -- 1.2.98: top left, left of the Threat tab (the lion emblem fills the header corner)
+		reset = { size = 20, x = 16, y = -79 },   -- 1.2.100: same size as the padlock (20)
 		rows = { y = 102, h = 42, gap = 3, x = 24, right = 24, icon = 34, ring = 34, barH = 8, valueW = 96,
 			name = 15, pct = 15, raw = 12, spark = 24, panelCorner = 12 },
 		pull = { label = 12, below = 24 }, footer = { h = 46, text = 13, value = 20 },

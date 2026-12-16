@@ -206,7 +206,7 @@ end
 local qi = read("Objectives/QuestItems.lua")
 ok(qi:find("Enum.BagIndex", 1, true) and qi:find("Keyring", 1, true) and qi:find('L["keyring %d"]', 1, true), "QuestItems.lua names the keyring container and its count text")
 local toc = read("Valhalla.toc")
-ok(toc:find("## Version: 1.2.99", 1, true) ~= nil, "TOC: version 1.2.86")
+ok(toc:find("## Version: 1.2.100", 1, true) ~= nil, "TOC: version 1.2.86")
 ok(read("Data/Forever/Changelog.lua"):find('version = "1.2.86"', 1, true) ~= nil, "changelog has 1.2.86")
 
 print(("questkeys_test: %d passed, %d failed"):format(pass, fail))

@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.100", date = "2026-12-15", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aDPS Meter: reset button|r: the reset button at the top left of the meter is now the same size as the padlock button in every theme. In Ember Forge it grows from 14 to 20, still clear of the lion emblem, the title, the Threat tab and the padlock.",
+	} },
 	{ version = "1.2.99", date = "2026-12-15", heads = { [1] = "Added", }, items = {
 		"|cff6e2c0aDPS Meter: diagnostic|r: /vmeter diag saves a report of the Overall and Current Damage Meter sources (each name and GUID, whether either is hidden, the group member it matched, and why it is kept or left out) and of your current group. It is saved in ValhallaDB.meterDiag; /reload writes it to disk.",
 	} },

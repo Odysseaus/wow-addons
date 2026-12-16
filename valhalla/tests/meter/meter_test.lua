@@ -682,7 +682,7 @@ ok(sect:find("MM.OnChange", 1, true) and sect:find("page.meterLock", 1, true), "
 local themes = M.Themes()
 ok(#themes == 3 and themes[1][1] == "valhalla" and themes[2][1] == "dungeonfire" and themes[3][1] == "emberforge", "three themes: Valhalla first, then Dungeon Fire and Ember Forge")
 local toc = read("Valhalla.toc")
-ok(toc:find("## Version: 1.2.99", 1, true) ~= nil, "TOC: version 1.2.88")
+ok(toc:find("## Version: 1.2.100", 1, true) ~= nil, "TOC: version 1.2.88")
 local a0 = toc:find("Meter\\Layout.lua", 1, true)
 local a1, a2, a3, api = toc:find("Meter\\Data.lua", 1, true), toc:find("Meter\\View.lua", 1, true), toc:find("Meter\\Core.lua", 1, true), toc:find("API.lua", 1, true)
 ok(a0 and a1 and a2 and a3 and a0 < a1 and a1 < a2 and a2 < a3 and api < a1 and a3 < toc:find("Init.lua", 1, true), "TOC: the meter's files load after API.lua and before Init.lua")
@@ -952,6 +952,25 @@ do
 	p = D.CollectDPS("current")
 	ok(p.n >= 1, "solo Current collects")
 	U.pet = nil
+end
+
+
+-- 1.2.100: the reset button is the same size as the padlock in every theme
+do
+	local f = V.Frame()
+	for _, th in ipairs({ "valhalla", "dungeonfire", "emberforge" }) do
+		M.SetTheme(th)
+		if V.ApplyAll then V.ApplyAll() end
+		local LY = ns.MeterLayout[th]
+		ok(LY.reset.size == LY.lock.size, "1.2.100 " .. th .. ": reset button layout size = padlock size", LY.reset.size .. "/" .. LY.lock.size)
+		local rw, rh, lw, lh = f.reset:GetWidth(), f.reset:GetHeight(), f.lock:GetWidth(), f.lock:GetHeight()
+		ok(rw == lw and rh == lh and rw == LY.lock.size, "1.2.100 " .. th .. ": reset button drawn size and hit area = padlock", tostring(rw) .. "x" .. tostring(rh) .. " vs " .. tostring(lw) .. "x" .. tostring(lh))
+	end
+	local toc2 = read("Valhalla.toc")
+	local maj, min, pat = toc2:match("## Version: (%d+)%.(%d+)%.(%d+)")
+	ok(maj == "1" and min == "2" and pat == "100" and #pat == 3, "TOC version 1.2.100: three-digit patch read whole", toc2:match("## Version: [^\n]*"))
+	ok(ns.MeterLayout.emberforge.tabs.x >= 40, "Ember Forge: tabs stay moved right, clear of the bigger reset button")
+	M.SetTheme("valhalla")
 end
 
 print(("\n%d passed, %d failed"):format(pass, fail))
