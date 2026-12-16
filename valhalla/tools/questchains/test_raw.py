@@ -65,6 +65,7 @@ local ns = { L = setmetatable({}, { __index = function(_, k) return k end }), mo
 function ns:NewModule(k, s) s = s or {} s.defaults = s.defaults or {} self.modules[k] = s return s end
 CreateFrame = function() return setmetatable({}, { __index = function() return function() end end }) end
 assert(loadfile("@OUT@"))("V", ns)
+assert(loadfile("@UTIL@"))("V", ns)   -- QuestChains.lua uses ns.Util (1.2.26)
 assert(loadfile("@QC@"))("V", ns)
 local QC = ns.modules.chains.QC
 local d, f = ns.QuestChainData, 0
@@ -83,7 +84,7 @@ ok(QC.Of(91) and QC.Of(91).step == 2, "a warlock: the warlock/druid chain")
 QC.Build(d, "Horde", "DRUID")
 ok(QC.Of(22) and QC.Of(22).step == 3 and QC.Of(31), "a Horde druid: the druid chain and the both-factions one")
 os.exit(f == 0 and 0 or 1)
-'''.replace('@OUT@', lua_out).replace('@QC@', os.path.join(REPO, 'Valhalla', 'Objectives', 'QuestChains.lua'))
+'''.replace('@OUT@', lua_out).replace('@QC@', os.path.join(REPO, 'Valhalla', 'Objectives', 'QuestChains.lua')).replace('@UTIL@', os.path.join(REPO, 'Valhalla', 'Util.lua'))
 open(T + '/t.lua', 'w').write(lua)
 r = subprocess.run([LUA, T + '/t.lua'], capture_output=True, text=True); print(r.stdout + r.stderr, end='')
 fails += r.stdout.count('FAIL') + (0 if r.returncode == 0 or 'FAIL' in r.stdout else 1)

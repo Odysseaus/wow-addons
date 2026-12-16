@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.102", date = "2026-12-16", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aQuest chain details|r: quest chain details now cover all 2,618 chain quests from Wowhead Forever (was 477). 764 of them show a money reward. Six quests (5652, 5658, 5664, 5691, 5704, 5707) have no description because their Wowhead pages have none.",
+	} },
 	{ version = "1.2.101", date = "2026-12-15", heads = { [1] = "Changed", }, items = {
 		"|cff6e2c0aDPS Meter: reset button|r: the reset button now shows Blizzard's refresh arrow, which fills its texture, instead of the rotation button's small arrow inside a dark square. The arrow is drawn so it looks the same size as the padlock in every theme. The button's click area is unchanged.",
 	} },

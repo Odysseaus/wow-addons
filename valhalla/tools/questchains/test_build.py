@@ -79,6 +79,7 @@ local ns = { L = setmetatable({}, { __index = function(_, k) return k end }), mo
 function ns:NewModule(k, s) s = s or {} s.defaults = s.defaults or {} self.modules[k] = s return s end
 CreateFrame = function() return setmetatable({}, { __index = function() return function() end end }) end
 assert(loadfile("@OUT@"))("V", ns)
+assert(loadfile("@UTIL@"))("V", ns)   -- QuestChains.lua uses ns.Util (1.2.26)
 assert(loadfile("@QC@"))("V", ns)
 local QC = ns.modules.chains.QC
 local fails = 0
@@ -104,7 +105,7 @@ local srcs = table.concat(QC.Of(63).chain.src, " ")
 ok(srcs:find("60@2026%-11%-11T20:15:00%-06:00", 1) ~= nil, "src: the typed page and its fetch time", srcs)
 ok(d.chains[1].src[1]:find("^10@2026%-11%-12T09:00:00") ~= nil, "src: the page and its fetch time (index.tsv)")
 os.exit(fails == 0 and 0 or 1)
-'''.replace('@OUT@', out).replace('@QC@', os.path.join(REPO, 'Valhalla', 'Objectives', 'QuestChains.lua'))
+'''.replace('@OUT@', out).replace('@QC@', os.path.join(REPO, 'Valhalla', 'Objectives', 'QuestChains.lua')).replace('@UTIL@', os.path.join(REPO, 'Valhalla', 'Util.lua'))
 open(T + '/t.lua', 'w').write(lua)
 r = subprocess.run([LUA, T + '/t.lua'], capture_output=True, text=True)
 print(r.stdout + r.stderr)
