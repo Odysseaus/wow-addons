@@ -23,6 +23,7 @@ ns.MeterView = V
 local MEDIA = "Interface\\AddOns\\Valhalla\\Meter\\Media\\"
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 local CLASS_TEX = "Interface\\TargetingFrame\\UI-Classes-Circles"
+local RESET_GLYPH = 0.78   -- 1.2.101: the refresh arrow's share of the reset button (visible height = the padlock's)
 local PET_ICON = "Interface\\Icons\\Ability_Hunter_Pet_Assist"
 local TITLE_FONT = "Fonts\\MORPHEUS.TTF"
 local FONT = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
@@ -478,8 +479,11 @@ function V.Build()
 	f.reset = CreateFrame("Button", nil, f)
 	f.reset:SetFrameLevel(f.header:GetFrameLevel() + 3)
 	f.reset.icon = f.reset:CreateTexture(nil, "ARTWORK")
-	f.reset.icon:SetAllPoints()
-	f.reset.icon:SetTexture("Interface\\Buttons\\UI-RotationRight-Button-Up")
+	-- 1.2.101: Blizzard's refresh arrow, which fills its texture. The old rotation button was a small arrow inside a
+	-- dark square, so its visible arrow was only about a fifth of the button's height (the padlock's glyph is ~72%).
+	-- The arrow is drawn at 78% of the button, centred: its visible height then matches the padlock's.
+	f.reset.icon:SetPoint("CENTER", f.reset, "CENTER", 0, 0)
+	f.reset.icon:SetTexture("Interface\\Buttons\\UI-RefreshButton")
 	f.reset:EnableMouse(true)
 	f.reset:SetScript("OnClick", function() local m = M() if m then m.ResetData() end end)
 	f.reset:SetScript("OnEnter", function(self)
@@ -756,6 +760,7 @@ function V.ApplyAll()
 		local R = T.reset or { size = 18, x = 20, y = -20 }
 		f.reset:ClearAllPoints()
 		f.reset:SetSize(R.size, R.size)
+		f.reset.icon:SetSize(R.size * RESET_GLYPH, R.size * RESET_GLYPH)
 		f.reset:SetPoint("CENTER", f, "TOPLEFT", R.x, R.y)
 		V.ApplyReset()
 	end

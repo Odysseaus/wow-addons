@@ -682,7 +682,7 @@ ok(sect:find("MM.OnChange", 1, true) and sect:find("page.meterLock", 1, true), "
 local themes = M.Themes()
 ok(#themes == 3 and themes[1][1] == "valhalla" and themes[2][1] == "dungeonfire" and themes[3][1] == "emberforge", "three themes: Valhalla first, then Dungeon Fire and Ember Forge")
 local toc = read("Valhalla.toc")
-ok(toc:find("## Version: 1.2.100", 1, true) ~= nil, "TOC: version 1.2.88")
+ok(toc:find("## Version: 1.2.101", 1, true) ~= nil, "TOC: version 1.2.88")
 local a0 = toc:find("Meter\\Layout.lua", 1, true)
 local a1, a2, a3, api = toc:find("Meter\\Data.lua", 1, true), toc:find("Meter\\View.lua", 1, true), toc:find("Meter\\Core.lua", 1, true), toc:find("API.lua", 1, true)
 ok(a0 and a1 and a2 and a3 and a0 < a1 and a1 < a2 and a2 < a3 and api < a1 and a3 < toc:find("Init.lua", 1, true), "TOC: the meter's files load after API.lua and before Init.lua")
@@ -968,8 +968,22 @@ do
 	end
 	local toc2 = read("Valhalla.toc")
 	local maj, min, pat = toc2:match("## Version: (%d+)%.(%d+)%.(%d+)")
-	ok(maj == "1" and min == "2" and pat == "100" and #pat == 3, "TOC version 1.2.100: three-digit patch read whole", toc2:match("## Version: [^\n]*"))
+	ok(maj == "1" and min == "2" and pat == "101" and #pat == 3, "TOC version 1.2.101: three-digit patch read whole", toc2:match("## Version: [^\n]*"))
 	ok(ns.MeterLayout.emberforge.tabs.x >= 40, "Ember Forge: tabs stay moved right, clear of the bigger reset button")
+	-- 1.2.101: the visible reset glyph: Blizzard's refresh arrow (fills its texture), drawn at 78% of the button,
+	-- so its visible height matches the padlock glyph (~72% of its button); the old rotation button's arrow was ~22%
+	ok(f.reset.icon._tex == "Interface\\Buttons\\UI-RefreshButton", "1.2.101: reset uses the refresh arrow texture", f.reset.icon._tex)
+	for _, th in ipairs({ "valhalla", "dungeonfire", "emberforge" }) do
+		M.SetTheme(th)
+		if V.ApplyAll then V.ApplyAll() end
+		local LY = ns.MeterLayout[th]
+		local iw = f.reset.icon:GetWidth()
+		local vis = iw * 0.94                      -- refresh arrow: visible height ~94% of its texture
+		local lockVis = LY.lock.size * (46 / 64)   -- padlock glyph: 46 of 64 px tall
+		ok(math.abs(iw - LY.reset.size * 0.78) < 1e-9 and math.abs(vis - lockVis) / lockVis < 0.05,
+			"1.2.101 " .. th .. ": visible reset arrow height within 5% of the visible padlock", string.format("%.1f vs %.1f", vis, lockVis))
+		ok(iw <= LY.reset.size, "1.2.101 " .. th .. ": the arrow stays inside the reset button")
+	end
 	M.SetTheme("valhalla")
 end
 
