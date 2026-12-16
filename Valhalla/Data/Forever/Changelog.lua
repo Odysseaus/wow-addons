@@ -4,6 +4,23 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.107", date = "2026-12-16", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aDPS Meter: Valhalla look buttons|r: the reset button moves from the top left of the header to the right side, between the pets button and the padlock, so the order reads pets, reset, padlock, with 8 px between them, the same as Dungeon Fire and Ember Forge. The padlock, the title, the tabs and Current/Overall stay where they were.",
+	} },
+	{ version = "1.2.106", date = "2026-12-16", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aDPS Meter: pets, reset and padlock buttons|r: in Dungeon Fire and Ember Forge the buttons on the right now read pets, reset, padlock from left to right, with 8 px between them (was 4). In Ember Forge the whole group, padlock included, moves 10 px left. Current/Overall is 98 px wide in Dungeon Fire and 88 px wide in Ember Forge (was 106). The Valhalla look is unchanged.",
+		"|cff6e2c0aDPS Meter: button tooltips|r: the tooltips of the pets, reset and padlock buttons wait 2 seconds before they pop up, in every look. Leaving the button before then cancels the tooltip.",
+	} },
+	{ version = "1.2.105", date = "2026-12-16", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aDPS Meter: reset, pets and padlock buttons|r: in Dungeon Fire the reset button moves from the left end of the banner to just left of the pets button, so the order is reset, pets, padlock, each 4 px apart. Ember Forge now uses the same arrangement on the right of the tab row: its padlock moves up from the bottom right and its reset button moves from the left of the tabs. Current/Overall is 106 px wide in both (was 126 in Dungeon Fire, 150 in Ember Forge). The Valhalla look is unchanged.",
+		"|cff6e2c0aDPS Meter: pets and minions button|r: when pet rows are on, the button glows in the look's accent colour (gold in Valhalla and Dungeon Fire, ember orange in Ember Forge), with the full-colour icon and accent edge, so on and off are easy to tell apart. When off, the icon stays grey and the edge stays visible.",
+	} },
+	{ version = "1.2.104", date = "2026-12-16", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aDPS Meter: pets and minions button|r: the button left of the padlock now has a visible edge and a dark backdrop in every look, so it can be seen when it is off. Off: the look's normal button edge (bronze in Valhalla, gold in Dungeon Fire, iron in Ember Forge) and a desaturated icon that is only slightly dimmed. On: the full-colour icon with the look's accent edge (gold, bright gold, ember orange). Size and position are unchanged.",
+	} },
+	{ version = "1.2.103", date = "2026-12-16", heads = { [1] = "Added", }, items = {
+		"|cff6e2c0aDPS Meter: pets and minions button|r: a button left of the padlock, the same size, toggles whether pets and minions show as their own rows. Off by default: pets count in their owner's row, as before. On, a pet or minion gets its own row named like 'Wolf (Vaelan)', in its owner's class color (dimmed), sorted by value with everyone else. On the DPS tab this covers pets the game lists separately and pet or minion damage the game folds into the owner, when the numbers can be read; anything that can't be split stays with the owner. On the Threat tab, your pet and each group member's pet get their own rows. The group total is unchanged, and only pets of your current group are shown. /vmeter pets toggles it too. In Dungeon Fire, Current/Overall is a little narrower so the button fits. /vmeter diag now also records each source's spell breakdown (creature name and pet flag) and the threat of each group pet.",
+	} },
 	{ version = "1.2.102", date = "2026-12-16", heads = { [1] = "Changed", }, items = {
 		"|cff6e2c0aQuest chain details|r: quest chain details now cover all 2,618 chain quests from Wowhead Forever (was 477). 764 of them show a money reward. Six quests (5652, 5658, 5664, 5691, 5704, 5707) have no description because their Wowhead pages have none.",
 	} },

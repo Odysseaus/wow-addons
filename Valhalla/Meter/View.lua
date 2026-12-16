@@ -23,7 +23,18 @@ ns.MeterView = V
 local MEDIA = "Interface\\AddOns\\Valhalla\\Meter\\Media\\"
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 local CLASS_TEX = "Interface\\TargetingFrame\\UI-Classes-Circles"
-local RESET_GLYPH = 0.78   -- 1.2.101: the refresh arrow's share of the reset button (visible height = the padlock's)
+local RESET_GLYPH = 0.78
+local PETS_GLYPH = 1.0     -- 1.2.103: the pet icon fills its button
+local PETS_INSET = 0.14    -- 1.2.104: the icon sits inside the edge
+local PETS_GLOW = "Interface\\Buttons\\CheckButtonHilight"   -- 1.2.105: glow around the pets button when on
+local PETS_GLOW_SCALE = 1.7
+-- 1.2.104: the pets button's edge and backdrop per look: off = the look's normal button edge, on = its accent
+V.PETS_EDGE = {
+	VH = { off = { 0.69, 0.5, 0.25 }, on = { 1, 0.8, 0.35 }, bg = { 0.08, 0.07, 0.06, 0.92 } },      -- Norse iron: bronze edge, gold when chosen
+	DF = { off = { 0.72, 0.56, 0.32 }, on = { 1, 0.86, 0.5 }, bg = { 0.07, 0.05, 0.03, 0.92 } },      -- Dungeon Fire: the tab plates' gold edge
+	EF = { off = { 0.78, 0.72, 0.64 }, on = { 1, 0.55, 0.12 }, bg = { 0.05, 0.04, 0.035, 0.92 } },     -- Ember Forge: light iron edge, ember orange when on
+}
+local PETS_EDGE = V.PETS_EDGE
 local PET_ICON = "Interface\\Icons\\Ability_Hunter_Pet_Assist"
 local TITLE_FONT = "Fonts\\MORPHEUS.TTF"
 local FONT = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
@@ -416,6 +427,28 @@ local function Pos()
 	f:SetPoint(p.point or "CENTER", UIParent, p.relPoint or p.point or "CENTER", p.x or 360, p.y or 0)
 end
 
+-- 1.2.106: tooltips on the meter header buttons (pets, reset, padlock) wait 2 seconds, in every look.
+-- Each hover gets a new token; the timer shows the tooltip only if that hover is still the current one and the
+-- mouse is still over the same button. Leaving the button cancels it, so an old timer never shows a stale tooltip.
+V.TIP_DELAY = 2.0
+local tipToken = 0
+function V.HeaderTipEnter(btn, show)
+	tipToken = tipToken + 1
+	local token = tipToken
+	btn.tipToken = token
+	local function fire()
+		if btn.tipToken ~= token then return end
+		if btn.IsMouseOver and not btn:IsMouseOver() then btn.tipToken = nil return end
+		if not GameTooltip then return end
+		show()
+	end
+	if C_Timer and C_Timer.After then C_Timer.After(V.TIP_DELAY, fire) else fire() end
+end
+function V.HeaderTipLeave(btn)
+	btn.tipToken = nil
+	if GameTooltip then GameTooltip:Hide() end
+end
+
 function V.Build()
 	if f then return f end
 	f = CreateFrame("Frame", "ValhallaMeter", UIParent)
@@ -462,7 +495,7 @@ function V.Build()
 	f.lock:SetScript("OnClick", function() local m = M() if m then m.SetLocked(DB().locked == false) end end)
 	f.lock:SetScript("OnEnter", function(self)
 		self.icon:SetVertexColor(1, 1, 0.8)
-		if not GameTooltip then return end
+		V.HeaderTipEnter(self, function()
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		if DB().locked == false then
 			GameTooltip:AddLine(L["Unlocked"], 1, 0.82, 0)
@@ -472,8 +505,9 @@ function V.Build()
 			GameTooltip:AddLine(L["Clicks pass through the meter (except its tabs). Click to unlock and move it."], 1, 1, 1, true)
 		end
 		GameTooltip:Show()
+		end)
 	end)
-	f.lock:SetScript("OnLeave", function(self) self.icon:SetVertexColor(1, 1, 1) if GameTooltip then GameTooltip:Hide() end end)
+	f.lock:SetScript("OnLeave", function(self) self.icon:SetVertexColor(1, 1, 1) V.HeaderTipLeave(self) end)
 
 	-- 1.2.98: the reset button, top left of the header: clears the game's Damage Meter data (Current and Overall)
 	f.reset = CreateFrame("Button", nil, f)
@@ -488,7 +522,7 @@ function V.Build()
 	f.reset:SetScript("OnClick", function() local m = M() if m then m.ResetData() end end)
 	f.reset:SetScript("OnEnter", function(self)
 		self.icon:SetVertexColor(1, 1, 0.8)
-		if not GameTooltip then return end
+		V.HeaderTipEnter(self, function()
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:AddLine(L["Reset Overall meter data"], 1, 0.82, 0)
 		local m = M()
@@ -499,8 +533,49 @@ function V.Build()
 		end
 		if m and not m.CanReset() then GameTooltip:AddLine(L["The game's Damage Meter can't be reset here."], 1, 0.3, 0.3, true) end
 		GameTooltip:Show()
+		end)
 	end)
-	f.reset:SetScript("OnLeave", function(self) self.icon:SetVertexColor(1, 1, 1) if GameTooltip then GameTooltip:Hide() end end)
+	f.reset:SetScript("OnLeave", function(self) self.icon:SetVertexColor(1, 1, 1) V.HeaderTipLeave(self) end)
+
+	-- pets button (1.2.103): left of the padlock, same size; toggles pets/minions as their own rows
+	f.pets = CreateFrame("Button", nil, f)
+	f.pets:SetFrameLevel(f.header:GetFrameLevel() + 3)
+	f.pets.icon = f.pets:CreateTexture(nil, "ARTWORK")
+	f.pets.icon:SetPoint("CENTER", f.pets, "CENTER", 0, 0)
+	f.pets.icon:SetTexture(PET_ICON)
+	f.pets.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	-- 1.2.104: a visible edge in each look's button style, with a dark backdrop, so the button shows when off
+	-- 1.2.105: glow when on (Blizzard's square checkbox highlight, additive), in the look's accent colour
+	f.pets.glow = f.pets:CreateTexture(nil, "OVERLAY")
+	f.pets.glow:SetTexture(PETS_GLOW)
+	f.pets.glow:SetBlendMode("ADD")
+	f.pets.glow:SetPoint("CENTER", f.pets, "CENTER", 0, 0)
+	f.pets.bg = f.pets:CreateTexture(nil, "BACKGROUND")
+	f.pets.bg:SetTexture(WHITE)
+	f.pets.bg:SetPoint("TOPLEFT", 1, -1) f.pets.bg:SetPoint("BOTTOMRIGHT", -1, 1)
+	f.pets.edge = {}
+	for k = 1, 4 do f.pets.edge[k] = f.pets:CreateTexture(nil, "BORDER") f.pets.edge[k]:SetTexture(WHITE) end
+	f.pets.edge[1]:SetPoint("TOPLEFT") f.pets.edge[1]:SetPoint("TOPRIGHT") f.pets.edge[1]:SetHeight(1)
+	f.pets.edge[2]:SetPoint("BOTTOMLEFT") f.pets.edge[2]:SetPoint("BOTTOMRIGHT") f.pets.edge[2]:SetHeight(1)
+	f.pets.edge[3]:SetPoint("TOPLEFT") f.pets.edge[3]:SetPoint("BOTTOMLEFT") f.pets.edge[3]:SetWidth(1)
+	f.pets.edge[4]:SetPoint("TOPRIGHT") f.pets.edge[4]:SetPoint("BOTTOMRIGHT") f.pets.edge[4]:SetWidth(1)
+	f.pets:EnableMouse(true)
+	f.pets:SetScript("OnClick", function() local m = M() if m and m.SetPetRows then m.SetPetRows(DB().petRows ~= true) end end)
+	f.pets:SetScript("OnEnter", function(self)
+		self.icon:SetVertexColor(1, 1, 0.8)
+		V.HeaderTipEnter(self, function()
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:AddLine(L["Pets and minions"], 1, 0.82, 0)
+		if DB().petRows == true then
+			GameTooltip:AddLine(L["On: pets and minions get their own row."], 1, 1, 1, true)
+		else
+			GameTooltip:AddLine(L["Off: pets count in their owner's row."], 1, 1, 1, true)
+		end
+		GameTooltip:AddLine(L["Click to switch."], 0.8, 0.8, 0.8, true)
+		GameTooltip:Show()
+		end)
+	end)
+	f.pets:SetScript("OnLeave", function(self) V.ApplyPets() V.HeaderTipLeave(self) end)
 
 	-- tabs and the Current / Overall plate
 	local function Click(fn) return function() local m = M() if m then fn(m) end end end
@@ -579,6 +654,23 @@ function V.ApplyReset()
 	local ok = m and m.ResetAllowed and m.ResetAllowed()
 	if ok then f.reset.icon:SetDesaturated(false) f.reset:SetAlpha(1)
 	else f.reset.icon:SetDesaturated(true) f.reset:SetAlpha(0.5) end
+end
+
+function V.ApplyPets()
+	if not f or not f.pets then return end
+	local on = DB().petRows == true
+	if f.pets.icon.SetDesaturated then f.pets.icon:SetDesaturated(not on) end
+	-- 1.2.104: off: the button stays fully visible (edge + backdrop); only the icon is desaturated and a little dimmer
+	f.pets:SetAlpha(1)
+	if on then f.pets.icon:SetVertexColor(1, 1, 1) else f.pets.icon:SetVertexColor(0.85, 0.85, 0.85) end
+	local E = PETS_EDGE[Theme().frame] or PETS_EDGE.VH
+	local c = on and E.on or E.off
+	if f.pets.edge then for k = 1, 4 do f.pets.edge[k]:SetVertexColor(c[1], c[2], c[3], 1) end end
+	if f.pets.bg then f.pets.bg:SetVertexColor(E.bg[1], E.bg[2], E.bg[3], E.bg[4] or 0.9) end
+	if f.pets.glow then
+		f.pets.glow:SetVertexColor(E.on[1], E.on[2], E.on[3], 1)
+		f.pets.glow:SetShown(on)
+	end
 end
 
 function V.ApplyLock()
@@ -761,8 +853,25 @@ function V.ApplyAll()
 		f.reset:ClearAllPoints()
 		f.reset:SetSize(R.size, R.size)
 		f.reset.icon:SetSize(R.size * RESET_GLYPH, R.size * RESET_GLYPH)
-		f.reset:SetPoint("CENTER", f, "TOPLEFT", R.x, R.y)
+		f.reset:SetPoint("CENTER", f, R.point or "TOPLEFT", R.x, R.y)   -- 1.2.105: Dungeon Fire / Ember Forge anchor it from the top right
 		V.ApplyReset()
+	end
+	-- pets button (1.2.103): left of the padlock, same size, about 4 px gap
+	do
+		local LK = T.lock
+		local PB = T.pets or { size = LK.size, gap = 4 }
+		f.pets:ClearAllPoints()
+		f.pets:SetSize(PB.size, PB.size)
+		local g = PB.size * PETS_GLYPH
+		local inset = PB.size * PETS_INSET
+		f.pets.icon:SetSize(g - 2 * inset, g - 2 * inset)
+		f.pets.glow:SetSize(PB.size * PETS_GLOW_SCALE, PB.size * PETS_GLOW_SCALE)
+		if PB.point then   -- 1.2.106: Dungeon Fire / Ember Forge place the pets button explicitly (left of the reset button)
+			f.pets:SetPoint("CENTER", f, PB.point, PB.x, LK.y)
+		else
+			f.pets:SetPoint("CENTER", f, LK.point, LK.x - (LK.size + PB.size) / 2 - PB.gap, LK.y)
+		end
+		V.ApplyPets()
 	end
 	-- rows
 	local R = T.rows
@@ -825,13 +934,17 @@ local function Lighter(c, k) return k + (1 - k) * c end
 local function FillRow(r, e, mode, p, th, maxV, rank)
 	r.name:SetText(e.name or "")
 	local cr, cg, cb = V.ClassColor(e.class)
+	if e.isPet then cr, cg, cb = cr * 0.75, cg * 0.75, cb * 0.75 end   -- 1.2.103: a pet row in its owner's class color, about 75%
 	r.bar:SetStatusBarColor(cr, cg, cb)
 	r.spark:SetVertexColor(Lighter(cr, 0.55), Lighter(cg, 0.55), Lighter(cb, 0.55))
 	if th.style == "thick" then r.name:SetTextColor(1, 1, 1)
 	else r.name:SetTextColor(Lighter(cr, 0.35), Lighter(cg, 0.35), Lighter(cb, 0.35)) end
 	local tc = V.ClassCoords(e.class)
 	local emblem = V.ClassEmblem(e.class)
-	if emblem then
+	if e.isPet then
+		r.icon:SetTexture(PET_ICON)
+		r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	elseif emblem then
 		r.icon:SetTexture(emblem)
 		r.icon:SetTexCoord(0, 1, 0, 1)
 	elseif tc then

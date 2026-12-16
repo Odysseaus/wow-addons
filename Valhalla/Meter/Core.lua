@@ -27,6 +27,7 @@ local mod = ns:NewModule("meter", { defaults = {
 	test = false,               -- example bars out of combat
 	tab = "threat",             -- threat | dps
 	session = "current",        -- current | overall (DPS)
+	petRows = false,            -- 1.2.103: pets/minions as their own rows; off: folded into the owner (as in 1.2.98)
 	pos = { point = "CENTER", relPoint = "CENTER", x = 360, y = 0 },
 } })
 
@@ -71,6 +72,7 @@ function M.Sanitize(db)
 	db.locked = db.locked ~= false
 	db.combatOnly = db.combatOnly ~= false
 	db.test = db.test == true
+	db.petRows = db.petRows == true
 	return db
 end
 
@@ -230,6 +232,7 @@ end
 function M.Collect()
 	local db = DB()
 	M.dirty = false
+	D.petRows = db.petRows == true
 	if M.UseSample() then return D.CollectSample(db.tab, GetTime and GetTime() or 0), db.tab end
 	if db.tab == "dps" then return D.CollectDPS(db.session), "dps" end
 	return D.CollectThreat(), "threat"
@@ -417,14 +420,37 @@ local function SourceLine(i, s, roster, which)
 		(not Sec(s.classFilename) and s.classFilename == "") and "empty" or "-",
 		unit or "none", how and (" by " .. how) or "", tostring(ing), verdict)
 end
+-- 1.2.103: one source's breakdown spells (read only), marking pet/minion entries
+local function BreakdownLines(st, s)
+	local out = {}
+	if not (C_DamageMeter and C_DamageMeter.GetCombatSessionSourceFromType) then return out end
+	local guid = s.sourceGUID
+	if guid ~= nil and Sec(guid) then guid = nil end
+	local cid = s.sourceCreatureID
+	if cid ~= nil and Sec(cid) then cid = nil end
+	if guid == nil and cid == nil then out[1] = "      breakdown: no readable GUID or creature ID" return out end
+	local ok, ss = pcall(C_DamageMeter.GetCombatSessionSourceFromType, st, (Enum and Enum.DamageMeterType and Enum.DamageMeterType.DamageDone) or 0, guid, cid)
+	if not ok or type(ss) ~= "table" then out[1] = "      breakdown: not available" return out end
+	local spells = type(ss.combatSpells) == "table" and ss.combatSpells or {}
+	out[#out + 1] = string.format("      breakdown: %d spells, total=%s", #spells, Txt(ss.totalAmount))
+	for j, sp in ipairs(spells) do
+		local det = type(sp.combatSpellDetails) == "table" and sp.combatSpellDetails or {}
+		out[#out + 1] = string.format("      .%d spell=%s amount=%s perSec=%s creatureName=%s | isPet=%s isMob=%s unitName=%s class=%s classification=%s",
+			j, Txt(sp.spellID), Txt(sp.totalAmount), Txt(sp.amountPerSecond), Txt(sp.creatureName), Txt(det.isPet), Txt(det.isMob),
+			Txt(det.unitName), Txt(det.unitClassFilename), Txt(det.classification))
+	end
+	return out
+end
+
 function M.Diag()
 	local db = DB()
 	local out = {}
 	local function add(line) out[#out + 1] = line end
-	add("Valhalla meter diag 1.2.99  " .. (date and date("%Y-%m-%d %H:%M:%S") or ""))
+	add("Valhalla meter diag 1.2.103  " .. (date and date("%Y-%m-%d %H:%M:%S") or ""))
 	add(string.format("settings: enabled=%s locked=%s test=%s combatOnly=%s tab=%s session=%s | example bars showing=%s | in combat=%s",
 		Txt(db.enabled), Txt(db.locked), Txt(db.test), Txt(db.combatOnly), Txt(db.tab), Txt(db.session), Txt(M.UseSample()),
 		Txt(UnitAffectingCombat and UnitAffectingCombat("player"))))
+	add("pet rows toggle: petRows=" .. Txt(db.petRows == true))
 	add(string.format("group: IsInGroup=%s IsInRaid=%s GetNumGroupMembers=%s | issecretvalue present=%s",
 		Txt(Call(IsInGroup)), Txt(Call(IsInRaid)), Txt(Call(GetNumGroupMembers)), Txt(type(issecretvalue) == "function")))
 	local roster = Roster()
@@ -445,12 +471,33 @@ function M.Diag()
 			for i, s in ipairs(session.combatSources or {}) do
 				local okL, line = pcall(SourceLine, i, s, roster, which)
 				add(okL and line or ("  #" .. i .. " could not be read: " .. Txt(line)))
+				-- 1.2.103: the source's spell breakdown: which spells the game marks as a pet/minion (creatureName, isPet)
+				local okB, bl = pcall(BreakdownLines, st, s)
+				if okB then for _, b in ipairs(bl) do add(b) end else add("      breakdown could not be read: " .. Txt(bl)) end
 			end
 		end
 		local p = D.CollectDPS(which)
 		local names = {}
 		for i = 1, p.n do names[#names + 1] = Txt(p.list[i].name) end
 		add(string.format("  rows shown for %s: %d [%s] dropped=%s total=%s", which, p.n, table.concat(names, ", "), Txt(p.dropped), Txt(p.total)))
+	end
+	-- 1.2.103: threat of each group pet unit on the Threat tab's mob
+	do
+		local mob = D.ThreatMob()
+		add("threat pets: mob=" .. Txt(mob))
+		for _, x in ipairs(D.PetUnits()) do
+			if UnitExists(x.pet) then
+				local okT, isTanking, status, scaled, rawPct, rawThreat = pcall(UnitDetailedThreatSituation, x.pet, mob)
+				if okT then
+					add(string.format("  unit %s (owner %s): name=%s guid=%s | tanking=%s status=%s scaled=%s rawPct=%s rawThreat=%s",
+						x.pet, x.owner, Txt(Call(UnitName, x.pet)), Txt(Call(UnitGUID, x.pet)), Txt(isTanking), Txt(status), Txt(scaled), Txt(rawPct), Txt(rawThreat)))
+				else
+					add(string.format("  unit %s (owner %s): threat could not be read", x.pet, x.owner))
+				end
+			else
+				add(string.format("  unit %s (owner %s): (not present)", x.pet, x.owner))
+			end
+		end
 	end
 	local gdb = rawget(_G, "ValhallaDB")
 	if type(gdb) ~= "table" then gdb = {} _G.ValhallaDB = gdb end
@@ -487,6 +534,11 @@ function M.SetScale(v)
 	Apply()
 end
 function M.SetTab(tab) DB().tab = (tab == "dps") and "dps" or "threat" Apply() end
+function M.SetPetRows(v)
+	DB().petRows = v and true or false
+	if ns.MeterView and ns.MeterView.ApplyPets then ns.MeterView.ApplyPets() end
+	Apply()
+end
 function M.SetSession(s) DB().session = (s == "overall") and "overall" or "current" Apply() end
 function M.SavePos(point, relPoint, x, y)
 	local p = DB().pos
@@ -516,6 +568,10 @@ function M.Slash(msg)
 	elseif cmd == "reset" then M.ResetPos()
 	elseif cmd == "cleardata" then M.ResetData() return
 	elseif cmd == "diag" then M.Diag() return
+	elseif cmd == "pets" then
+		M.SetPetRows(db.petRows ~= true)
+		if ns.Print then ns:Print(db.petRows and L["meter: pets and minions show as their own rows."] or L["meter: pets count in their owner's row."]) end
+		return
 	elseif cmd == "" then M.SetEnabled(not db.enabled)
 	else
 		if ns.Print then ns:Print(L["meter: /vmeter on | off | lock | unlock | combat (show only in combat on/off) | test | theme valhalla (or norse)|dungeonfire|emberforge | scale 0.6-1.6 | reset"]) end
