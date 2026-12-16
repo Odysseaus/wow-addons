@@ -23,7 +23,8 @@ ns.MeterView = V
 local MEDIA = "Interface\\AddOns\\Valhalla\\Meter\\Media\\"
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 local CLASS_TEX = "Interface\\TargetingFrame\\UI-Classes-Circles"
-local RESET_GLYPH = 0.78   -- 1.2.101: the refresh arrow's share of the reset button (visible height = the padlock's)
+local RESET_GLYPH = 0.78
+local PETS_GLYPH = 1.0     -- 1.2.103: the pet icon fills its button
 local PET_ICON = "Interface\\Icons\\Ability_Hunter_Pet_Assist"
 local TITLE_FONT = "Fonts\\MORPHEUS.TTF"
 local FONT = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
@@ -502,6 +503,30 @@ function V.Build()
 	end)
 	f.reset:SetScript("OnLeave", function(self) self.icon:SetVertexColor(1, 1, 1) if GameTooltip then GameTooltip:Hide() end end)
 
+	-- pets button (1.2.103): left of the padlock, same size; toggles pets/minions as their own rows
+	f.pets = CreateFrame("Button", nil, f)
+	f.pets:SetFrameLevel(f.header:GetFrameLevel() + 3)
+	f.pets.icon = f.pets:CreateTexture(nil, "ARTWORK")
+	f.pets.icon:SetPoint("CENTER", f.pets, "CENTER", 0, 0)
+	f.pets.icon:SetTexture(PET_ICON)
+	f.pets.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	f.pets:EnableMouse(true)
+	f.pets:SetScript("OnClick", function() local m = M() if m and m.SetPetRows then m.SetPetRows(DB().petRows ~= true) end end)
+	f.pets:SetScript("OnEnter", function(self)
+		self.icon:SetVertexColor(1, 1, 0.8)
+		if not GameTooltip then return end
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:AddLine(L["Pets and minions"], 1, 0.82, 0)
+		if DB().petRows == true then
+			GameTooltip:AddLine(L["On: pets and minions get their own row."], 1, 1, 1, true)
+		else
+			GameTooltip:AddLine(L["Off: pets count in their owner's row."], 1, 1, 1, true)
+		end
+		GameTooltip:AddLine(L["Click to switch."], 0.8, 0.8, 0.8, true)
+		GameTooltip:Show()
+	end)
+	f.pets:SetScript("OnLeave", function(self) self.icon:SetVertexColor(1, 1, 1) if GameTooltip then GameTooltip:Hide() end end)
+
 	-- tabs and the Current / Overall plate
 	local function Click(fn) return function() local m = M() if m then fn(m) end end end
 	f.tabThreat = Tab(f, L["Threat"], Click(function(m) m.SetTab("threat") end))
@@ -579,6 +604,13 @@ function V.ApplyReset()
 	local ok = m and m.ResetAllowed and m.ResetAllowed()
 	if ok then f.reset.icon:SetDesaturated(false) f.reset:SetAlpha(1)
 	else f.reset.icon:SetDesaturated(true) f.reset:SetAlpha(0.5) end
+end
+
+function V.ApplyPets()
+	if not f or not f.pets then return end
+	local on = DB().petRows == true
+	if f.pets.icon.SetDesaturated then f.pets.icon:SetDesaturated(not on) end
+	f.pets:SetAlpha(on and 1 or 0.55)
 end
 
 function V.ApplyLock()
@@ -764,6 +796,17 @@ function V.ApplyAll()
 		f.reset:SetPoint("CENTER", f, "TOPLEFT", R.x, R.y)
 		V.ApplyReset()
 	end
+	-- pets button (1.2.103): left of the padlock, same size, about 4 px gap
+	do
+		local LK = T.lock
+		local PB = T.pets or { size = LK.size, gap = 4 }
+		f.pets:ClearAllPoints()
+		f.pets:SetSize(PB.size, PB.size)
+		local g = PB.size * PETS_GLYPH
+		f.pets.icon:SetSize(g, g)
+		f.pets:SetPoint("CENTER", f, LK.point, LK.x - (LK.size + PB.size) / 2 - PB.gap, LK.y)
+		V.ApplyPets()
+	end
 	-- rows
 	local R = T.rows
 	for i = 1, MAX_ROWS do
@@ -825,13 +868,17 @@ local function Lighter(c, k) return k + (1 - k) * c end
 local function FillRow(r, e, mode, p, th, maxV, rank)
 	r.name:SetText(e.name or "")
 	local cr, cg, cb = V.ClassColor(e.class)
+	if e.isPet then cr, cg, cb = cr * 0.75, cg * 0.75, cb * 0.75 end   -- 1.2.103: a pet row in its owner's class color, about 75%
 	r.bar:SetStatusBarColor(cr, cg, cb)
 	r.spark:SetVertexColor(Lighter(cr, 0.55), Lighter(cg, 0.55), Lighter(cb, 0.55))
 	if th.style == "thick" then r.name:SetTextColor(1, 1, 1)
 	else r.name:SetTextColor(Lighter(cr, 0.35), Lighter(cg, 0.35), Lighter(cb, 0.35)) end
 	local tc = V.ClassCoords(e.class)
 	local emblem = V.ClassEmblem(e.class)
-	if emblem then
+	if e.isPet then
+		r.icon:SetTexture(PET_ICON)
+		r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	elseif emblem then
 		r.icon:SetTexture(emblem)
 		r.icon:SetTexCoord(0, 1, 0, 1)
 	elseif tc then

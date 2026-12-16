@@ -682,7 +682,7 @@ ok(sect:find("MM.OnChange", 1, true) and sect:find("page.meterLock", 1, true), "
 local themes = M.Themes()
 ok(#themes == 3 and themes[1][1] == "valhalla" and themes[2][1] == "dungeonfire" and themes[3][1] == "emberforge", "three themes: Valhalla first, then Dungeon Fire and Ember Forge")
 local toc = read("Valhalla.toc")
-ok(toc:find("## Version: 1.2.102", 1, true) ~= nil, "TOC: version 1.2.88")
+ok(toc:find("## Version: 1.2.103", 1, true) ~= nil, "TOC: version 1.2.88")
 local a0 = toc:find("Meter\\Layout.lua", 1, true)
 local a1, a2, a3, api = toc:find("Meter\\Data.lua", 1, true), toc:find("Meter\\View.lua", 1, true), toc:find("Meter\\Core.lua", 1, true), toc:find("API.lua", 1, true)
 ok(a0 and a1 and a2 and a3 and a0 < a1 and a1 < a2 and a2 < a3 and api < a1 and a3 < toc:find("Init.lua", 1, true), "TOC: the meter's files load after API.lua and before Init.lua")
@@ -968,7 +968,7 @@ do
 	end
 	local toc2 = read("Valhalla.toc")
 	local maj, min, pat = toc2:match("## Version: (%d+)%.(%d+)%.(%d+)")
-	ok(maj == "1" and min == "2" and pat == "102" and #pat == 3, "TOC version 1.2.102: three-digit patch read whole", toc2:match("## Version: [^\n]*"))
+	ok(maj == "1" and min == "2" and pat == "103" and #pat == 3, "TOC version 1.2.103: three-digit patch read whole", toc2:match("## Version: [^\n]*"))
 	ok(ns.MeterLayout.emberforge.tabs.x >= 40, "Ember Forge: tabs stay moved right, clear of the bigger reset button")
 	-- 1.2.101: the visible reset glyph: Blizzard's refresh arrow (fills its texture), drawn at 78% of the button,
 	-- so its visible height matches the padlock glyph (~72% of its button); the old rotation button's arrow was ~22%
@@ -985,6 +985,172 @@ do
 		ok(iw <= LY.reset.size, "1.2.101 " .. th .. ": the arrow stays inside the reset button")
 	end
 	M.SetTheme("valhalla")
+end
+
+
+-- 1.2.103: pets/minions toggle (button left of the padlock, /vmeter pets)
+do
+	local function names(p) local t = {} for i = 1, p.n do t[#t + 1] = tostring(p.list[i].name) .. "=" .. tostring(p.list[i].value) end table.sort(t) return table.concat(t, ",") end
+	local function row(p, nm) for i = 1, p.n do if p.list[i].name == nm then return p.list[i] end end end
+	local function src(name, guid, amt, me, cls) return { name = name, sourceGUID = guid, classFilename = cls or "WARRIOR", totalAmount = amt, amountPerSecond = amt / 60, isLocalPlayer = me or false } end
+	local function spell(id, amt, cn, isPet) return { spellID = id, totalAmount = amt, amountPerSecond = amt / 60, creatureName = cn or "", combatSpellDetails = { isPet = isPet or false, isMob = false, unitName = "" } } end
+	local breakdowns = {}
+	C_DamageMeter.GetCombatSessionSourceFromType = function(st, mt, guid) return breakdowns[guid] end
+	local f = V.Frame()
+	local db = mod.db
+
+	ok(db.petRows == false or db.petRows == nil, "1.2.103: pet rows off by default", tostring(db.petRows))
+	ok(f.pets ~= nil, "1.2.103: the pets button exists")
+
+	-- group: you (mage) with pet Wolf; Garrosh (warrior) with pet Boar; Vexx (rogue), no pet
+	inGroup, members, inRaid = true, 3, false
+	U.player = { name = "You", class = "MAGE", guid = "P-1", combat = false }
+	U.party1 = { name = "Garrosh", class = "WARRIOR", guid = "P-4" }
+	U.party2 = { name = "Vexx", class = "ROGUE", guid = "P-5" }
+	U.pet = { name = "Wolf", guid = "Pet-1" }
+	U.party1pet = { name = "Boar", guid = "Pet-4" }
+	U.party2pet = nil
+	-- Overall: Boar listed as its own source; Garrosh's breakdown also holds a folded Imp... (Garrosh has no Imp; use Boar? no)
+	-- You: breakdown holds your pet Wolf folded in (20k of your 100k) and a guardian Water Elemental? keep Wolf
+	sessions[0][0] = { totalAmount = 750000, maxAmount = 400000, combatSources = {
+		src("Ronan", "X-2", 400000), src("Garrosh", "P-4", 200000), src("You", "P-1", 100000, true, "MAGE"),
+		src("Vexx", "P-5", 40000, false, "ROGUE"), src("Boar", "Pet-4", 10000) } }
+	breakdowns["P-1"] = { totalAmount = 100000, combatSpells = { spell(1, 80000), spell(2, 20000, "Wolf", true) } }
+	breakdowns["P-4"] = { totalAmount = 200000, combatSpells = { spell(3, 200000) } }
+	breakdowns["P-5"] = { totalAmount = 40000, combatSpells = { spell(4, 30000), spell(5, 10000, "Shadowfiend", true) } }
+	durations[0] = 300
+
+	-- toggle off: identical to 1.2.103
+	D.petRows = false
+	local p = D.CollectDPS("overall")
+	ok(names(p) == "Garrosh=210000,Vexx=40000,You=100000" and p.total == 350000, "off: 1.2.103 behaviour, pets folded, breakdown pets stay in the owner", names(p) .. " total=" .. tostring(p.total))
+
+	-- toggle on
+	D.petRows = true
+	p = D.CollectDPS("overall")
+	ok(names(p) == "Boar (Garrosh)=10000,Garrosh=200000,Shadowfiend (Vexx)=10000,Vexx=30000,Wolf (You)=20000,You=80000",
+		"on: separate pet source and folded breakdown pets become their own rows 'Pet (Owner)'", names(p))
+	ok(p.total == 350000, "on: the footer total is unchanged (no double count)", tostring(p.total))
+	local bw = row(p, "Boar (Garrosh)")
+	ok(bw and bw.isPet and bw.class == "WARRIOR", "a pet row carries its owner's class (dimmed bar)")
+	local sorted = true
+	for i = 2, p.n do if p.list[i - 1].value < p.list[i].value then sorted = false end end
+	ok(sorted, "on: pet rows sorted by value with everyone else")
+	ok(row(p, "Ronan") == nil, "on: players outside the current group still left out")
+
+	-- a pet source of someone outside the group is not shown
+	sessions[0][0].combatSources[#sessions[0][0].combatSources + 1] = src("Cat", "Pet-X", 5000)
+	p = D.CollectDPS("overall")
+	ok(row(p, "Cat") == nil and p.total == 350000, "on: an unknown pet (not a current group pet) is not shown", names(p))
+	table.remove(sessions[0][0].combatSources)
+
+	-- the same pet both as its own source and inside the owner's breakdown: counted once, not split
+	breakdowns["P-4"] = { totalAmount = 210000, combatSpells = { spell(3, 200000), spell(6, 10000, "Boar", true) } }
+	p = D.CollectDPS("overall")
+	local cnt = 0 for i = 1, p.n do if p.list[i].name == "Boar (Garrosh)" then cnt = cnt + 1 end end
+	ok(cnt == 1 and p.total == 350000, "on: a pet listed both ways gets one row, counted once", cnt .. " total=" .. tostring(p.total))
+	breakdowns["P-4"] = { totalAmount = 200000, combatSpells = { spell(3, 200000) } }
+
+	-- breakdown pet sum larger than the owner: not split (never negative, never guessed)
+	breakdowns["P-5"] = { totalAmount = 40000, combatSpells = { spell(5, 50000, "Shadowfiend", true) } }
+	p = D.CollectDPS("overall")
+	ok(row(p, "Shadowfiend (Vexx)") == nil and row(p, "Vexx").value == 40000, "on: an inconsistent breakdown is not split; it stays with the owner", names(p))
+	-- pet entry without a readable creature name: not split
+	breakdowns["P-5"] = { totalAmount = 40000, combatSpells = { spell(5, 10000, "", true) } }
+	p = D.CollectDPS("overall")
+	ok(p.n == 5 and row(p, "Vexx").value == 40000, "on: a pet entry with no creature name stays with the owner", names(p))
+	breakdowns["P-5"] = { totalAmount = 40000, combatSpells = { spell(4, 30000), spell(5, 10000, "Shadowfiend", true) } }
+
+	-- hidden numbers (combat): folded as before
+	local savedYou = sessions[0][0].combatSources[3].totalAmount
+	sessions[0][0].combatSources[3].totalAmount = Secret(100000)
+	p = D.CollectDPS("overall")
+	local anyPet = false for i = 1, p.n do if p.list[i].isPet then anyPet = true end end
+	ok(not anyPet and row(p, "Garrosh").value == 210000, "on, hidden numbers: pets stay folded as in 1.2.103", names(p))
+	sessions[0][0].combatSources[3].totalAmount = savedYou
+
+	-- owner without a row of its own: its separate pet still gets its own row
+	local cs = sessions[0][0].combatSources
+	local g = table.remove(cs, 2)
+	p = D.CollectDPS("overall")
+	ok(row(p, "Boar (Garrosh)") ~= nil and row(p, "Garrosh") == nil and p.total == 150000, "on: owner without a row: the pet row 'Boar (Garrosh)' still shows, once", names(p))
+	table.insert(cs, 2, g)
+
+	-- rendering pet rows
+	p = D.CollectDPS("overall")
+	local good, err = pcall(V.Render, p, "dps")
+	ok(good, "on: pet rows render", err)
+
+	-- Threat
+	U.target = { name = "Boss", hostile = true, guid = "C-1" }
+	threat.player = { false, 1, 50, 50, 500 } threat.party1 = { true, 3, 100, 100, 1000 } threat.party2 = { false, 1, 40, 40, 400 }
+	threat.pet = { false, 0, 30, 30, 300 } threat.party1pet = { false, 0, 20, 20, 200 }
+	D.petRows = false
+	p = D.CollectThreat()
+	ok(names(p) ~= "" and row(p, "Wolf (You)") == nil and row(p, "Boar (Garrosh)") == nil and p.n == 3, "Threat off: players only, as in 1.2.103", names(p))
+	D.petRows = true
+	p = D.CollectThreat()
+	local wp, bp = row(p, "Wolf (You)"), row(p, "Boar (Garrosh)")
+	ok(p.n == 5 and wp and bp, "Threat on: your pet and a party member's pet get their own rows", names(p))
+	ok(wp and wp.isPet and wp.class == "MAGE" and bp and bp.class == "WARRIOR" and not wp.isPlayer, "Threat pet rows: owner's class, marked as pets, not 'you'")
+	ok(bp and bp.value == 200 and wp.value == 300, "Threat pet rows: the pet's own threat", bp and bp.value)
+	good, err = pcall(V.Render, p, "threat")
+	ok(good, "Threat on: pet rows render", err)
+	-- raid pets
+	inRaid, inGroup, members = true, false, 2
+	U.raid1 = { name = "You", class = "MAGE", guid = "P-1" } U.raid2 = { name = "Garrosh", class = "WARRIOR", guid = "P-4" }
+	U.raid2pet = { name = "Boar", guid = "Pet-4" } U.raid1pet = { name = "Wolf", guid = "Pet-1" } threat.raid1pet = threat.pet threat.raid1 = threat.player threat.raid2 = threat.party1 threat.raid2pet = threat.party1pet
+	p = D.CollectThreat()
+	ok(row(p, "Boar (Garrosh)") ~= nil and row(p, "Wolf (You)") ~= nil, "Threat on in a raid: raid pets get their own rows", names(p))
+	inRaid, inGroup, members = false, true, 3
+	U.raid1, U.raid2, U.raid2pet = nil, nil, nil
+	threat.party1pet = nil
+
+	-- button, command, saved setting
+	D.petRows = false
+	M.SetPetRows(false)
+	ok(f.pets._mouse == true, "the pets button takes clicks (also while locked)")
+	f.pets._scripts.OnClick(f.pets)
+	ok(mod.db.petRows == true, "clicking the pets button turns pet rows on and saves it", tostring(mod.db.petRows))
+	f.pets._scripts.OnClick(f.pets)
+	ok(mod.db.petRows == false, "clicking again turns it off")
+	M.Slash("pets")
+	ok(mod.db.petRows == true, "/vmeter pets toggles it on")
+	M.Slash("pets")
+	ok(mod.db.petRows == false, "/vmeter pets toggles it off")
+
+	-- layout: same size as the padlock, left of it, clear of Current/Overall in every theme
+	for _, th in ipairs({ "valhalla", "dungeonfire", "emberforge" }) do
+		M.SetTheme(th)
+		if V.ApplyAll then V.ApplyAll() end
+		local LY = ns.MeterLayout[th]
+		ok(f.pets:GetWidth() == LY.lock.size and f.pets:GetHeight() == LY.lock.size, "1.2.103 " .. th .. ": pets button same size as the padlock")
+		local pp, _, _, px = unpack(f.pets._points[1])
+		local lp, _, _, lx = unpack(f.lock._points[1])
+		ok(pp == lp and math.abs((lx - px) - (LY.lock.size + 4)) < 1e-9, "1.2.103 " .. th .. ": pets button 4 px left of the padlock", tostring(px) .. " vs " .. tostring(lx))
+		ok(f.pets.icon._tex == "Interface\\Icons\\Ability_Hunter_Pet_Assist", "1.2.103 " .. th .. ": pet icon texture")
+	end
+	local DF = ns.MeterLayout.dungeonfire
+	local sesL = DF.width - DF.session.right - DF.session.w
+	local sesR = DF.width - DF.session.right
+	local lockL = DF.width + DF.lock.x - DF.lock.size / 2
+	local petsR = lockL - DF.pets.gap
+	local petsL = petsR - DF.pets.size
+	ok(sesL == 238, "Dungeon Fire: Current/Overall keeps its left edge (238)", sesL)
+	ok(DF.session.w == 126, "Dungeon Fire: Current/Overall narrowed to 126", DF.session.w)
+	ok(petsL - sesR >= 4 and lockL - petsR >= 4, "Dungeon Fire: pets button clear of Current/Overall and the padlock", (petsL - sesR) .. "/" .. (lockL - petsR))
+	local dpsTabR = DF.tabs.x + 2 * DF.tabs.w + DF.tabs.gap
+	ok(sesL - dpsTabR >= 4, "Dungeon Fire: Current/Overall still clear of the DPS tab", sesL - dpsTabR)
+	M.SetTheme("valhalla")
+
+	-- diag: breakdown and threat pets recorded
+	M.Diag()
+	local rep = ValhallaDB.meterDiag[#ValhallaDB.meterDiag]
+	local txt = table.concat(rep, "\n")
+	ok(txt:find("creatureName=Wolf", 1, true) and txt:find("isPet=true", 1, true), "diag: breakdown creatureName and isPet recorded")
+	ok(txt:find("threat pets:", 1, true) and txt:find("unit pet (owner player)", 1, true), "diag: group pet threat recorded")
+	ok(txt:find("pet rows toggle: petRows=", 1, true) ~= nil, "diag: the pet rows setting recorded")
+	D.petRows = false
 end
 
 print(("\n%d passed, %d failed"):format(pass, fail))

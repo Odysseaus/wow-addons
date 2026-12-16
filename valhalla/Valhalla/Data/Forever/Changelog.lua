@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.103", date = "2026-12-16", heads = { [1] = "Added", }, items = {
+		"|cff6e2c0aDPS Meter: pets and minions button|r: a button left of the padlock, the same size, toggles whether pets and minions show as their own rows. Off by default: pets count in their owner's row, as before. On, a pet or minion gets its own row named like 'Wolf (Vaelan)', in its owner's class color (dimmed), sorted by value with everyone else. On the DPS tab this covers pets the game lists separately and pet or minion damage the game folds into the owner, when the numbers can be read; anything that can't be split stays with the owner. On the Threat tab, your pet and each group member's pet get their own rows. The group total is unchanged, and only pets of your current group are shown. /vmeter pets toggles it too. In Dungeon Fire, Current/Overall is a little narrower so the button fits. /vmeter diag now also records each source's spell breakdown (creature name and pet flag) and the threat of each group pet.",
+	} },
 	{ version = "1.2.102", date = "2026-12-16", heads = { [1] = "Changed", }, items = {
 		"|cff6e2c0aQuest chain details|r: quest chain details now cover all 2,618 chain quests from Wowhead Forever (was 477). 764 of them show a money reward. Six quests (5652, 5658, 5664, 5691, 5704, 5707) have no description because their Wowhead pages have none.",
 	} },

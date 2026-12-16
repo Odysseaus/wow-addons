@@ -11,8 +11,9 @@ ns.MeterLayout = {
 		emblemTop = { w = 218, h = 71, y = -35 }, emblemBottom = { w = 218, h = 70, y = 33 },
 		banner = { x = 34, y = 24, h = 48, title = 24 },
 		tabs = { x = 26, y = 80, w = 100, h = 28, gap = 4, cap = 0.085, text = 14 },
-		session = { w = 150, h = 24, text = 12, right = 52 },
+		session = { w = 126, h = 24, text = 12, right = 76 },   -- 1.2.103: 150 -> 126, left edge kept (238): room for the pets button left of the padlock
 		lock = { size = 20, point = "TOPRIGHT", x = -34, y = -94 },
+		pets = { size = 20, gap = 4 },
 		reset = { size = 20, x = 50, y = -48 },   -- 1.2.98: left end of the banner
 		rows = { y = 114, h = 46, gap = 4, x = 18, right = 20, icon = 46, ring = 46, barH = 42, valueW = 60,
 			name = 17, pct = 18, raw = 14, spark = 66 },
@@ -26,6 +27,7 @@ ns.MeterLayout = {
 		tabs = { x = 40, y = 64, w = 100, h = 30, gap = 4, cap = 0.085, text = 14 },   -- 1.2.98: 10 right, room for the reset button
 		session = { w = 150, h = 26, text = 12, right = 30 },
 		lock = { size = 20, point = "BOTTOMRIGHT", x = -40, y = 33 },
+		pets = { size = 20, gap = 4 },
 		reset = { size = 20, x = 16, y = -79 },   -- 1.2.100: same size as the padlock (20)
 		rows = { y = 102, h = 42, gap = 3, x = 24, right = 24, icon = 34, ring = 34, barH = 8, valueW = 96,
 			name = 15, pct = 15, raw = 12, spark = 24, panelCorner = 12 },
@@ -40,6 +42,7 @@ ns.MeterLayout = {
 		tabs = { x = 22, y = 52, w = 96, h = 26, gap = 6, text = 13 },
 		session = { w = 140, h = 24, text = 12, right = 22 },
 		lock = { size = 18, point = "TOPRIGHT", x = -22, y = -22 },
+		pets = { size = 18, gap = 4 },
 		reset = { size = 18, x = 24, y = -22 },   -- 1.2.98: top left, mirroring the lock
 		rows = { y = 92, h = 40, gap = 4, x = 18, right = 18, icon = 34, ring = 34, barH = 26, valueW = 64,
 			name = 14, pct = 15, raw = 12, spark = 40 },

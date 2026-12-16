@@ -8,6 +8,9 @@ local _, ns = ...
 local D = {}
 ns.MeterData = D
 
+-- 1.2.103: pets/minions as their own rows (ValhallaDB.meter.petRows, set by Core before collecting). Off: folded, as in 1.2.98.
+D.petRows = false
+
 local function IsSecret(v)
 	return type(issecretvalue) == "function" and issecretvalue(v) and true or false
 end
@@ -206,10 +209,27 @@ function D.CollectThreat()
 	if not mob then Trim(p, 0) return p end
 	for k in pairs(seen) do seen[k] = nil end
 	local list, count = D.GroupUnits()
+	local petOf = nil
 	-- 1.2.98: players only on Threat: no pet rows (your pet and group pets are left out; pets fold into their owner)
 	local tUnits, tCount = {}, 0
 	for i = 1, count do
 		if list[i] ~= "pet" then tCount = tCount + 1 tUnits[tCount] = list[i] end
+	end
+	-- 1.2.103: pet rows on: every current group member's pet (pet, partyNpet, raidNpet) that exists gets its own row,
+	-- "Wolf (Vaelan)", with the pet's own threat from UnitDetailedThreatSituation. Nothing is added to the owner.
+	if D.petRows then
+		D.GroupSets()
+		petOf = {}
+		for _, x in ipairs(D.PetUnits()) do
+			local pu = x.pet
+			if UnitExists(pu) then
+				tCount = tCount + 1 tUnits[tCount] = pu
+				local oname = UnitName(x.owner)
+				if oname ~= nil and IsSecret(oname) then oname = nil end
+				local _, oclass = UnitClass(x.owner)
+				petOf[pu] = { owner = oname, class = oclass or "WARRIOR" }
+			end
+		end
 	end
 	list, count = tUnits, tCount
 	local n = 0
@@ -226,10 +246,19 @@ function D.CollectThreat()
 					local e = Take(p, n)
 					e.unit, e.order, e.name = u, i, UnitName(u)
 					local _, class = UnitClass(u)
-					e.isPet = false
-					e.class = class or "WARRIOR"
+					local po = petOf and petOf[u]
+					if po then
+						e.isPet = true
+						e.class = po.class
+						local pn = UnitName(u)
+						if pn ~= nil and IsSecret(pn) then pn = nil end
+						e.name = (pn or "?") .. " (" .. (po.owner or "?") .. ")"
+					else
+						e.isPet = false
+						e.class = class or "WARRIOR"
+					end
 					local me = (u == "player")
-					if not me and u ~= "pet" and UnitIsUnit then
+					if not me and not po and u ~= "pet" and UnitIsUnit then
 						local same = UnitIsUnit(u, "player")
 						me = (not IsSecret(same)) and same and true or false
 					end
@@ -348,7 +377,13 @@ function D.CollectDPS(which)
 	-- 1.2.98: pets fold into their owner. Pet damage the game lists inside the owner's breakdown (isPet spells) is
 	-- already in the owner's row. A pet the game lists as its own source is added to its owner's row (a new owner row
 	-- if the owner has none), so it counts once. Hidden numbers can't be added: such a pet source is left out.
-	n = D.MergePets(p, n)
+	if D.petRows and plain then
+		-- 1.2.103: pet rows on, numbers readable: separate pet sources become their own rows, and pet/minion damage the
+		-- game folded into an owner is split out of the owner's breakdown. Anything that can't be split stays with the owner.
+		n = D.PetRows(p, n, st)
+	else
+		n = D.MergePets(p, n)
+	end
 	plain = not IsSecret(p.total)
 	for i = 1, n do if p.list[i].secret then plain = false end end
 	if plain and n > 1 then table.sort(p.list, ByValue) for i = 1, n do p.list[i].rank = i if p.list[i].isPlayer then p.myRank = i end end end
@@ -409,6 +444,137 @@ function D.MergePets(p, n)
 			e.amount, e.perSec = amt, rate
 			e.value = type(amt) == "number" and amt or 0
 		end
+	end
+	Trim(p, n)
+	return n
+end
+
+--------------------------------------------------------------------------------
+-- 1.2.103: pet rows. Returns the new row count.
+--------------------------------------------------------------------------------
+local function PlainName(v) return v ~= nil and not IsSecret(v) and type(v) == "string" and v ~= "" end
+local function Short(v) return type(v) == "string" and (v:match("^([^%-]+)%-") or v) or v end
+
+-- the owner row of a group pet: by GUID, your own by isLocalPlayer, else by owner name
+local function FindOwnerRow(p, n, pet)
+	local ownerGuid = UnitGUID and UnitGUID(pet.ownerUnit)
+	if ownerGuid ~= nil and IsSecret(ownerGuid) then ownerGuid = nil end
+	for k = 1, n do
+		local e = p.list[k]
+		if not e.isPet then
+			if ownerGuid and e.guid == ownerGuid then return e end
+			if pet.ownerUnit == "player" and e.isPlayer then return e end
+			if pet.owner and PlainName(e.name) and (e.name == pet.owner or Short(e.name) == pet.owner) then return e end
+		end
+	end
+	return nil
+end
+
+-- a pet/minion part of an owner's breakdown: { name = creatureName, amount, perSec } list, or nil when it can't be read
+function D.BreakdownPets(st, e, src)
+	if not (C_DamageMeter and C_DamageMeter.GetCombatSessionSourceFromType) then return nil end
+	local guid = (src and src.sourceGUID) or e.guid
+	if guid ~= nil and IsSecret(guid) then guid = nil end
+	local cid = src and src.sourceCreatureID
+	if cid ~= nil and IsSecret(cid) then cid = nil end
+	if guid == nil and cid == nil then return nil end
+	local ok, ss = pcall(C_DamageMeter.GetCombatSessionSourceFromType, st, TypeEnum("DamageDone", 0), guid, cid)
+	if not ok or type(ss) ~= "table" or type(ss.combatSpells) ~= "table" then return nil end
+	local byName, order = {}, {}
+	for _, sp in ipairs(ss.combatSpells) do
+		local det = type(sp) == "table" and sp.combatSpellDetails or nil
+		local cn = sp.creatureName
+		local isPet = type(det) == "table" and det.isPet
+		if isPet ~= nil and IsSecret(isPet) then isPet = nil end
+		if (isPet == true or PlainName(cn)) then
+			if not PlainName(cn) then return nil end           -- a pet without a readable name: don't split this owner
+			local amt, rate = sp.totalAmount, sp.amountPerSecond
+			if IsSecret(amt) or type(amt) ~= "number" then return nil end
+			local b = byName[cn]
+			if not b then b = { name = cn, amount = 0, perSec = 0 } byName[cn] = b order[#order + 1] = b end
+			b.amount = b.amount + amt
+			if type(rate) == "number" and not IsSecret(rate) then b.perSec = b.perSec + rate else b.perSec = nil end
+		end
+	end
+	return order
+end
+
+function D.PetRows(p, n, st)
+	-- owner rows by GUID (for the breakdown lookup we need each row's source)
+	-- 1) separate pet sources -> own rows
+	local separate = {}   -- owner row -> { [pet name] = true }
+	for _, ps in ipairs(petSources) do
+		local s, pet = ps.s, ps.pet
+		local amt, rate = s.totalAmount, s.amountPerSecond
+		if PlainName(s.name) and not IsSecret(amt) and type(amt) == "number" then
+			local owner = FindOwnerRow(p, n, pet)
+			n = n + 1
+			local e = Take(p, n)
+			e.order, e.rank = 100 + n, n
+			e.guid = (s.sourceGUID ~= nil and not IsSecret(s.sourceGUID)) and s.sourceGUID or nil
+			e.isPet = true
+			e.petName = Short(s.name)
+			e.name = Short(s.name) .. " (" .. (pet.owner or "?") .. ")"
+			e.class = pet.class or "WARRIOR"
+			e.isPlayer = false
+			e.amount, e.perSec, e.value = amt, rate, amt
+			if owner then separate[owner] = separate[owner] or {} separate[owner][Short(s.name)] = true end
+		else
+			-- unreadable pet name or amount: fold it as before, never guess
+			local owner = FindOwnerRow(p, n, pet)
+			if IsSecret(amt) then
+				-- hidden amount: left out, as in 1.2.98
+			elseif owner and not owner.secret and not IsSecret(amt) and type(amt) == "number" and type(owner.value) == "number" then
+				owner.value = owner.value + amt owner.amount = owner.value
+				if type(owner.perSec) == "number" and type(rate) == "number" and not IsSecret(rate) then owner.perSec = owner.perSec + rate end
+			elseif not owner then
+				n = n + 1
+				local e = Take(p, n)
+				e.order, e.rank = 100 + n, n
+				e.name, e.class = pet.owner or "?", pet.class or "WARRIOR"
+				e.isPlayer = pet.ownerUnit == "player"
+				e.amount, e.perSec, e.value = amt, rate, type(amt) == "number" and amt or 0
+			end
+		end
+	end
+	-- 2) pet/minion damage folded into an owner: split from the owner's breakdown
+	local owners = n
+	local add = {}
+	for k = 1, owners do
+		local e = p.list[k]
+		if not e.isPet and not e.secret and type(e.value) == "number" then
+			local parts = D.BreakdownPets(st, e)
+			if parts and #parts > 0 then
+				local sum, okAll = 0, true
+				for _, b in ipairs(parts) do
+					if separate[e] and separate[e][Short(b.name)] then okAll = false end   -- already its own source: don't count twice
+					sum = sum + b.amount
+				end
+				if okAll and sum > 0 and sum <= e.value then
+					local oname = PlainName(e.name) and Short(e.name) or "?"
+					for _, b in ipairs(parts) do
+						add[#add + 1] = { owner = e, name = Short(b.name), oname = oname, amount = b.amount, perSec = b.perSec }
+					end
+					e.value = e.value - sum
+					e.amount = e.value
+					local rs = 0
+					for _, b in ipairs(parts) do if b.perSec then rs = rs + b.perSec else rs = nil break end end
+					if rs and type(e.perSec) == "number" and not IsSecret(e.perSec) then e.perSec = e.perSec - rs end
+				end
+			end
+		end
+	end
+	for _, a in ipairs(add) do
+		n = n + 1
+		local e = Take(p, n)
+		e.order, e.rank = 100 + n, n
+		e.isPet = true
+		e.petName = a.name
+		e.name = a.name .. " (" .. a.oname .. ")"
+		e.class = a.owner.class or "WARRIOR"
+		e.isPlayer = false
+		e.amount, e.value = a.amount, a.amount
+		e.perSec = a.perSec or (type(a.owner.perSec) == "number" and 0) or nil
 	end
 	Trim(p, n)
 	return n
