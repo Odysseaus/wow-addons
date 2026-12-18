@@ -59,7 +59,10 @@ function Frame:GetTexCoord() return 0, 0, 0, 1, 1, 0, 1, 1 end
 function Frame:GetVertexColor() return 1, 1, 1, 1 end
 function Frame:GetDrawLayer() return "OVERLAY", 0 end
 function Frame:GetStatusBarTexture() self._fill = self._fill or New("Texture", self) return self._fill end
-function Frame:SetStatusBarTexture(t) self._sbtex = t end
+function Frame:SetStatusBarTexture(t) self._sbtex = t if t == "common-stat-bar-green" then self:GetStatusBarTexture()._atlas = t end end
+function Frame:SetStatusBarAtlas(a) self._atlas = a self:GetStatusBarTexture()._atlas = a end
+function Frame:SetClipsChildren(v) self._clips = v end
+function Frame:SetColorTexture(...) self._color = { ... } end
 UIParent = New("Frame")
 C_AddOns = { GetAddOnMetadata = function() return "1.2.108" end }
 C_Texture = { GetAtlasInfo = function() return {} end }
@@ -98,9 +101,9 @@ ok(mod.enabled ~= false or mod.db.enabled ~= false, "module starts (its option i
 local function read(rel) local f = assert(io.open(root .. rel, "rb")) local s = f:read("*a") f:close() return s end
 local src = read("PetXP/PetXP.lua")
 ok(not src:find("SetSelectedQuest") and not src:find("SelectQuestLogEntry"), "never selects a quest")
-ok(read("Valhalla.toc"):find("## Version: 1.2.109", 1, true) ~= nil, "toc version 1.2.109")
+ok(read("Valhalla.toc"):find("## Version: 1.2.110", 1, true) ~= nil, "toc version 1.2.110")
 ok(read("Valhalla.toc"):find("PetXP\\PetXP.lua", 1, true) ~= nil, "toc loads PetXP")
-ok(read("Data/Forever/Changelog.lua"):find('version = "1.2.109"', 1, true) ~= nil, "changelog 1.2.109")
+ok(read("Data/Forever/Changelog.lua"):find('version = "1.2.110"', 1, true) ~= nil, "changelog 1.2.110")
 local xml = io.open("/workspace/wus/Interface/AddOns/Blizzard_UIPanels_Game/Camelot/PaperDollFrame.xml")
 if xml then local x = xml:read("*a") xml:close()
 	local w = x:match('<Frame name="PetPaperDollFrameExpBar".-<Size x="(%d+)"')
@@ -125,7 +128,7 @@ ok(pt and pt[1] == "TOPLEFT" and pt[2] == MainStatusTrackingBarContainer and pt[
 local bp = button._points[1]
 ok(bp and bp[1] == "RIGHT" and bp[2] == bar and bp[3] == "LEFT" and bp[4] < 0, "button sits just left of the pet bar")
 local ft = fill_of(bar)
-ok(ft and ft._vc and ft._vc[2] > ft._vc[1] and ft._vc[2] > ft._vc[3] and ft._desat, "fill is the bar fill, desaturated and tinted the pet menu's green", ft and ft._vc and table.concat(ft._vc, ","))
+ok(ft and ft._atlas == "common-stat-bar-green" and ft._vc and ft._vc[1] == 1 and ft._vc[2] == 1, "fill uses the pet menu green atlas, untinted", ft and tostring(ft._atlas))
 ok(bar.text:GetText() == "300 / 1000", "text shows current / needed", bar.text:GetText())
 
 -- scale difference: menu bar at effective scale 0.8, pet bar at 1 -> 205.6
@@ -190,7 +193,7 @@ ok(rp and rp[1] == "TOPRIGHT" and rp[4] == 0, "right cap sits at the pet bar's r
 ok(shown.borderstrip and math.abs(shown.borderstrip._w - (257 - 16)) < 0.01, "border strip cut to the pet bar length", shown.borderstrip and shown.borderstrip._w)
 local psb
 for _, c in ipairs(bar._kids or {}) do if c._kind == "StatusBar" then psb = c end end
-ok(psb and psb._sbtex == "playerfill", "fill texture is the player's bar fill", psb and psb._sbtex)
+ok(psb and psb._sbtex == "common-stat-bar-green" and psb:GetStatusBarTexture()._atlas == "common-stat-bar-green", "fill stays the pet menu green atlas after copying the border", psb and tostring(psb._atlas))
 ok(bar:GetWidth() == 257, "still 257 wide")
 ok(bar._points[1][4] == 0 and bar._points[1][3] == "BOTTOMLEFT", "left edges still aligned")
 ok(button:GetWidth() == 18 and button.edge and #button.edge == 4 and button.bg ~= nil, "toggle button 18 px with four edge lines and a backdrop")
@@ -200,6 +203,34 @@ local queued
 C_Timer = { After = function(d, fn) queued = { d, fn } end }
 button._scripts.OnEnter(button)
 ok(queued and queued[1] == 2.0, "tooltip waits 2 seconds", queued and queued[1])
+
+
+-- 1.2.110
+ok(bar._clips == true, "pet bar clips anything past its ends")
+ok(bar.dividers and #bar.dividers == 3, "three dividers", bar.dividers and #bar.dividers)
+for i = 1, 3 do
+	local pt = bar.dividers and bar.dividers[i] and bar.dividers[i]._points[1]
+	ok(pt and pt[1] == "CENTER" and pt[3] == "LEFT" and math.abs(pt[4] - 257 * i / 4) < 0.01, "divider " .. i .. " at " .. i .. "/4 of the pet bar", pt and pt[4])
+end
+-- copied tick marks are not copied
+local tick = New("Texture") tick._l, tick._r, tick._b, tick._t = 300, 303, 0, 13 tick._tex = "tick"
+local blank = New("Texture") blank._l, blank._r, blank._b, blank._t = 116, 1276, 0, 13   -- no file, no atlas: would draw white
+xpbar._regions[#xpbar._regions + 1] = tick
+xpbar._regions[#xpbar._regions + 1] = blank
+P.Refresh()
+local copiedTick, copiedBlank = false, false
+for _, pc in ipairs(bar.pieces) do
+	if pc:IsShown() and pc._tex == "tick" then copiedTick = true end
+	if pc:IsShown() and not pc._tex and not pc._atlas then copiedBlank = true end
+end
+ok(not copiedTick, "player bar tick marks are not copied")
+ok(not copiedBlank, "a copied piece with no art (white rectangle) is left out")
+ok(bar.dividers[1]._tex == "tick", "dividers use the player tick's look", bar.dividers[1]._tex)
+for k = 1, 4 do
+	local c = button.edge[k]._color
+	ok(c and not (c[1] == 1 and c[2] == 1 and c[3] == 1), "button edge " .. k .. " is not white", c and table.concat(c, ","))
+end
+ok(button.bg._color and button.bg._color[1] < 0.2, "button backdrop is dark")
 
 print(("\n%d passed, %d failed"):format(pass, fail))
 if fail > 0 then os.exit(1) end

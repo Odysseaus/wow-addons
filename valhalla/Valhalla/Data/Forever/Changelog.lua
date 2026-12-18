@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.110", date = "2026-12-17", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aPet experience bar|r: the fill is now the green bar art of the Character window's pet menu, instead of the brown-gold it showed. The player bar's segment marks are no longer copied, so no marks run past the pet bar; the pet bar has three dividers at a quarter, a half and three quarters, making four equal sections. The pet bar cuts off anything that would draw past its ends. The white outline around the pet bar and the toggle button is gone: copied pieces with no art, which drew as white rectangles, are left out, and the toggle button's edge and backdrop get their colours directly.",
+	} },
 	{ version = "1.2.109", date = "2026-12-17", heads = { [1] = "Changed", }, items = {
 		"|cff6e2c0aPet experience bar: border and bar style|r: the pet experience bar now uses the border and bar style of your own experience bar, copied from the bar the game draws, and differs only in its length (the length of the pet menu's bar) and its fill colour (the pet menu's green). The text uses the same font as your experience bar's text.",
 		"|cff6e2c0aPet experience bar: toggle button|r: the minimize button left of the bar is now a toggle button like the Threat & DPS Meter's pets and minions button, with the same pet icon, edge, dark backdrop and glow. While the bar is expanded the button shows the colour icon, a gold edge and a glow; while it is minimized the icon is grey, the edge bronze and there is no glow. Clicking it minimizes or expands the bar, and that is remembered. Its tooltip waits 2 seconds, like the meter's buttons, and says whether the bar is expanded or minimized.",

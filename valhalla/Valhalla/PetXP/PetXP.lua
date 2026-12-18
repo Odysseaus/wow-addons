@@ -34,7 +34,9 @@ P.BUTTON = 18               -- the minimize / expand button
 P.BUTTON_GAP = 2            -- px between the button and the pet bar
 P.FILL_ATLAS = "UI-HUD-ExperienceBar-Fill-Experience"
 P.BG_ATLAS = "UI-HUD-ExperienceBar-Background"
-P.GREEN = { 0.30, 0.80, 0.30 }   -- 1.2.109: tints the player bar's own fill texture
+P.GREEN = { 0.30, 0.80, 0.30 }   -- only if the pet menu green atlas is missing
+P.GREEN_ATLAS = "common-stat-bar-green"   -- the pet menu bar's fill (ColoredProgressBar ColorType.Green)
+P.TICK_MAX_W = 8                -- a copied piece this narrow and upright is a segment tick
 P.WHITE = "Interface\\Buttons\\WHITE8x8"
 P.PET_ICON = "Interface\\Icons\\Ability_Hunter_Pet_Assist"
 P.ICON_MIN = "ui-questtrackerbutton-secondary-collapse"
@@ -218,6 +220,48 @@ local function PlayerFill()
 	return nil
 end
 
+
+-- 1.2.110: a tick / segment divider: a narrow upright piece inside the bar (the player's bar has one per segment)
+local function IsTick(e, hh)
+	local w, h = e.r - e.l, e.t - e.b
+	return w > 0 and w <= P.TICK_MAX_W and h >= w * 1.5
+end
+
+-- a texture with no file and no atlas draws as a plain white rectangle: never copy one
+local function HasArt(src)
+	local atlas = src.GetAtlas and Call(src.GetAtlas, src)
+	if atlas then return true end
+	local file = src.GetTexture and Call(src.GetTexture, src)
+	return file ~= nil and file ~= "" and file ~= 0
+end
+
+-- 1.2.110: three dividers at 1/4, 2/4 and 3/4 of the pet bar, so it has four equal sections. They use the look of
+-- the player's bar's own tick marks when one was found.
+function P.PlaceDividers(tickLook)
+	bar.dividers = bar.dividers or {}
+	local W, H = bar:GetWidth(), bar:GetHeight()
+	for i = 1, 3 do
+		local d = bar.dividers[i]
+		if not d then
+			d = bar:CreateTexture(nil, "OVERLAY", nil, 3)
+			bar.dividers[i] = d
+		end
+		d:ClearAllPoints()
+		local w = 2
+		if tickLook then
+			CopyLook(d, tickLook.tex)
+			w = math.max(1, tickLook.r - tickLook.l)
+			d:SetSize(w, math.min(H, tickLook.t - tickLook.b))
+		else
+			d:SetColorTexture(0, 0, 0, 0.7)
+			d:SetSize(w, math.max(1, H - 4))
+		end
+		d:SetPoint("CENTER", bar, "LEFT", W * i / 4, 0)
+		d:Show()
+	end
+	P.STYLE.dividers = 3
+end
+
 function P.ApplyStyle()
 	if not bar then return 0 end
 	bar.pieces = bar.pieces or {}
@@ -229,10 +273,13 @@ function P.ApplyStyle()
 	local list = P.HostTextures()
 	local fillTex = PlayerFill()
 	local n = 0
+	local tickLook = nil
 	if hw and hw > 0 then
 		for _, e in ipairs(list) do
 			local src = e.tex
-			if src ~= fillTex then
+			if src ~= fillTex and IsTick(e, hh) then
+				if not tickLook then tickLook = e end
+			elseif src ~= fillTex and HasArt(src) then
 				local w = e.r - e.l
 				if w > 0 then
 					n = n + 1
@@ -277,19 +324,22 @@ function P.ApplyStyle()
 		end
 	end
 	P.STYLE.cloned = n
-	local t = fill:GetStatusBarTexture()
-	if fillTex then
-		local atlas = fillTex.GetAtlas and Call(fillTex.GetAtlas, fillTex)
-		local file = fillTex.GetTexture and Call(fillTex.GetTexture, fillTex)
-		if atlas and fill.SetStatusBarAtlas then fill:SetStatusBarAtlas(atlas) P.STYLE.fill = atlas
-		elseif file then fill:SetStatusBarTexture(file) P.STYLE.fill = file end
-		t = fill:GetStatusBarTexture()
+	-- 1.2.110: the fill is the pet menu's own green bar art (common-stat-bar-green), not a tint of the player's fill
+	if HasAtlas(P.GREEN_ATLAS) then
+		-- same call Blizzard's widgets use to put an atlas on a status bar
+		fill:SetStatusBarTexture(P.GREEN_ATLAS)
+		P.STYLE.fill = P.GREEN_ATLAS
+	else
+		fill:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+		P.STYLE.fill = "UI-StatusBar tinted"
 	end
+	local t = fill:GetStatusBarTexture()
 	if t then
 		t:SetAlpha(1)
-		if t.SetDesaturated then pcall(t.SetDesaturated, t, true) end
-		t:SetVertexColor(P.GREEN[1], P.GREEN[2], P.GREEN[3])
+		if t.SetDesaturated then pcall(t.SetDesaturated, t, false) end
+		if P.STYLE.fill == P.GREEN_ATLAS then t:SetVertexColor(1, 1, 1) else t:SetVertexColor(P.GREEN[1], P.GREEN[2], P.GREEN[3]) end
 	end
+	P.PlaceDividers(tickLook)
 	if P.STYLE.font and text.SetFont then pcall(text.SetFont, text, P.STYLE.font[1], P.STYLE.font[2], P.STYLE.font[3]) end
 	if n == 0 then bar.bg:Show() P.STYLE.how = "fallback" else bar.bg:Hide() P.STYLE.how = "copied from the player's bar" end
 	return n
@@ -300,6 +350,7 @@ local function Build()
 	bar = CreateFrame("Frame", "ValhallaPetXPBar", UIParent)
 	bar:SetFrameStrata("MEDIUM")
 	bar:EnableMouse(true)
+	if bar.SetClipsChildren then bar:SetClipsChildren(true) end   -- 1.2.110: nothing draws past the pet bar
 	bar.bg = bar:CreateTexture(nil, "BACKGROUND")
 	bar.bg:SetAllPoints(bar)
 	if HasAtlas(P.BG_ATLAS) then bar.bg:SetAtlas(P.BG_ATLAS) else bar.bg:SetColorTexture(0, 0, 0, 0.6) end
@@ -332,10 +383,10 @@ local function Build()
 	button:SetFrameStrata("MEDIUM")
 	button:SetSize(P.BUTTON, P.BUTTON)
 	button.bg = button:CreateTexture(nil, "BACKGROUND")
-	button.bg:SetTexture(P.WHITE)
+	button.bg:SetColorTexture(P.EDGE.bg[1], P.EDGE.bg[2], P.EDGE.bg[3], P.EDGE.bg[4])
 	button.bg:SetPoint("TOPLEFT", 1, -1) button.bg:SetPoint("BOTTOMRIGHT", -1, 1)
 	button.edge = {}
-	for k = 1, 4 do button.edge[k] = button:CreateTexture(nil, "BORDER") button.edge[k]:SetTexture(P.WHITE) end
+	for k = 1, 4 do button.edge[k] = button:CreateTexture(nil, "BORDER") button.edge[k]:SetColorTexture(P.EDGE.off[1], P.EDGE.off[2], P.EDGE.off[3], 1) end
 	button.edge[1]:SetPoint("TOPLEFT") button.edge[1]:SetPoint("TOPRIGHT") button.edge[1]:SetHeight(1)
 	button.edge[2]:SetPoint("BOTTOMLEFT") button.edge[2]:SetPoint("BOTTOMRIGHT") button.edge[2]:SetHeight(1)
 	button.edge[3]:SetPoint("TOPLEFT") button.edge[3]:SetPoint("BOTTOMLEFT") button.edge[3]:SetWidth(1)
@@ -358,6 +409,7 @@ local function Build()
 	end)
 	button:SetScript("OnLeave", function(self) P.ApplyButton() P.TipLeave(self) end)
 	bar:Hide() button:Hide()
+	P.ApplyButton()
 end
 
 -- the meter's Valhalla look edge colours (Meter/View.lua V.PETS_EDGE.VH)
