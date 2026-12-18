@@ -50,6 +50,9 @@ P.DIVIDER_W, P.DIVIDER_H, P.PLAYER_H = 3, 10, 17
 -- 1.2.113: shading taken from the player bar's purple fill (ui-hud-experiencebar-fill-experience-camelot), made grey
 -- and scaled so its lightest row at the top is white: white at the top, dark at the bottom
 P.SHADE = "Interface\\AddOns\\Valhalla\\Media\\Textures\\PetXPShade.tga"
+P.ROUND_MASK = "Interface\\AddOns\\Valhalla\\Media\\Textures\\PetXPRoundMask.tga"   -- 1.2.114: opaque copy of the rounded background shape
+-- 1.2.114: the player bar fill sits inside its frame: STATUS_BAR_SIZE_ADJUSTMENT 3 smaller, placed at BOTTOMLEFT (1, 2)
+P.FILL_INSET = { left = 1, right = 2, bottom = 2, top = 1 }
 P.SECTIONS = 5                        -- 1.2.111: five equal sections, each 20% of the experience needed
 P.TICK_MAX_W = 8                -- a copied piece this narrow and upright is a segment tick
 P.WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -312,15 +315,10 @@ function P.ApplyStyle()
 			end
 		end
 		if bar.backMask then
-			if HasAtlas(P.BG_CAMELOT) then pcall(bar.backMask.SetAtlas, bar.backMask, P.BG_CAMELOT)
-			else
-				-- no rounded art: keep the backing inside the rounded ends instead
-				local cap = math.max(4, P.FRAME_CAP * (H / 13) * 0.6)
-				pcall(bar.backMask.SetTexture, bar.backMask, P.WHITE)
-				bar.back:ClearAllPoints()
-				bar.back:SetPoint("TOPLEFT", bar, "TOPLEFT", cap, 0)
-				bar.back:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -cap, 0)
-			end
+			-- 1.2.114: the background art is only 26% opaque, and a mask uses its alpha, so the backing became
+			-- see-through and the empty pet bar looked lighter than the player bar. An opaque copy of the same rounded
+			-- shape keeps the backing solid and still inside the rounded ends.
+			pcall(bar.backMask.SetTexture, bar.backMask, P.ROUND_MASK)
 		end
 		if not bar.backMask then
 			-- no mask support: keep the rectangular backing inside the rounded ends
@@ -358,6 +356,10 @@ function P.ApplyStyle()
 		end
 	end
 	P.ApplyShade()
+	-- 1.2.114: the fill and its shading sit inside the border like the player's fill, and are cut to the rounded ends
+	P.InsetFill()
+	if t then P.MaskRounded(t) end
+	if fill.shade then P.MaskRounded(fill.shade) end
 
 	-- frame: left rounded end, stretched middle, right rounded end
 	bar.frame = bar.frame or {}
@@ -402,6 +404,7 @@ function P.ApplyShade()
 		fill.shade = sh
 		sh:SetTexture(P.SHADE)
 		if sh.SetBlendMode then pcall(sh.SetBlendMode, sh, "MOD") end
+		P.MaskRounded(sh)
 	end
 	P.PlaceShade()
 end
@@ -421,6 +424,30 @@ function P.PlaceShade()
 	P.STYLE.shade = "player fill shading"
 end
 
+-- 1.2.114: keep a texture inside the rounded border with the opaque rounded mask
+function P.MaskRounded(t)
+	if not t or not bar or not bar.CreateMaskTexture or not t.AddMaskTexture then return false end
+	if not bar.roundMask then
+		local ok, m = pcall(bar.CreateMaskTexture, bar)
+		if not ok or not m then return false end
+		bar.roundMask = m
+		pcall(m.SetTexture, m, P.ROUND_MASK)
+		pcall(m.SetAllPoints, m, bar)
+	end
+	if t._vhMasked then return true end
+	t._vhMasked = true
+	return pcall(t.AddMaskTexture, t, bar.roundMask)
+end
+
+function P.InsetFill()
+	if not fill or not bar then return end
+	local k = (bar:GetHeight() or P.PLAYER_H) / P.PLAYER_H
+	local i = P.FILL_INSET
+	fill:ClearAllPoints()
+	fill:SetPoint("TOPLEFT", bar, "TOPLEFT", i.left * k, -i.top * k)
+	fill:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -i.right * k, i.bottom * k)
+end
+
 local function Build()
 	if bar then return end
 	bar = CreateFrame("Frame", "ValhallaPetXPBar", UIParent)
@@ -435,8 +462,15 @@ local function Build()
 	if HasAtlas(P.BG_ATLAS) then bar.bg:SetAtlas(P.BG_ATLAS) else bar.bg:SetColorTexture(0, 0, 0, 0.6) end
 	fill = CreateFrame("StatusBar", nil, bar)
 	fill:SetAllPoints(bar)
+	-- 1.2.114: the hover numbers go on their own frame above the fill, like the player's OverlayFrame. As a font
+	-- string on the bar itself they were drawn under the fill, which is a child frame, and were hidden behind it.
+	bar.overlay = CreateFrame("Frame", nil, bar)
+	bar.overlay:SetAllPoints(bar)
+	if bar.overlay.SetFrameLevel and fill.GetFrameLevel then
+		bar.overlay:SetFrameLevel(fill:GetFrameLevel() + 2)
+	end
 	if HasAtlas(P.FILL_ATLAS) then fill:SetStatusBarTexture(P.FILL_ATLAS) else fill:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar") end
-	text = bar:CreateFontString(nil, "OVERLAY", "TextStatusBarText")
+	text = bar.overlay:CreateFontString(nil, "OVERLAY", "TextStatusBarText")
 	text:SetPoint("CENTER", bar, "CENTER", 0, 1)
 	bar.text = text
 	-- 1.2.111: no tooltip. Hovering shows the numbers on the bar, "XP: 10/2525", like the player's bar; they go away

@@ -77,6 +77,8 @@ function Frame:GetShadowOffset() if self._so then return unpack(self._so) end re
 function Frame:CreateMaskTexture() local m = New("MaskTexture", self) return m end
 function Frame:AddMaskTexture(m) self._masks = self._masks or {} table.insert(self._masks, m) end
 function Frame:SetBlendMode(m) self._blend = m end
+function Frame:SetFrameLevel(l) self._level = l end
+function Frame:GetFrameLevel() return self._level or ((self._parent and self._parent.GetFrameLevel and self._parent:GetFrameLevel() or 0) + 1) end
 UIParent = New("Frame")
 C_AddOns = { GetAddOnMetadata = function() return "1.2.108" end }
 C_Texture = { GetAtlasInfo = function() return {} end }
@@ -115,9 +117,9 @@ ok(mod.enabled ~= false or mod.db.enabled ~= false, "module starts (its option i
 local function read(rel) local f = assert(io.open(root .. rel, "rb")) local s = f:read("*a") f:close() return s end
 local src = read("PetXP/PetXP.lua")
 ok(not src:find("SetSelectedQuest") and not src:find("SelectQuestLogEntry"), "never selects a quest")
-ok(read("Valhalla.toc"):find("## Version: 1.2.113", 1, true) ~= nil, "toc version 1.2.113")
+ok(read("Valhalla.toc"):find("## Version: 1.2.114", 1, true) ~= nil, "toc version 1.2.114")
 ok(read("Valhalla.toc"):find("PetXP\\PetXP.lua", 1, true) ~= nil, "toc loads PetXP")
-ok(read("Data/Forever/Changelog.lua"):find('version = "1.2.113"', 1, true) ~= nil, "changelog 1.2.113")
+ok(read("Data/Forever/Changelog.lua"):find('version = "1.2.114"', 1, true) ~= nil, "changelog 1.2.114")
 local xml = io.open("/workspace/wus/Interface/AddOns/Blizzard_UIPanels_Game/Camelot/PaperDollFrame.xml")
 if xml then local x = xml:read("*a") xml:close()
 	local w = x:match('<Frame name="PetPaperDollFrameExpBar".-<Size x="(%d+)"')
@@ -198,7 +200,7 @@ sb:GetStatusBarTexture()._tex = "playerfill"
 xpbar._regions = { T(100, 116, "leftcap"), T(116, 1276, "borderstrip"), T(1276, 1292, "rightcap") }
 P.Refresh()
 bar, button = P.Frames()
-ok(P.STYLE.cloned == 0, "1.2.113: nothing is copied from the live player bar", P.STYLE.cloned)
+ok(P.STYLE.cloned == 0, "1.2.114: nothing is copied from the live player bar", P.STYLE.cloned)
 local shown = {}
 for _, p in ipairs(bar.pieces) do if p:IsShown() then shown[p._tex] = p end end
 local rp = shown.rightcap and shown.rightcap._points[1]
@@ -216,7 +218,7 @@ button._scripts.OnEnter(button)
 ok(queued and queued[1] == 2.0, "tooltip waits 2 seconds", queued and queued[1])
 
 
--- 1.2.113 checks kept where still valid
+-- 1.2.114 checks kept where still valid
 ok(bar._clips == true, "pet bar clips anything past its ends")
 for k = 1, 4 do
 	local c = button.edge[k]._color
@@ -224,7 +226,7 @@ for k = 1, 4 do
 end
 ok(button.bg._color and button.bg._color[1] < 0.2, "button backdrop is dark")
 
--- 1.2.113
+-- 1.2.114
 ok(bar.dividers and #bar.dividers == 4, "four dividers", bar.dividers and #bar.dividers)
 for i = 1, 4 do
 	local d = bar.dividers and bar.dividers[i]
@@ -271,7 +273,7 @@ ok(bar.text:GetText() == "XP: 10/2525", "text reads XP: 10/2525", bar.text:GetTe
 ok(bar:GetHeight() == 13, "pet bar height equals the player bar height", bar:GetHeight())
 
 
--- 1.2.113
+-- 1.2.114
 ok(bar.back and bar.back._color and bar.back._color[4] == 1, "dark backing under the background is opaque")
 do
 	local c = bar.back and bar.back._color
@@ -298,12 +300,12 @@ P.Refresh()
 ok(P.STYLE.text == "TextStatusBarText" and bar.text._fontObject == "TextStatusBarText", "without a readable player text, the TextStatusBarText font object is used", P.STYLE.text)
 
 
--- 1.2.113
+-- 1.2.114
 do
 	local d = bar.dividers[1]
 	local k = bar:GetHeight() / 17
 	ok(d and math.abs(d._w - 3 * k) < 0.01 and math.abs(d._h - 10 * k) < 0.01, "dividers have the player divider size 3 x 10, scaled with the bar height", d and (tostring(d._w) .. "x" .. tostring(d._h)))
-	ok(bar.backMask ~= nil and bar.backMask._atlas == "ui-hud-experiencebar-background-camelot", "backing is masked with the player's rounded background art", bar.backMask and bar.backMask._atlas)
+	ok(bar.backMask ~= nil and bar.backMask._tex == "Interface\\AddOns\\Valhalla\\Media\\Textures\\PetXPRoundMask.tga", "backing is masked with the opaque rounded shape", bar.backMask and bar.backMask._tex)
 	local masked = false
 	for _, m in ipairs(bar.back._masks or {}) do if m == bar.backMask then masked = true end end
 	ok(masked, "the mask is applied to the backing")
@@ -326,5 +328,28 @@ do
 	ok(fill_of(bar)._atlas == "common-stat-bar-green", "fill is still the pet menu green")
 end
 
+-- 1.2.114
+do
+	local psb
+	for _, c in ipairs(bar._kids or {}) do if c._kind == "StatusBar" then psb = c end end
+	ok(bar.overlay ~= nil and bar.text and true, "hover text has an overlay frame")
+	ok(bar.overlay and bar.overlay:GetFrameLevel() > psb:GetFrameLevel(), "hover numbers draw above the fill frame", bar.overlay and (bar.overlay:GetFrameLevel() .. " vs " .. psb:GetFrameLevel()))
+	local parentOk = false
+	for _, c in ipairs(bar.overlay and bar.overlay._kids or {}) do end
+	ok(bar.overlay ~= nil and bar.overlay:GetFrameLevel() >= psb:GetFrameLevel() + 2, "overlay is at least two levels above the fill")
+	local k = bar:GetHeight() / 17
+	local tl, br
+	for _, pt in ipairs(psb._points) do if pt[1] == "TOPLEFT" then tl = pt end if pt[1] == "BOTTOMRIGHT" then br = pt end end
+	ok(tl and math.abs(tl[4] - 1 * k) < 0.01 and math.abs(tl[5] + 1 * k) < 0.01, "fill is inset from the top left like the player fill", tl and (tl[4] .. "," .. tl[5]))
+	ok(br and math.abs(br[4] + 2 * k) < 0.01 and math.abs(br[5] - 2 * k) < 0.01, "fill is inset from the bottom right like the player fill", br and (br[4] .. "," .. br[5]))
+	local ft = psb:GetStatusBarTexture()
+	local function hasMask(t) for _, m in ipairs(t and t._masks or {}) do if m == bar.roundMask then return true end end return false end
+	ok(bar.roundMask and bar.roundMask._tex == "Interface\\AddOns\\Valhalla\\Media\\Textures\\PetXPRoundMask.tga", "rounded mask is the opaque rounded shape", bar.roundMask and bar.roundMask._tex)
+	ok(hasMask(ft), "green fill is cut to the rounded shape")
+	ok(hasMask(psb.shade), "shading is cut to the rounded shape")
+	local f = io.open(root .. "Media/Textures/PetXPRoundMask.tga", "rb")
+	ok(f ~= nil, "rounded mask file is in the addon")
+	if f then f:close() end
+end
 print(("\n%d passed, %d failed"):format(pass, fail))
 if fail > 0 then os.exit(1) end

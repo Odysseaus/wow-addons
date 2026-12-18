@@ -4,6 +4,11 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.114", date = "2026-12-17", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aPet experience bar background|r: the empty part of the pet bar is dark again, like the empty part of the player experience bar. In 1.2.113 the dark backing was cut to the rounded shape with the background art, which is only partly opaque, so the backing became see-through and the empty bar looked lighter. It is now cut with an opaque copy of the same rounded shape.",
+		"|cff6e2c0aPet experience bar numbers|r: the numbers shown when hovering the pet bar are drawn on top of the green fill and its shading, so all of them can be read, like on the player bar. Before, they were drawn behind the fill and only the part past the green showed.",
+		"|cff6e2c0aPet experience bar fill|r: the green fill and its shading now stay inside the border, including at the rounded ends. They are placed inside the border the same way as the player bar fill, and cut to the rounded shape.",
+	} },
 	{ version = "1.2.113", date = "2026-12-17", heads = { [1] = "Fixed", }, items = {
 		"|cff6e2c0aPet experience bar edging|r: the gray boxed edging outside the pet bar's rounded border is gone. It came from the dark backing added in 1.2.112, which was a rectangle and showed past the rounded ends of the frame. The backing is now cut to the rounded shape of the player's background art, so the dark background stays inside the border.",
 		"|cff6e2c0aPet experience bar dividers|r: the lines between the five sections now have the same thickness as the lines on the player's experience bar. They use the same divider art at the player's divider size, 3 by 10, scaled with the bar height.",
