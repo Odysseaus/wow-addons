@@ -343,15 +343,16 @@ threat.party1 = { true, 3, 100, 100, 1742 }
 threat.party2 = { false, 1, 61 / 1.1, 61, 866 }
 threat.pet = { false, 0, 10, 10, 142 }
 local p = D.CollectThreat()
-ok(p.n == 3, "threat: you and two party members (1.2.98: players only, no pet rows)", p.n)
+ok(p.n == 3, "threat: you and two party members (pets button off: no pet rows, pets folded into their owner since 1.2.118)", p.n)
 ok(p.list[1].name == "Thargan" and p.list[2].name == "You" and p.list[3].name == "Vexxin", "threat: sorted by the scaled %, highest first")
 ok(p.list[2].isPlayer and not p.list[1].isPlayer, "threat: your own row is marked")
 ok(p.list[1].value == 1742, "threat: raw threat shown as the game gives it (Forever: threat points, not x100)", p.list[1].value)
 ok(D.ThreatDivisor() == 1, "threat: no divisor")
-ok(p.list[1].pct == 100 and math.abs(p.list[2].pct - 86 / 1.3) < 1e-9, "threat: the percent is the scaled % (the tank is 100%)", p.list[2].pct)
+ok(p.list[1].pct == 100 and math.abs(p.list[2].pct - 1362 / 1742 * 100) < 1e-9, "threat: the percent is the scaled % (the tank is 100%); 1.2.118: your row holds your pet's 142, so every % is raw threat against the highest", p.list[2].pct)
 ok(p.list[2].rawPct == 86, "threat: rawPercentage is kept beside it")
 ok(p.pull == 130, "pull line: 130% at range (from scaledPercentage)", p.pull)
-ok(p.list[1].isPet == false and p.list[2].isPet == false and p.list[3].isPet == false, "1.2.98: no pet row on Threat")
+ok(p.list[1].isPet == false and p.list[2].isPet == false and p.list[3].isPet == false, "no pet row on Threat with the pets button off")
+ok(p.list[2].value == 1362, "1.2.118: pets button off: your pet's threat (142) counts in your row (1220 + 142)", p.list[2].value)
 threat.player[3] = 86 / 1.1
 p = D.CollectThreat()
 ok(p.pull == 110, "pull line: 110% in melee range", p.pull)
@@ -682,7 +683,7 @@ ok(sect:find("MM.OnChange", 1, true) and sect:find("page.meterLock", 1, true), "
 local themes = M.Themes()
 ok(#themes == 3 and themes[1][1] == "valhalla" and themes[2][1] == "dungeonfire" and themes[3][1] == "emberforge", "three themes: Valhalla first, then Dungeon Fire and Ember Forge")
 local toc = read("Valhalla.toc")
-ok(toc:find("## Version: 1.2.117", 1, true) ~= nil, "TOC: version 1.2.88")
+ok(toc:find("## Version: 1.2.118", 1, true) ~= nil, "TOC: version 1.2.88")
 local a0 = toc:find("Meter\\Layout.lua", 1, true)
 local a1, a2, a3, api = toc:find("Meter\\Data.lua", 1, true), toc:find("Meter\\View.lua", 1, true), toc:find("Meter\\Core.lua", 1, true), toc:find("API.lua", 1, true)
 ok(a0 and a1 and a2 and a3 and a0 < a1 and a1 < a2 and a2 < a3 and api < a1 and a3 < toc:find("Init.lua", 1, true), "TOC: the meter's files load after API.lua and before Init.lua")
@@ -838,7 +839,12 @@ do
 	threat.player = { false, 1, 50, 50, 500 } threat.party1 = { true, 3, 100, 100, 1000 } threat.party2 = { false, 1, 40, 40, 400 }
 	threat.pet = { false, 0, 10, 10, 100 } threat.party1pet = { false, 0, 20, 20, 200 }
 	p = D.CollectThreat()
-	ok(names(p) == "Garrosh,Vexx,You", "Threat: players only, your pet and party pets have no rows", names(p))
+	ok(names(p) == "Garrosh,Vexx,You", "Threat, pets button off: your pet and party pets have no rows of their own", names(p))
+	do
+		local function find(nm) for i = 1, p.n do if p.list[i].name == nm then return p.list[i] end end end
+		local you, gar = find("You"), find("Garrosh")
+		ok(you and you.value == 600 and gar and gar.value == 1200, "1.2.118: pets button off: pet threat folded into the owner (You 500+100, Garrosh 1000+200)", you and you.value)
+	end
 	threat.party1pet = nil
 
 	-- reset button and /vmeter cleardata
@@ -968,7 +974,7 @@ do
 	end
 	local toc2 = read("Valhalla.toc")
 	local maj, min, pat = toc2:match("## Version: (%d+)%.(%d+)%.(%d+)")
-	ok(maj == "1" and min == "2" and pat == "117" and #pat == 3, "TOC version 1.2.117: three-digit patch read whole", toc2:match("## Version: [^\n]*"))
+	ok(maj == "1" and min == "2" and pat == "118" and #pat == 3, "TOC version 1.2.118: three-digit patch read whole", toc2:match("## Version: [^\n]*"))
 	ok(ns.MeterLayout.emberforge.tabs.x >= 40, "Ember Forge: tabs stay moved right, clear of the bigger reset button")
 	-- 1.2.101: the visible reset glyph: Blizzard's refresh arrow (fills its texture), drawn at 78% of the button,
 	-- so its visible height matches the padlock glyph (~72% of its button); the old rotation button's arrow was ~22%
@@ -1087,7 +1093,7 @@ do
 	threat.pet = { false, 0, 30, 30, 300 } threat.party1pet = { false, 0, 20, 20, 200 }
 	D.petRows = false
 	p = D.CollectThreat()
-	ok(names(p) ~= "" and row(p, "Wolf (You)") == nil and row(p, "Boar (Garrosh)") == nil and p.n == 3, "Threat off: players only, as in 1.2.107", names(p))
+	ok(names(p) ~= "" and row(p, "Wolf (You)") == nil and row(p, "Boar (Garrosh)") == nil and p.n == 3, "Threat off: no pet rows, pets folded into their owner (1.2.118)", names(p))
 	D.petRows = true
 	p = D.CollectThreat()
 	local wp, bp = row(p, "Wolf (You)"), row(p, "Boar (Garrosh)")
@@ -1393,6 +1399,129 @@ do
 	ok(EF.lock.x == -44 and EF.reset.x == -72 and EF.pets.x == -100 and EF.session.w == 88, "1.2.107 Ember Forge: layout unchanged from 1.2.106")
 	ok(V.TIP_DELAY == 2.0, "1.2.107: header button tooltips still wait 2 seconds")
 	M.SetTheme("valhalla")
+end
+
+--------------------------------------------------------------------------------
+-- 1.2.118: pets button off folds pet/minion threat into the owner on Threat; pet-only combat shows the meter
+--------------------------------------------------------------------------------
+do
+	local function row(p, nm) for i = 1, p.n do if p.list[i].name == nm then return p.list[i] end end end
+	local function names(p) local t = {} for i = 1, p.n do t[#t + 1] = tostring(p.list[i].name) end table.sort(t) return table.concat(t, ",") end
+	local f = V.Frame()
+	M.SetTest(false) M.SetLocked(true) M.SetTab("threat")
+	inRaid, inGroup, members = false, false, 1
+	U.party1, U.party2, U.party1pet, U.focus = nil, nil, nil, nil
+	U.player = { name = "You", class = "HUNTER", guid = "P-1", combat = false }
+	U.pet = { name = "Wolf", guid = "Pet-1", combat = true }
+	U.target = { name = "Boar", hostile = true, guid = "C-9" }
+	threat.player, threat.pet, threat.party1, threat.party2, threat.party1pet = nil, nil, nil, nil, nil
+
+	-- pet attacks first, owner has no threat yet: pets button off
+	threat.pet = { true, 3, 100, 100, 300 }
+	M.SetPetRows(false)
+	local p, mode = M.Collect()
+	local you = row(p, "You")
+	ok(mode == "threat" and p.n == 1 and you ~= nil, "1.2.118 off: pet attacks before its owner: a row under the owner's name", names(p))
+	ok(you and you.value == 300 and you.isPlayer and not you.isPet, "1.2.118 off: that row holds the pet's threat (300), marked as you", you and you.value)
+	ok(you and you.pct == 100, "1.2.118 off: the pet's percent is kept on the owner's row", you and you.pct)
+	local good, err = pcall(V.Render, p, "threat")
+	ok(good, "1.2.118 off: the owner's row from the pet renders", err)
+
+	-- pets button on: the pet's own row, nothing added to the owner
+	M.SetPetRows(true)
+	p = M.Collect()
+	local wolf = row(p, "Wolf (You)")
+	ok(p.n == 1 and wolf and wolf.isPet and wolf.value == 300 and row(p, "You") == nil, "1.2.118 on: pet attacks before its owner: the pet's own row only", names(p))
+
+	-- both have threat
+	threat.player = { false, 1, 40, 40, 200 }
+	p = M.Collect()
+	wolf, you = row(p, "Wolf (You)"), row(p, "You")
+	ok(p.n == 2 and wolf and wolf.value == 300 and you and you.value == 200, "1.2.118 on: pet row 300 and your row 200, nothing counted twice", names(p))
+	M.SetPetRows(false)
+	p = M.Collect()
+	you = row(p, "You")
+	ok(p.n == 1 and you and you.value == 500 and row(p, "Wolf (You)") == nil, "1.2.118 off: your row is you (200) plus your pet (300) = 500", you and you.value)
+
+	-- party member's pet, owner without threat
+	inGroup, members = true, 2
+	U.party1 = { name = "Thargan", class = "WARRIOR", guid = "P-2", combat = false }
+	U.party1pet = { name = "Boar", guid = "Pet-2" }
+	threat.player, threat.pet = nil, nil
+	threat.party1pet = { false, 1, 50, 50, 150 }
+	p = M.Collect()
+	local th = row(p, "Thargan")
+	ok(p.n == 1 and th and th.value == 150 and not th.isPlayer, "1.2.118 off: a party member's pet before its owner: a row under the party member's name", names(p))
+	threat.party1pet = nil
+	U.party1, U.party1pet = nil, nil
+	inGroup, members = false, 1
+
+	-- hidden (secret) numbers
+	local sp, sr = Secret(1), Secret(2)
+	threat.pet = { sp, 1, sp, sp, sr }
+	p = M.Collect()
+	you = row(p, "You")
+	ok(p.n == 1 and you and you.secret and you.rawSecret == sr and you.pctSecret == sp, "1.2.118 off: owner has no row, pet numbers hidden: owner's row gets them untouched", names(p))
+	threat.player = { false, 1, 40, 40, 200 }
+	p = M.Collect()
+	you = row(p, "You")
+	ok(p.n == 1 and you and not you.secret and you.value == 200, "1.2.118 off: pet numbers hidden: not added to your plain row", you and you.value)
+	threat.player = { sp, 1, sp, sp, sr }
+	threat.pet = { true, 3, 100, 100, 300 }
+	p = M.Collect()
+	you = row(p, "You")
+	ok(p.n == 1 and you and you.secret and you.rawSecret == sr, "1.2.118 off: your numbers hidden: your row stays as it is", you and you.secret)
+	good, err = pcall(V.Render, p, "threat")
+	ok(good, "1.2.118 off: hidden rows render", err)
+	threat.player, threat.pet = nil, { true, 3, 100, 100, 300 }
+
+	-- pet-only combat shows the meter
+	local function Hide()
+		U.player.combat = false; if U.pet then U.pet.combat = false end
+		if U.party1 then U.party1.combat = false end
+		if U.party1pet then U.party1pet.combat = false end
+		if U.raid2pet then U.raid2pet.combat = false end
+		Fire("PLAYER_REGEN_ENABLED"); Tick(0.6); Tick(5); Tick(1)
+	end
+	Hide()
+	ok(not f:IsShown() and M.state == "hidden", "1.2.118: meter hidden before the fight")
+	ok(not D.GroupInCombat(), "1.2.118: nobody and no pet fighting")
+	U.pet.combat = true
+	Fire("UNIT_FLAGS", "pet")
+	ok(f:IsShown() and M.state == "shown", "1.2.118: your pet entering combat alone brings the meter up")
+	ok(D.GroupInCombat(), "1.2.118: your pet fighting counts as the group in combat")
+	p = M.Collect()
+	ok(row(p, "You") and row(p, "You").value == 300, "1.2.118: pet-only combat, button off: the owner's row shows the pet's threat")
+	U.pet.combat = false
+	Tick(0.6)
+	ok(M.state == "linger", "1.2.118: pet leaves combat: the linger starts")
+	U.pet.combat = true
+	Fire("UNIT_FLAGS", "pet")
+	ok(M.state == "shown", "1.2.118: pet back in combat during the linger brings it back")
+	Hide()
+	Fire("UNIT_FLAGS", "pet")
+	ok(not f:IsShown(), "1.2.118: a pet flags event while the pet is not fighting does nothing")
+	-- group member's pet
+	inGroup, members = true, 2
+	U.party1 = { name = "Thargan", class = "WARRIOR", guid = "P-2", combat = false }
+	U.party1pet = { name = "Boar", guid = "Pet-2", combat = true }
+	Fire("UNIT_FLAGS", "party1pet")
+	ok(f:IsShown() and M.state == "shown", "1.2.118: a party member's pet entering combat alone brings the meter up")
+	Hide()
+	inGroup, members = false, 1
+	U.party1, U.party1pet = nil, nil
+	-- raid pet
+	inRaid, inGroup, members = true, false, 2
+	U.raid1 = { name = "You", class = "HUNTER", guid = "P-1", combat = false }
+	U.raid2 = { name = "Garrosh", class = "WARRIOR", guid = "P-4", combat = false }
+	U.raid2pet = { name = "Boar", guid = "Pet-4", combat = true }
+	Fire("UNIT_FLAGS", "raid2pet")
+	ok(f:IsShown() and M.state == "shown", "1.2.118: a raid member's pet entering combat alone brings the meter up")
+	Hide()
+	inRaid, inGroup, members = false, false, 1
+	U.raid1, U.raid2, U.raid2pet = nil, nil, nil
+	Fire("UNIT_FLAGS", "nameplate3")
+	ok(not f:IsShown(), "1.2.118: a non-group unit's flags still do nothing")
 end
 
 print(("\n%d passed, %d failed"):format(pass, fail))

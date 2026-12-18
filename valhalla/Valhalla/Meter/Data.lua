@@ -69,7 +69,12 @@ function D.GroupInCombat()
 	local list, n = D.GroupUnits()
 	for i = 1, n do
 		local u = list[i]
-		if u ~= "pet" and UnitExists(u) and UnitAffectingCombat(u) then return true end
+		-- 1.2.118: your pet counts too (it was skipped since 1.2.88), so a pet or minion fighting alone keeps the meter up
+		if UnitExists(u) and UnitAffectingCombat(u) then return true end
+	end
+	-- 1.2.118: and every group member's pet (partyNpet, raidNpet)
+	for _, x in ipairs(D.PetUnits()) do
+		if UnitExists(x.pet) and UnitAffectingCombat(x.pet) then return true end
 	end
 	return false
 end
@@ -205,12 +210,13 @@ function D.CollectThreat()
 	local p = D.threat
 	local mob = D.ThreatMob()
 	p.mob = mob
+	p.folded = nil   -- 1.2.118
 	p.pull = nil
 	if not mob then Trim(p, 0) return p end
 	for k in pairs(seen) do seen[k] = nil end
 	local list, count = D.GroupUnits()
 	local petOf = nil
-	-- 1.2.98: players only on Threat: no pet rows (your pet and group pets are left out; pets fold into their owner)
+	-- 1.2.98: players only on Threat: no pet rows (your pet and group pets are left out; pets are folded into their owner, 1.2.118)
 	local tUnits, tCount = {}, 0
 	for i = 1, count do
 		if list[i] ~= "pet" then tCount = tCount + 1 tUnits[tCount] = list[i] end
@@ -286,7 +292,67 @@ function D.CollectThreat()
 			end
 		end
 	end
+	-- 1.2.118: pet rows off: each group pet's or minion's threat counts in its owner's row, as pet damage does on the DPS
+	-- tab. If the owner has no row yet (the pet attacked before its owner), a row under the owner's name is made with the
+	-- pet's threat. Hidden numbers can't be added: a hidden pet is left out, and a hidden owner row stays as it is; if the
+	-- owner has no row and the pet's numbers are hidden, the owner's row gets them untouched.
+	if not D.petRows then
+		for _, x in ipairs(D.PetUnits()) do
+			local pu, ou = x.pet, x.owner
+			if UnitExists(pu) then
+				local isTanking, status, scaled, rawPct, rawThreat = UnitDetailedThreatSituation(pu, mob)
+				if isTanking ~= nil or rawThreat ~= nil or rawPct ~= nil then
+					local owner
+					for k = 1, n do if p.list[k].unit == ou then owner = p.list[k] break end end
+					local petSecret = IsSecret(rawThreat) or IsSecret(scaled) or IsSecret(isTanking) or IsSecret(rawPct)
+					if owner then
+						if not owner.secret and not petSecret and type(rawThreat) == "number" and type(owner.value) == "number" then
+							owner.value = owner.value + rawThreat / D.ThreatDivisor()
+							owner.petFolded = true
+							p.folded = true
+						end
+					else
+						n = n + 1
+						local e = Take(p, n)
+						e.unit, e.order, e.name = ou, count + n, UnitName(ou)
+						if e.name ~= nil and IsSecret(e.name) then e.name = nil end
+						local _, class = UnitClass(ou)
+						e.isPet = false
+						e.class = class or "WARRIOR"
+						local me = (ou == "player")
+						if not me and UnitIsUnit then
+							local same = UnitIsUnit(ou, "player")
+							me = (not IsSecret(same)) and same and true or false
+						end
+						e.isPlayer = me
+						if petSecret then
+							e.secret, e.value, e.pct = true, 0, 0
+							e.rawSecret, e.pctSecret = rawThreat, scaled
+						else
+							e.secret = false
+							e.isTanking = isTanking and true or false
+							e.status = status or 0
+							e.value = (type(rawThreat) == "number") and rawThreat / D.ThreatDivisor() or 0
+							e.pct = (type(scaled) == "number") and scaled or 0
+							e.rawPct = (type(rawPct) == "number") and rawPct or nil
+							e.fromPet = true
+						end
+					end
+				end
+			end
+		end
+	end
 	Trim(p, n)
+	-- 1.2.118: a row that now holds its pet's threat no longer matches the game's scaled %: every plain row's % is
+	-- recalculated from the raw threat, the highest counts as 100% (the existing method below)
+	if p.folded then
+		local top = 0
+		for i = 1, n do local e = p.list[i] if not e.secret and e.value > top then top = e.value end end
+		if top > 0 then
+			for i = 1, n do local e = p.list[i] if not e.secret then e.pct = e.value / top * 100 end end
+		end
+		p.folded = nil
+	end
 	if n > 1 then table.sort(p.list, ByThreat) end
 	-- no scaled % from the game (nobody tanked yet, all 0): the highest raw threat counts as 100%, the rest against it
 	if n > 0 and not p.list[1].secret and p.list[1].pct <= 0 then

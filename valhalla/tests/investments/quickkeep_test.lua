@@ -155,7 +155,7 @@ local b = src:find("I.Scan.RepairQuickNone", 1, true)
 ok(a and b and b > a, "InitDB runs the repair after the 1.2.83 migration")
 
 local toc = assert(io.open(root .. "Valhalla.toc")):read("*a")
-ok(toc:find("## Version: 1.2.117", 1, true) ~= nil, "TOC: version 1.2.84")
+ok(toc:find("## Version: 1.2.118", 1, true) ~= nil, "TOC: version 1.2.84")
 
 print(("\n%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

@@ -91,6 +91,10 @@ local ev
 local GROUP_UNIT = { player = true }
 for i = 1, 4 do GROUP_UNIT["party" .. i] = true end
 for i = 1, 40 do GROUP_UNIT["raid" .. i] = true end
+-- 1.2.118: pets and minions too (pet, partyNpet, raidNpet): a pet fighting before its owner brings the meter up
+GROUP_UNIT.pet = true
+for i = 1, 4 do GROUP_UNIT["party" .. i .. "pet"] = true end
+for i = 1, 40 do GROUP_UNIT["raid" .. i .. "pet"] = true end
 
 function M.OnEvent(_, event, unit)
 	if event == "PLAYER_REGEN_DISABLED" then

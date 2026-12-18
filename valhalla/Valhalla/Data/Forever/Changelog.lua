@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.118", date = "2026-12-17", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aThreat meter and pets|r: when your pet or minion attacks before you do, the Threat tab now shows its threat. With the pets button off, a pet's or minion's threat counts in its owner's row, as its damage does on the DPS tab; if the owner has no threat yet, a row under the owner's name shows the pet's threat. With the pets button on, the pet keeps its own row and nothing is added to the owner, so nothing is counted twice. The meter also comes up when only your pet or minion, or a group member's pet, is fighting.",
+	} },
 	{ version = "1.2.117", date = "2026-12-17", heads = { [1] = "Fixed", }, items = {
 		"|cff6e2c0aPet experience bar background|r: the empty part of the pet bar is see-through again, like the empty part of the player experience bar, and as dark. The player bar draws its background art, which is black at about 60% opacity, so the world shows through darkened. The pet bar drew a lighter background art, black at about 26% opacity, which looked pale on bright scenes, and in 1.2.116 a solid backing that blocked the world. The solid backing is no longer drawn, and the pet bar now draws the same background art as the player bar. That art has rounded ends, so nothing shows outside the rounded border.",
 	} },
