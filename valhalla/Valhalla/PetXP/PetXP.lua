@@ -31,11 +31,20 @@ P.MENU_WIDTH = 257          -- PetPaperDollFrameExpBar: <Size x="257" y="29"/>
 P.FALLBACK_HEIGHT = 12      -- the player's bar height when it can't be read (PetExpStatusBarTemplate is 12 high)
 P.GAP_BELOW = 1             -- px between the player's bar and the pet bar
 P.BUTTON = 18               -- the minimize / expand button
-P.BUTTON_GAP = 2            -- px between the button and the pet bar
+P.BUTTON_GAP = 7            -- px between the button and the pet bar (1.2.111: was 2; moved 5 px left so it no longer touches the bar)
 P.FILL_ATLAS = "UI-HUD-ExperienceBar-Fill-Experience"
 P.BG_ATLAS = "UI-HUD-ExperienceBar-Background"
 P.GREEN = { 0.30, 0.80, 0.30 }   -- only if the pet menu green atlas is missing
-P.GREEN_ATLAS = "common-stat-bar-green"   -- the pet menu bar's fill (ColoredProgressBar ColorType.Green)
+-- 1.2.111: the pet menu bar's fill (ColoredProgressBar ColorType.Green). In Forever's atlas data the art is stored as
+-- "common-stat-bar-green-c60"; the plain name is tried first, as Blizzard's own code uses it.
+P.GREEN_ATLAS = "common-stat-bar-green"
+P.GREEN_ATLAS_C60 = "common-stat-bar-green-c60"
+-- the player's experience bar art in Forever (Camelot atlases): dark background, the frame with rounded ends, dividers
+P.BG_CAMELOT = "ui-hud-experiencebar-background-camelot"
+P.FRAME_CAMELOT = "ui-hud-experiencebar-frame-camelot"
+P.DIVIDER_ATLAS = "ui-hud-experiencebar-divider"
+P.FRAME_W, P.FRAME_CAP = 1020, 14      -- frame atlas width, and the length of each rounded end piece
+P.SECTIONS = 5                        -- 1.2.111: five equal sections, each 20% of the experience needed
 P.TICK_MAX_W = 8                -- a copied piece this narrow and upright is a segment tick
 P.WHITE = "Interface\\Buttons\\WHITE8x8"
 P.PET_ICON = "Interface\\Icons\\Ability_Hunter_Pet_Assist"
@@ -235,100 +244,58 @@ local function HasArt(src)
 	return file ~= nil and file ~= "" and file ~= 0
 end
 
--- 1.2.110: three dividers at 1/4, 2/4 and 3/4 of the pet bar, so it has four equal sections. They use the look of
--- the player's bar's own tick marks when one was found.
-function P.PlaceDividers(tickLook)
+-- 1.2.111: four dividers at 20%, 40%, 60% and 80% of the pet bar, so it has five equal sections of 20% of the
+-- experience needed. They use the player's own divider art.
+function P.PlaceDividers()
 	bar.dividers = bar.dividers or {}
 	local W, H = bar:GetWidth(), bar:GetHeight()
-	for i = 1, 3 do
+	for i = 1, P.SECTIONS - 1 do
 		local d = bar.dividers[i]
 		if not d then
-			d = bar:CreateTexture(nil, "OVERLAY", nil, 3)
+			d = fill:CreateTexture(nil, "OVERLAY", nil, 3)
 			bar.dividers[i] = d
 		end
 		d:ClearAllPoints()
-		local w = 2
-		if tickLook then
-			CopyLook(d, tickLook.tex)
-			w = math.max(1, tickLook.r - tickLook.l)
-			d:SetSize(w, math.min(H, tickLook.t - tickLook.b))
+		if HasAtlas(P.DIVIDER_ATLAS) then
+			d:SetAtlas(P.DIVIDER_ATLAS)
+			d:SetSize(math.max(2, 4 * H / 13), H * 7 / 13)
 		else
-			d:SetColorTexture(0, 0, 0, 0.7)
-			d:SetSize(w, math.max(1, H - 4))
+			d:SetColorTexture(0.45, 0.43, 0.40, 1)
+			d:SetSize(2, math.max(1, H - 4))
 		end
-		d:SetPoint("CENTER", bar, "LEFT", W * i / 4, 0)
+		d:SetPoint("CENTER", bar, "LEFT", W * i / P.SECTIONS, 0)
 		d:Show()
 	end
-	P.STYLE.dividers = 3
+	for i = P.SECTIONS, #bar.dividers do bar.dividers[i]:Hide() end
+	P.STYLE.dividers = P.SECTIONS - 1
+end
+
+-- 1.2.111: the pet bar is drawn with the player's experience bar's own art (the Camelot background and frame, whose
+-- ends are rounded, and the player's divider art), at the pet bar's length, with the pet menu's green fill.
+-- Copying pieces from the live player bar (1.2.109 / 1.2.110) also copied the fill of the hidden artifact power bar,
+-- which drew over the pet bar in tan / gold, and cut the frame's rounded ends square.
+local function Slice(t, l, r)
+	-- texture coordinates within the atlas, left share l to right share r
+	pcall(t.SetTexCoord, t, l, r, 0, 1)
 end
 
 function P.ApplyStyle()
 	if not bar then return 0 end
 	bar.pieces = bar.pieces or {}
 	for _, p in ipairs(bar.pieces) do p:Hide() end
-	local host = rawget(_G, "MainStatusTrackingBarContainer")
-	local hw = host and Num(Call(host.GetWidth, host))
-	local hh = host and Num(Call(host.GetHeight, host))
-	local W = bar:GetWidth()
-	local list = P.HostTextures()
-	local fillTex = PlayerFill()
-	local n = 0
-	local tickLook = nil
-	if hw and hw > 0 then
-		for _, e in ipairs(list) do
-			local src = e.tex
-			if src ~= fillTex and IsTick(e, hh) then
-				if not tickLook then tickLook = e end
-			elseif src ~= fillTex and HasArt(src) then
-				local w = e.r - e.l
-				if w > 0 then
-					n = n + 1
-					local p = bar.pieces[n]
-					if not p then
-						local layer, sub = "OVERLAY", 1
-						if src.GetDrawLayer then local ok, l, sl = pcall(src.GetDrawLayer, src) if ok and l then layer, sub = l, sl or 0 end end
-						p = bar:CreateTexture(nil, layer, nil, sub)
-						bar.pieces[n] = p
-					end
-					p:ClearAllPoints()
-					CopyLook(p, src)
-					local top = e.t - (hh or bar:GetHeight())
-					local h = e.t - e.b
-					local spans = w > hw * 0.5
-					local rightEnd = e.r >= hw - 2
-					if spans then
-						local newR = rightEnd and (W + (e.r - hw)) or math.min(e.r, W)
-						local newL = e.l
-						if newR > newL and newL < W then
-							p:SetPoint("TOPLEFT", bar, "TOPLEFT", newL, top)
-							p:SetSize(newR - newL, h)
-							if newR - newL < w - 0.01 then CropRight(p, src, (newR - newL) / w) end
-							p:Show()
-						end
-					elseif rightEnd and e.l > hw * 0.5 then
-						p:SetPoint("TOPRIGHT", bar, "TOPRIGHT", e.r - hw, top)
-						p:SetSize(w, h)
-						p:Show()
-					else
-						p:SetPoint("TOPLEFT", bar, "TOPLEFT", e.l, top)
-						p:SetSize(w, h)
-						if e.l + w > W then
-							local keep = W - e.l
-							if keep > 0 then p:SetWidth(keep) CropRight(p, src, keep / w) p:Show() end
-						else
-							p:Show()
-						end
-					end
-				end
-			end
-		end
-	end
-	P.STYLE.cloned = n
-	-- 1.2.110: the fill is the pet menu's own green bar art (common-stat-bar-green), not a tint of the player's fill
-	if HasAtlas(P.GREEN_ATLAS) then
-		-- same call Blizzard's widgets use to put an atlas on a status bar
-		fill:SetStatusBarTexture(P.GREEN_ATLAS)
-		P.STYLE.fill = P.GREEN_ATLAS
+	local W, H = bar:GetWidth(), bar:GetHeight()
+
+	-- background: the player's dark bar background
+	if HasAtlas(P.BG_CAMELOT) then bar.bg:SetAtlas(P.BG_CAMELOT) else bar.bg:SetColorTexture(0, 0, 0, 0.6) end
+	bar.bg:Show()
+
+	-- fill: the pet menu's green bar art, untinted
+	local green = nil
+	if HasAtlas(P.GREEN_ATLAS) then green = P.GREEN_ATLAS
+	elseif HasAtlas(P.GREEN_ATLAS_C60) then green = P.GREEN_ATLAS_C60 end
+	if green then
+		fill:SetStatusBarTexture(green)
+		P.STYLE.fill = green
 	else
 		fill:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
 		P.STYLE.fill = "UI-StatusBar tinted"
@@ -337,12 +304,47 @@ function P.ApplyStyle()
 	if t then
 		t:SetAlpha(1)
 		if t.SetDesaturated then pcall(t.SetDesaturated, t, false) end
-		if P.STYLE.fill == P.GREEN_ATLAS then t:SetVertexColor(1, 1, 1) else t:SetVertexColor(P.GREEN[1], P.GREEN[2], P.GREEN[3]) end
+		if green then
+			-- make sure the atlas is on the fill texture itself
+			if t.SetAtlas and t.GetAtlas and not Call(t.GetAtlas, t) then pcall(t.SetAtlas, t, green) end
+			t:SetVertexColor(1, 1, 1)
+		else
+			t:SetVertexColor(P.GREEN[1], P.GREEN[2], P.GREEN[3])
+		end
 	end
-	P.PlaceDividers(tickLook)
+
+	-- frame: left rounded end, stretched middle, right rounded end
+	bar.frame = bar.frame or {}
+	if HasAtlas(P.FRAME_CAMELOT) then
+		local capPx = P.FRAME_CAP * (H / 13)
+		capPx = math.max(6, math.min(capPx, W / 4))
+		local share = P.FRAME_CAP / P.FRAME_W
+		local L, M, R = bar.frame[1], bar.frame[2], bar.frame[3]
+		if not L then
+			L = fill:CreateTexture(nil, "OVERLAY", nil, 2)
+			M = fill:CreateTexture(nil, "OVERLAY", nil, 2)
+			R = fill:CreateTexture(nil, "OVERLAY", nil, 2)
+			bar.frame[1], bar.frame[2], bar.frame[3] = L, M, R
+		end
+		for _, f in ipairs({ L, M, R }) do f:SetAtlas(P.FRAME_CAMELOT) f:ClearAllPoints() f:Show() end
+		L:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, 0) L:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", 0, 0) L:SetWidth(capPx)
+		Slice(L, 0, share)
+		R:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, 0) R:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 0, 0) R:SetWidth(capPx)
+		Slice(R, 1 - share, 1)
+		M:SetPoint("TOPLEFT", L, "TOPRIGHT", 0, 0) M:SetPoint("BOTTOMRIGHT", R, "BOTTOMLEFT", 0, 0)
+		Slice(M, share, 1 - share)
+		P.STYLE.how = "player bar art"
+	else
+		for _, f in ipairs(bar.frame) do f:Hide() end
+		P.STYLE.how = "fallback"
+	end
+
+	-- the player's text style, read from the player bar if it can be read
+	if not P.STYLE.font then P.HostTextures() end   -- reads the player bar's text font into P.STYLE.font
 	if P.STYLE.font and text.SetFont then pcall(text.SetFont, text, P.STYLE.font[1], P.STYLE.font[2], P.STYLE.font[3]) end
-	if n == 0 then bar.bg:Show() P.STYLE.how = "fallback" else bar.bg:Hide() P.STYLE.how = "copied from the player's bar" end
-	return n
+	P.PlaceDividers(nil)
+	P.STYLE.cloned = 0
+	return 0
 end
 
 local function Build()
@@ -360,21 +362,13 @@ local function Build()
 	text = bar:CreateFontString(nil, "OVERLAY", "TextStatusBarText")
 	text:SetPoint("CENTER", bar, "CENTER", 0, 1)
 	bar.text = text
+	-- 1.2.111: no tooltip. Hovering shows the numbers on the bar, "XP: 10/2525", like the player's bar; they go away
+	-- when the mouse leaves.
 	bar:SetScript("OnEnter", function(self)
 		self.hover = true
-		text:Show()
-		local cur, need = P.ReadXP()
-		if not cur or not GameTooltip then return end
-		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		local name = UnitName and UnitName("pet")
-		if name then GameTooltip:AddLine(name, 1, 0.82, 0) end
-		local lvl = UnitLevel and Num(UnitLevel("pet"))
-		if lvl then GameTooltip:AddLine(L["Level %d"]:format(lvl), 1, 1, 1) end
-		local pct = need > 0 and math.floor(cur / need * 100) or 0
-		GameTooltip:AddLine(L["Experience: %d / %d (%d%%)"]:format(cur, need, pct), 1, 1, 1)
-		GameTooltip:Show()
+		P.UpdateText()
 	end)
-	bar:SetScript("OnLeave", function(self) self.hover = nil P.Refresh() if GameTooltip then GameTooltip:Hide() end end)
+	bar:SetScript("OnLeave", function(self) self.hover = nil P.UpdateText() end)
 
 	-- 1.2.109: the toggle button, styled like the Threat & DPS Meter's pets and minions button (Meter/View.lua,
 	-- Valhalla look): pet icon inside a 1 px edge and dark backdrop; expanded = colour icon, gold edge and glow;
@@ -473,6 +467,13 @@ local function Place()
 	P.ApplyButton()
 end
 
+function P.UpdateText()
+	if not bar or not text then return end
+	local cur, need = P.curXP, P.needXP
+	if cur and need then text:SetText(("XP: %d/%d"):format(cur, need)) end
+	text:SetShown(bar.hover and true or false)
+end
+
 function P.Refresh()
 	if not bar then
 		if not P.IsOn() then return end
@@ -484,10 +485,8 @@ function P.Refresh()
 	Place()
 	fill:SetMinMaxValues(0, need)
 	fill:SetValue(math.max(0, math.min(cur, need)))
-	local showText = true
-	if GetCVarBool then local ok, v = pcall(GetCVarBool, "xpBarText") if ok then showText = v and true or false end end
-	text:SetText(("%d / %d"):format(cur, need))
-	text:SetShown(showText or bar.hover and true or false)
+	P.curXP, P.needXP = cur, need
+	P.UpdateText()
 	button:Show()
 	bar:SetShown(not P.IsMinimized())
 end

@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.111", date = "2026-12-17", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aPet experience bar|r: looks and acts like the player's experience bar, except it is green and has five sections. It no longer copies pieces from the live player bar, which had also copied the tan fill of the hidden artifact power bar over the pet bar; it now draws the player's own bar background, frame with rounded ends and divider art, and the fill is the pet menu's green bar art. Four dividers at 20, 40, 60 and 80 percent make five equal sections. The toggle button sits 5 px further left, so it no longer touches the bar. Hovering the pet bar no longer shows a tooltip; instead the numbers show on the bar as "XP: 10/2525", like the player's bar, and go away when the mouse leaves.",
+	} },
 	{ version = "1.2.110", date = "2026-12-17", heads = { [1] = "Fixed", }, items = {
 		"|cff6e2c0aPet experience bar|r: the fill is now the green bar art of the Character window's pet menu, instead of the brown-gold it showed. The player bar's segment marks are no longer copied, so no marks run past the pet bar; the pet bar has three dividers at a quarter, a half and three quarters, making four equal sections. The pet bar cuts off anything that would draw past its ends. The white outline around the pet bar and the toggle button is gone: copied pieces with no art, which drew as white rectangles, are left out, and the toggle button's edge and backdrop get their colours directly.",
 	} },
