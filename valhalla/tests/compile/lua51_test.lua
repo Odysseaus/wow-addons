@@ -1,4 +1,4 @@
--- 1.2.114: every Lua file of the addon must compile under Lua 5.1, the version WoW uses. 1.2.111 shipped a
+-- 1.2.115: every Lua file of the addon must compile under Lua 5.1, the version WoW uses. 1.2.111 shipped a
 -- Changelog.lua that did not compile (plain quotes inside a quoted text), and no test noticed.
 local here = (arg[0] or ""):match("^(.*[/\\])") or "./"
 local root = arg[1] or (here .. "../../Valhalla/")

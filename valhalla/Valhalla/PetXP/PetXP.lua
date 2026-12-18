@@ -53,6 +53,10 @@ P.SHADE = "Interface\\AddOns\\Valhalla\\Media\\Textures\\PetXPShade.tga"
 P.ROUND_MASK = "Interface\\AddOns\\Valhalla\\Media\\Textures\\PetXPRoundMask.tga"   -- 1.2.114: opaque copy of the rounded background shape
 -- 1.2.114: the player bar fill sits inside its frame: STATUS_BAR_SIZE_ADJUSTMENT 3 smaller, placed at BOTTOMLEFT (1, 2)
 P.FILL_INSET = { left = 1, right = 2, bottom = 2, top = 1 }
+-- 1.2.115: the player bar's border is the same frame art, but drawn darker and browner than the art itself.
+-- Tint measured from his screenshot: player border about (108, 98, 87), the same art on the pet bar about (127, 125, 120)
+P.FRAME_TINT = { 108 / 127, 98 / 125, 87 / 120 }
+P.PLAYER_W = 1192             -- STATUS_BAR_CONTAINER_WIDTH
 P.SECTIONS = 5                        -- 1.2.111: five equal sections, each 20% of the experience needed
 P.TICK_MAX_W = 8                -- a copied piece this narrow and upright is a segment tick
 P.WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -327,7 +331,9 @@ function P.ApplyStyle()
 			bar.back:SetPoint("TOPLEFT", bar, "TOPLEFT", cap, 0)
 			bar.back:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -cap, 0)
 		end
-		bar.back:Show()
+		-- 1.2.115: no opaque backing. The player's empty bar is only the translucent background art over the world,
+		-- so it changes with the scene; the fixed backing made the pet bar lighter and browner than the player's.
+		bar.back:Hide()
 	end
 	if HasAtlas(P.BG_CAMELOT) then bar.bg:SetAtlas(P.BG_CAMELOT) else bar.bg:SetColorTexture(0, 0, 0, 0.6) end
 	bar.bg:Show()
@@ -374,13 +380,24 @@ function P.ApplyStyle()
 			R = fill:CreateTexture(nil, "OVERLAY", nil, 2)
 			bar.frame[1], bar.frame[2], bar.frame[3] = L, M, R
 		end
-		for _, f in ipairs({ L, M, R }) do f:SetAtlas(P.FRAME_CAMELOT) f:ClearAllPoints() f:Show() end
+		for _, f in ipairs({ L, M, R }) do
+			f:SetAtlas(P.FRAME_CAMELOT) f:ClearAllPoints() f:Show()
+			f:SetVertexColor(P.FRAME_TINT[1], P.FRAME_TINT[2], P.FRAME_TINT[3])
+			f:SetAlpha(1)
+		end
 		L:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, 0) L:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", 0, 0) L:SetWidth(capPx)
 		Slice(L, 0, share)
 		R:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, 0) R:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 0, 0) R:SetWidth(capPx)
 		Slice(R, 1 - share, 1)
 		M:SetPoint("TOPLEFT", L, "TOPRIGHT", 0, 0) M:SetPoint("BOTTOMRIGHT", R, "BOTTOMLEFT", 0, 0)
-		Slice(M, share, 1 - share)
+		-- 1.2.115: the frame art has a lighter band in its middle. The player's bar is long, so the part above the
+		-- pet bar is the darker left part of the art; stretching the whole art over the short pet bar put the light
+		-- band on it. The middle uses the same stretch as the player's bar, cut where the pet bar ends.
+		local host = rawget(_G, "MainStatusTrackingBarContainer")
+		local pw = host and host.GetWidth and Num(host:GetWidth()) or nil
+		if not pw or pw < W then pw = P.PLAYER_W end
+		local midEnd = (W - capPx) / pw
+		Slice(M, share, math.max(share, math.min(1 - share, midEnd)))
 		P.STYLE.how = "player bar art"
 	else
 		for _, f in ipairs(bar.frame) do f:Hide() end

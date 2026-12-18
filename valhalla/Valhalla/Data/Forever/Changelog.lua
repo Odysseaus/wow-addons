@@ -4,6 +4,10 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.115", date = "2026-12-17", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aPet experience bar background|r: the empty part of the pet bar now matches the empty part of the player experience bar. The player bar draws only its see-through background art over the world, so its empty part changes with the scene behind it. The pet bar had a fixed dark backing, which looked lighter and browner. The backing is no longer drawn, so the pet bar shows the same background art over the world.",
+		"|cff6e2c0aPet experience bar border|r: the border now matches the colour of the player bar border. The same frame art is used, tinted to the darker, browner colour of the player border. The art also has a lighter band in its middle, which showed on the short pet bar because the whole art was stretched over it; the middle of the pet border now uses the same part of the art as the player bar directly above it.",
+	} },
 	{ version = "1.2.114", date = "2026-12-17", heads = { [1] = "Fixed", }, items = {
 		"|cff6e2c0aPet experience bar background|r: the empty part of the pet bar is dark again, like the empty part of the player experience bar. In 1.2.113 the dark backing was cut to the rounded shape with the background art, which is only partly opaque, so the backing became see-through and the empty bar looked lighter. It is now cut with an opaque copy of the same rounded shape.",
 		"|cff6e2c0aPet experience bar numbers|r: the numbers shown when hovering the pet bar are drawn on top of the green fill and its shading, so all of them can be read, like on the player bar. Before, they were drawn behind the fill and only the part past the green showed.",

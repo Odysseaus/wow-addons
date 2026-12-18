@@ -79,6 +79,7 @@ function Frame:AddMaskTexture(m) self._masks = self._masks or {} table.insert(se
 function Frame:SetBlendMode(m) self._blend = m end
 function Frame:SetFrameLevel(l) self._level = l end
 function Frame:GetFrameLevel() return self._level or ((self._parent and self._parent.GetFrameLevel and self._parent:GetFrameLevel() or 0) + 1) end
+function Frame:SetTexCoord(...) self._tc = { ... } end
 UIParent = New("Frame")
 C_AddOns = { GetAddOnMetadata = function() return "1.2.108" end }
 C_Texture = { GetAtlasInfo = function() return {} end }
@@ -117,9 +118,9 @@ ok(mod.enabled ~= false or mod.db.enabled ~= false, "module starts (its option i
 local function read(rel) local f = assert(io.open(root .. rel, "rb")) local s = f:read("*a") f:close() return s end
 local src = read("PetXP/PetXP.lua")
 ok(not src:find("SetSelectedQuest") and not src:find("SelectQuestLogEntry"), "never selects a quest")
-ok(read("Valhalla.toc"):find("## Version: 1.2.114", 1, true) ~= nil, "toc version 1.2.114")
+ok(read("Valhalla.toc"):find("## Version: 1.2.115", 1, true) ~= nil, "toc version 1.2.115")
 ok(read("Valhalla.toc"):find("PetXP\\PetXP.lua", 1, true) ~= nil, "toc loads PetXP")
-ok(read("Data/Forever/Changelog.lua"):find('version = "1.2.114"', 1, true) ~= nil, "changelog 1.2.114")
+ok(read("Data/Forever/Changelog.lua"):find('version = "1.2.115"', 1, true) ~= nil, "changelog 1.2.115")
 local xml = io.open("/workspace/wus/Interface/AddOns/Blizzard_UIPanels_Game/Camelot/PaperDollFrame.xml")
 if xml then local x = xml:read("*a") xml:close()
 	local w = x:match('<Frame name="PetPaperDollFrameExpBar".-<Size x="(%d+)"')
@@ -200,7 +201,7 @@ sb:GetStatusBarTexture()._tex = "playerfill"
 xpbar._regions = { T(100, 116, "leftcap"), T(116, 1276, "borderstrip"), T(1276, 1292, "rightcap") }
 P.Refresh()
 bar, button = P.Frames()
-ok(P.STYLE.cloned == 0, "1.2.114: nothing is copied from the live player bar", P.STYLE.cloned)
+ok(P.STYLE.cloned == 0, "1.2.115: nothing is copied from the live player bar", P.STYLE.cloned)
 local shown = {}
 for _, p in ipairs(bar.pieces) do if p:IsShown() then shown[p._tex] = p end end
 local rp = shown.rightcap and shown.rightcap._points[1]
@@ -218,7 +219,7 @@ button._scripts.OnEnter(button)
 ok(queued and queued[1] == 2.0, "tooltip waits 2 seconds", queued and queued[1])
 
 
--- 1.2.114 checks kept where still valid
+-- 1.2.115 checks kept where still valid
 ok(bar._clips == true, "pet bar clips anything past its ends")
 for k = 1, 4 do
 	local c = button.edge[k]._color
@@ -226,7 +227,7 @@ for k = 1, 4 do
 end
 ok(button.bg._color and button.bg._color[1] < 0.2, "button backdrop is dark")
 
--- 1.2.114
+-- 1.2.115
 ok(bar.dividers and #bar.dividers == 4, "four dividers", bar.dividers and #bar.dividers)
 for i = 1, 4 do
 	local d = bar.dividers and bar.dividers[i]
@@ -273,16 +274,8 @@ ok(bar.text:GetText() == "XP: 10/2525", "text reads XP: 10/2525", bar.text:GetTe
 ok(bar:GetHeight() == 13, "pet bar height equals the player bar height", bar:GetHeight())
 
 
--- 1.2.114
-ok(bar.back and bar.back._color and bar.back._color[4] == 1, "dark backing under the background is opaque")
-do
-	local c = bar.back and bar.back._color
-	if c then
-		local a = 66 / 255
-		local r, g, b = c[1] * 255 * (1 - a), c[2] * 255 * (1 - a), c[3] * 255 * (1 - a)
-		ok(math.abs(r - 86) < 3 and math.abs(g - 55) < 3 and math.abs(b - 50) < 3, "backing plus the 26% black background art matches the player's empty bar (about 86, 55, 50)", ("%.0f %.0f %.0f"):format(r, g, b))
-	end
-end
+-- 1.2.115
+ok(bar.back and not bar.back:IsShown(), "1.2.115: no fixed backing, the empty pet bar is the player background art over the world")
 -- a bigger text elsewhere on the player bar must not be copied
 local big = New("FontString") big._font = { "Fonts\\FRIZQT__.TTF", 18, "" }
 xpbar._regions[#xpbar._regions + 1] = big
@@ -300,7 +293,7 @@ P.Refresh()
 ok(P.STYLE.text == "TextStatusBarText" and bar.text._fontObject == "TextStatusBarText", "without a readable player text, the TextStatusBarText font object is used", P.STYLE.text)
 
 
--- 1.2.114
+-- 1.2.115
 do
 	local d = bar.dividers[1]
 	local k = bar:GetHeight() / 17
@@ -328,7 +321,7 @@ do
 	ok(fill_of(bar)._atlas == "common-stat-bar-green", "fill is still the pet menu green")
 end
 
--- 1.2.114
+-- 1.2.115
 do
 	local psb
 	for _, c in ipairs(bar._kids or {}) do if c._kind == "StatusBar" then psb = c end end
@@ -350,6 +343,19 @@ do
 	local f = io.open(root .. "Media/Textures/PetXPRoundMask.tga", "rb")
 	ok(f ~= nil, "rounded mask file is in the addon")
 	if f then f:close() end
+end
+-- 1.2.115 border
+do
+	local M = bar.frame and bar.frame[2]
+	local tc = M and M._tc
+	ok(tc and math.abs(tc[1] - 14 / 1020) < 0.001, "border middle starts after the left rounded end", tc and tc[1])
+	ok(tc and tc[2] < 0.3 and tc[2] > 0.15, "border middle uses the left part of the art above the pet bar, not the lighter middle band", tc and tc[2])
+	for i = 1, 3 do
+		local f = bar.frame[i]
+		local v = f and f._vc
+		ok(v and math.abs(v[1] - 108 / 127) < 0.01 and math.abs(v[2] - 98 / 125) < 0.01 and math.abs(v[3] - 87 / 120) < 0.01, "border piece " .. i .. " is tinted to the player border colour", v and table.concat(v, ","))
+	end
+	ok(bar.bg:IsShown() and bar.bg._atlas == "ui-hud-experiencebar-background-camelot", "empty background is the player bar background art")
 end
 print(("\n%d passed, %d failed"):format(pass, fail))
 if fail > 0 then os.exit(1) end
