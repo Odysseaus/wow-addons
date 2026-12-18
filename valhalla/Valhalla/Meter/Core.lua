@@ -462,6 +462,50 @@ local function BreakdownLines(st, s)
 	return out
 end
 
+-- 1.2.121: diagnostic only. In combat the DPS source GUID can be hidden, so the breakdown above is not asked for.
+-- Ask again for the local player's breakdown with the readable UnitGUID("player"), the same API. Records only whether
+-- the call worked, whether the result is empty, and for each spell whether its values are hidden (never compared or added).
+local function HiddenGuidBreakdownLines(st, s)
+	local out = {}
+	local tag = "      1.2.121 breakdown by UnitGUID(player): "
+	if not s.isLocalPlayer then return out end
+	if not (s.sourceGUID ~= nil and Sec(s.sourceGUID)) then return out end
+	if not (C_DamageMeter and C_DamageMeter.GetCombatSessionSourceFromType) then out[1] = tag .. "breakdown API not available" return out end
+	local okG, pg = pcall(UnitGUID, "player")
+	if not okG or pg == nil or Sec(pg) then out[1] = tag .. "UnitGUID(player) not readable (" .. Txt(pg) .. ")" return out end
+	local ok, ss = pcall(C_DamageMeter.GetCombatSessionSourceFromType, st, (Enum and Enum.DamageMeterType and Enum.DamageMeterType.DamageDone) or 0, pg, nil)
+	if not ok then out[1] = tag .. "call failed: " .. Txt(ss) return out end
+	if ss == nil then out[1] = tag .. "call ok, result nil" return out end
+	if type(ss) ~= "table" then out[1] = tag .. "call ok, result is " .. type(ss) return out end
+	if type(issecrettable) == "function" then
+		local okS, isSec = pcall(issecrettable, ss)
+		if okS and isSec then out[1] = tag .. "call ok, result is a hidden table" return out end
+	end
+	local spells = ss.combatSpells
+	if spells == nil then out[1] = tag .. "call ok, result has no spell list (nil)" return out end
+	if type(spells) ~= "table" then out[1] = tag .. "call ok, spell list is " .. type(spells) return out end
+	if type(issecrettable) == "function" then
+		local okS, isSec = pcall(issecrettable, spells)
+		if okS and isSec then out[1] = tag .. "call ok, spell list is a hidden table" return out end
+	end
+	local count = #spells
+	out[1] = tag .. "call ok, " .. count .. " spells" .. (count == 0 and " (empty)" or "") .. ", total=" .. Txt(ss.totalAmount)
+	for j, sp in ipairs(spells) do
+		if type(sp) ~= "table" then
+			out[#out + 1] = string.format("      .%d not a table (%s)", j, type(sp))
+		else
+			local cn = sp.creatureName
+			local readable = cn ~= nil and not Sec(cn) and type(cn) == "string"
+			local det = type(sp.combatSpellDetails) == "table" and sp.combatSpellDetails or {}
+			out[#out + 1] = string.format("      .%d spell=%s amount hidden=%s creatureName readable=%s%s | isPet=%s",
+				j, Txt(sp.spellID), tostring(Sec(sp.totalAmount)), tostring(readable),
+				readable and (" (" .. (cn == "" and "empty" or cn) .. ")") or (cn ~= nil and (" (" .. Txt(cn) .. ")") or " (nil)"),
+				Txt(det.isPet))
+		end
+	end
+	return out
+end
+
 function M.Diag()
 	local db = DB()
 	local out = {}
@@ -470,7 +514,7 @@ function M.Diag()
 	add(string.format("settings: enabled=%s locked=%s test=%s combatOnly=%s tab=%s session=%s | example bars showing=%s | in combat=%s",
 		Txt(db.enabled), Txt(db.locked), Txt(db.test), Txt(db.combatOnly), Txt(db.tab), Txt(db.session), Txt(M.UseSample()),
 		Txt(UnitAffectingCombat and UnitAffectingCombat("player"))))
-	add("pet rows toggle: petRows=" .. Txt(M.PetRowsOn()) .. " (per character, 1.2.120)")
+	add("pet rows toggle: petRows=" .. Txt(M.PetRowsOn()) .. " (per character, 1.2.121)")
 	add(string.format("group: IsInGroup=%s IsInRaid=%s GetNumGroupMembers=%s | issecretvalue present=%s",
 		Txt(Call(IsInGroup)), Txt(Call(IsInRaid)), Txt(Call(GetNumGroupMembers)), Txt(type(issecretvalue) == "function")))
 	local roster = Roster()
@@ -494,11 +538,18 @@ function M.Diag()
 				-- 1.2.103: the source's spell breakdown: which spells the game marks as a pet/minion (creatureName, isPet)
 				local okB, bl = pcall(BreakdownLines, st, s)
 				if okB then for _, b in ipairs(bl) do add(b) end else add("      breakdown could not be read: " .. Txt(bl)) end
+				-- 1.2.121: diagnostic only: the local player's breakdown by UnitGUID("player") when the source GUID is hidden
+				local okH, hl = pcall(HiddenGuidBreakdownLines, st, s)
+				if okH then for _, b in ipairs(hl) do add(b) end else add("      1.2.121 breakdown by UnitGUID(player): could not be read: " .. Txt(hl)) end
 			end
 		end
 		local p = D.CollectDPS(which)
 		local names = {}
-		for i = 1, p.n do names[#names + 1] = Txt(p.list[i].name) end
+		for i = 1, p.n do
+			local e = p.list[i]
+			-- 1.2.121: flags per row: isPlayer, isPet, secret
+			names[#names + 1] = string.format("%s {isPlayer=%s isPet=%s secret=%s}", Txt(e.name), tostring(e.isPlayer == true), tostring(e.isPet == true), tostring(e.secret == true))
+		end
 		add(string.format("  rows shown for %s: %d [%s] dropped=%s total=%s", which, p.n, table.concat(names, ", "), Txt(p.dropped), Txt(p.total)))
 	end
 	-- 1.2.103: threat of each group pet unit on the Threat tab's mob

@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.121", date = "2026-12-18", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aMeter diagnostic|r: /vmeter diag now also asks for your spell breakdown during combat when the damage source GUID is hidden, using your readable unit GUID, and records whether the call works and whether each spell amount and pet name can be read. Each row in the rows-shown line now lists whether it is you, a pet, and whether its numbers are hidden. Nothing the meter shows changes.",
+	} },
 	{ version = "1.2.120", date = "2026-12-18", heads = { [1] = "Fixed", [2] = "Changed", }, items = {
 		"|cff6e2c0aDPS meter and pets|r: with the pets button on, your own row now shows on the DPS tab beside your pet's or minion's row during combat. Before, during combat the pet could be folded away or only the pet's row showed, and your row appeared only after combat was over. Your row shows 0 until the game lists damage for you. With the pets button off, the pet still counts in its owner's row, as before. The Threat tab is unchanged.",
 		"|cff6e2c0aPets button per character|r: the meter's pets button is now saved for each character. The first time a character loads 1.2.120, it takes the setting it had before, so nothing flips on its own.",

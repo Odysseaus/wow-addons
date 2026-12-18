@@ -683,7 +683,7 @@ ok(sect:find("MM.OnChange", 1, true) and sect:find("page.meterLock", 1, true), "
 local themes = M.Themes()
 ok(#themes == 3 and themes[1][1] == "valhalla" and themes[2][1] == "dungeonfire" and themes[3][1] == "emberforge", "three themes: Valhalla first, then Dungeon Fire and Ember Forge")
 local toc = read("Valhalla.toc")
-ok(toc:find("## Version: 1.2.120", 1, true) ~= nil, "TOC: version 1.2.88")
+ok(toc:find("## Version: 1.2.121", 1, true) ~= nil, "TOC: version 1.2.88")
 local a0 = toc:find("Meter\\Layout.lua", 1, true)
 local a1, a2, a3, api = toc:find("Meter\\Data.lua", 1, true), toc:find("Meter\\View.lua", 1, true), toc:find("Meter\\Core.lua", 1, true), toc:find("API.lua", 1, true)
 ok(a0 and a1 and a2 and a3 and a0 < a1 and a1 < a2 and a2 < a3 and api < a1 and a3 < toc:find("Init.lua", 1, true), "TOC: the meter's files load after API.lua and before Init.lua")
@@ -974,7 +974,7 @@ do
 	end
 	local toc2 = read("Valhalla.toc")
 	local maj, min, pat = toc2:match("## Version: (%d+)%.(%d+)%.(%d+)")
-	ok(maj == "1" and min == "2" and pat == "120" and #pat == 3, "TOC version 1.2.120: three-digit patch read whole", toc2:match("## Version: [^\n]*"))
+	ok(maj == "1" and min == "2" and pat == "121" and #pat == 3, "TOC version 1.2.121: three-digit patch read whole", toc2:match("## Version: [^\n]*"))
 	ok(ns.MeterLayout.emberforge.tabs.x >= 40, "Ember Forge: tabs stay moved right, clear of the bigger reset button")
 	-- 1.2.101: the visible reset glyph: Blizzard's refresh arrow (fills its texture), drawn at 78% of the button,
 	-- so its visible height matches the padlock glyph (~72% of its button); the old rotation button's arrow was ~22%
@@ -1686,6 +1686,96 @@ do
 	mod.db = savedDb
 	mod.char = savedChar
 	M.SetPetRows(false)
+end
+
+--------------------------------------------------------------------------------
+-- 1.2.121: diagnostic only: breakdown by UnitGUID("player") when the source GUID is hidden; row flags in rows-shown
+--------------------------------------------------------------------------------
+do
+	local S = Secret
+	local function src(name, guid, amt, me, cls) return { name = name, sourceGUID = guid, classFilename = cls or "HUNTER", totalAmount = amt, amountPerSecond = 1, isLocalPlayer = me or false } end
+	local function spell(id, amt, cn) return { spellID = id, totalAmount = amt, amountPerSecond = 1, creatureName = cn or "", combatSpellDetails = { isPet = false, isMob = false, unitName = "" } } end
+	local calls, reply, fail = {}, nil, false
+	C_DamageMeter.GetCombatSessionSourceFromType = function(st, mt, guid, cid)
+		calls[#calls + 1] = { st = st, guid = guid, cid = cid }
+		if fail then error("breakdown refused") end
+		return reply
+	end
+	local function diag()
+		ValhallaDB.meterDiag = {}
+		M.Slash("diag")
+		return table.concat(ValhallaDB.meterDiag[1], "\n")
+	end
+	local function names(p) local t = {} for i = 1, p.n do t[#t + 1] = tostring(p.list[i].name) end return table.concat(t, ",") end
+	M.SetTest(false) M.SetLocked(true) M.SetTab("dps") M.SetSession("current")
+	inRaid, inGroup, members = false, false, 1
+	U.party1, U.party2, U.party1pet = nil, nil, nil
+	U.player = { name = "Darlocklinn", class = "HUNTER", guid = "Player-6934-001B04A6", combat = true }
+	U.pet = { name = "Boar", guid = "Pet-1", combat = true }
+	M.SetPetRows(true)
+
+	-- the real in-combat diag of 2026-12-18 17:50:49: one source, you, name and GUID hidden
+	local hidden = { totalAmount = S(312), maxAmount = S(312), combatSources = { src(S("Darlocklinn Thunderbuns"), S("Player-6934-001B04A6"), S(312), true) } }
+	sessions[1][0], sessions[0][0] = hidden, hidden
+	reply = { totalAmount = S(312), combatSpells = { spell(6603, S(141), "Boar"), spell(75, S(137)), spell(13549, S(34)) } }
+	calls = {}
+	local txt = diag()
+	ok(txt:find("breakdown: no readable GUID or creature ID", 1, true) ~= nil, "1.2.121 diag: hidden source GUID: the old breakdown line stays as it was")
+	local asked = 0
+	for _, c in ipairs(calls) do if c.guid == "Player-6934-001B04A6" then asked = asked + 1 end end
+	ok(asked == 2, "1.2.121 diag: hidden source GUID: the breakdown is asked with UnitGUID(player), once for Overall and once for Current", asked)
+	ok(txt:find("1.2.121 breakdown by UnitGUID(player): call ok, 3 spells, total=<secret>", 1, true) ~= nil, "1.2.121 diag: call ok and spell count recorded", txt)
+	ok(txt:find(".1 spell=6603 amount hidden=true creatureName readable=true (Boar)", 1, true) ~= nil, "1.2.121 diag: pet spell: amount hidden, creatureName readable and shown")
+	ok(txt:find(".2 spell=75 amount hidden=true creatureName readable=true (empty)", 1, true) ~= nil, "1.2.121 diag: own spell: amount hidden, empty creatureName readable")
+	ok(txt:find("rows shown for current: 1 [<secret> {isPlayer=true isPet=false secret=true}]", 1, true) ~= nil, "1.2.121 diag: rows-shown lists isPlayer, isPet and secret for the one hidden row", txt:match("rows shown for current:[^\n]*"))
+
+	-- creatureName hidden: recorded as not readable, never compared
+	reply = { totalAmount = S(312), combatSpells = { spell(6603, S(141), S("Boar")) } }
+	txt = diag()
+	ok(txt:find("creatureName readable=false (<secret>)", 1, true) ~= nil, "1.2.121 diag: hidden creatureName recorded as not readable", txt:match("[^\n]*creatureName readable[^\n]*"))
+
+	-- nil and empty results
+	reply = nil
+	txt = diag()
+	ok(txt:find("UnitGUID(player): call ok, result nil", 1, true) ~= nil, "1.2.121 diag: nil result recorded")
+	reply = { totalAmount = S(0), combatSpells = {} }
+	txt = diag()
+	ok(txt:find("UnitGUID(player): call ok, 0 spells (empty)", 1, true) ~= nil, "1.2.121 diag: empty spell list recorded")
+	reply = { totalAmount = S(0) }
+	txt = diag()
+	ok(txt:find("call ok, result has no spell list (nil)", 1, true) ~= nil, "1.2.121 diag: missing spell list recorded")
+
+	-- call fails
+	fail = true
+	txt = diag()
+	fail = false
+	ok(txt:find("UnitGUID(player): call failed:", 1, true) ~= nil, "1.2.121 diag: failed call recorded")
+
+	-- UnitGUID(player) hidden: not passed on
+	reply = { totalAmount = S(312), combatSpells = { spell(6603, S(141), "Boar") } }
+	U.player.guid = S("Player-6934-001B04A6")
+	calls = {}
+	txt = diag()
+	ok(txt:find("UnitGUID(player) not readable", 1, true) ~= nil and #calls == 0, "1.2.121 diag: hidden UnitGUID(player): breakdown not asked", #calls)
+	U.player.guid = "Player-6934-001B04A6"
+
+	-- readable GUID: no extra lookup
+	local plain = { totalAmount = 312, maxAmount = 312, combatSources = { src("Darlocklinn Thunderbuns", "Player-6934-001B04A6", 312, true) } }
+	sessions[1][0], sessions[0][0] = plain, plain
+	txt = diag()
+	ok(txt:find("1.2.121 breakdown by UnitGUID(player)", 1, true) == nil, "1.2.121 diag: readable source GUID: no extra breakdown lookup")
+
+	-- hidden GUID on someone else's source: not asked with your GUID
+	local other = { totalAmount = S(10), maxAmount = S(10), combatSources = { src(S("Other"), S("X-9"), S(10), false) } }
+	sessions[1][0], sessions[0][0] = other, other
+	txt = diag()
+	ok(txt:find("1.2.121 breakdown by UnitGUID(player)", 1, true) == nil, "1.2.121 diag: hidden GUID on another player's source: not asked with your GUID")
+
+	-- display unchanged: the meter rows for the in-combat case are the same as 1.2.120
+	sessions[1][0], sessions[0][0] = hidden, hidden
+	local p = M.Collect()
+	ok(p.n == 1 and p.list[1].isPlayer and not p.list[1].isPet, "1.2.121 display unchanged: in combat, pets on, one row (you), as in 1.2.120", names(p))
+	reply = nil
 end
 
 print(("\n%d passed, %d failed"):format(pass, fail))
