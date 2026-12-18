@@ -342,6 +342,35 @@ function D.CollectThreat()
 			end
 		end
 	end
+	-- 1.2.119: pet rows on: a player whose pet or minion has a threat row, but who has no threat row of their own (the
+	-- game gave no threat for them), still gets their own row, at 0, beside the pet's row. Nothing from the pet is added.
+	if D.petRows and petOf then
+		for _, x in ipairs(D.PetUnits()) do
+			local ou, pu = x.owner, x.pet
+			local hasOwner, petShown = false, false
+			for k = 1, n do
+				if p.list[k].unit == ou then hasOwner = true end
+				if p.list[k].unit == pu and p.list[k].isPet then petShown = true end
+			end
+			if not hasOwner and petShown and UnitExists(ou) then
+				n = n + 1
+				local e = Take(p, n)
+				e.unit, e.order, e.name = ou, count + n, UnitName(ou)
+				local _, class = UnitClass(ou)
+				e.isPet = false
+				e.class = class or "WARRIOR"
+				local me = (ou == "player")
+				if not me and UnitIsUnit then
+					local same = UnitIsUnit(ou, "player")
+					me = (not IsSecret(same)) and same and true or false
+				end
+				e.isPlayer = me
+				e.secret = false
+				e.isTanking, e.status, e.value, e.pct = false, 0, 0, 0
+				e.zeroRow = true
+			end
+		end
+	end
 	Trim(p, n)
 	-- 1.2.118: a row that now holds its pet's threat no longer matches the game's scaled %: every plain row's % is
 	-- recalculated from the raw threat, the highest counts as 100% (the existing method below)

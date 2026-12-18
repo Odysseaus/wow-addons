@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.119", date = "2026-12-18", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aThreat meter and pets|r: with the pets button on, your own row now shows on the Threat tab beside your pet's or minion's row during combat. Before, if the game gave no threat for you, only the pet's row showed until combat was over. Your row shows 0 until the game gives threat for you, and then your own threat. Nothing from the pet is added to your row. With the pets button off, nothing changes from 1.2.118.",
+	} },
 	{ version = "1.2.118", date = "2026-12-17", heads = { [1] = "Fixed", }, items = {
 		"|cff6e2c0aThreat meter and pets|r: when your pet or minion attacks before you do, the Threat tab now shows its threat. With the pets button off, a pet's or minion's threat counts in its owner's row, as its damage does on the DPS tab; if the owner has no threat yet, a row under the owner's name shows the pet's threat. With the pets button on, the pet keeps its own row and nothing is added to the owner, so nothing is counted twice. The meter also comes up when only your pet or minion, or a group member's pet, is fighting.",
 	} },
