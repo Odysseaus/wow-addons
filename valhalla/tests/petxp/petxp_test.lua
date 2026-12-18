@@ -63,6 +63,17 @@ function Frame:SetStatusBarTexture(t) self._sbtex = t if t == "common-stat-bar-g
 function Frame:SetStatusBarAtlas(a) self._atlas = a self:GetStatusBarTexture()._atlas = a end
 function Frame:SetClipsChildren(v) self._clips = v end
 function Frame:SetColorTexture(...) self._color = { ... } end
+
+function Frame:SetFont(path, size, flags) self._font = { path, size, flags } end
+function Frame:GetFont() if self._font then return unpack(self._font) end end
+function Frame:SetFontObject(fo) self._fontObject = fo end
+function Frame:GetFontObject() return self._fontObject end
+function Frame:SetTextColor(...) self._tc = { ... } end
+function Frame:GetTextColor() if self._tc then return unpack(self._tc) end return 1, 1, 1, 1 end
+function Frame:SetShadowColor(...) self._sc = { ... } end
+function Frame:GetShadowColor() if self._sc then return unpack(self._sc) end return 0, 0, 0, 1 end
+function Frame:SetShadowOffset(x, y) self._so = { x, y } end
+function Frame:GetShadowOffset() if self._so then return unpack(self._so) end return 1, -1 end
 UIParent = New("Frame")
 C_AddOns = { GetAddOnMetadata = function() return "1.2.108" end }
 C_Texture = { GetAtlasInfo = function() return {} end }
@@ -101,9 +112,9 @@ ok(mod.enabled ~= false or mod.db.enabled ~= false, "module starts (its option i
 local function read(rel) local f = assert(io.open(root .. rel, "rb")) local s = f:read("*a") f:close() return s end
 local src = read("PetXP/PetXP.lua")
 ok(not src:find("SetSelectedQuest") and not src:find("SelectQuestLogEntry"), "never selects a quest")
-ok(read("Valhalla.toc"):find("## Version: 1.2.111", 1, true) ~= nil, "toc version 1.2.111")
+ok(read("Valhalla.toc"):find("## Version: 1.2.112", 1, true) ~= nil, "toc version 1.2.112")
 ok(read("Valhalla.toc"):find("PetXP\\PetXP.lua", 1, true) ~= nil, "toc loads PetXP")
-ok(read("Data/Forever/Changelog.lua"):find('version = "1.2.111"', 1, true) ~= nil, "changelog 1.2.111")
+ok(read("Data/Forever/Changelog.lua"):find('version = "1.2.112"', 1, true) ~= nil, "changelog 1.2.112")
 local xml = io.open("/workspace/wus/Interface/AddOns/Blizzard_UIPanels_Game/Camelot/PaperDollFrame.xml")
 if xml then local x = xml:read("*a") xml:close()
 	local w = x:match('<Frame name="PetPaperDollFrameExpBar".-<Size x="(%d+)"')
@@ -184,7 +195,7 @@ sb:GetStatusBarTexture()._tex = "playerfill"
 xpbar._regions = { T(100, 116, "leftcap"), T(116, 1276, "borderstrip"), T(1276, 1292, "rightcap") }
 P.Refresh()
 bar, button = P.Frames()
-ok(P.STYLE.cloned == 0, "1.2.111: nothing is copied from the live player bar", P.STYLE.cloned)
+ok(P.STYLE.cloned == 0, "1.2.112: nothing is copied from the live player bar", P.STYLE.cloned)
 local shown = {}
 for _, p in ipairs(bar.pieces) do if p:IsShown() then shown[p._tex] = p end end
 local rp = shown.rightcap and shown.rightcap._points[1]
@@ -202,7 +213,7 @@ button._scripts.OnEnter(button)
 ok(queued and queued[1] == 2.0, "tooltip waits 2 seconds", queued and queued[1])
 
 
--- 1.2.111 checks kept where still valid
+-- 1.2.112 checks kept where still valid
 ok(bar._clips == true, "pet bar clips anything past its ends")
 for k = 1, 4 do
 	local c = button.edge[k]._color
@@ -210,7 +221,7 @@ for k = 1, 4 do
 end
 ok(button.bg._color and button.bg._color[1] < 0.2, "button backdrop is dark")
 
--- 1.2.111
+-- 1.2.112
 ok(bar.dividers and #bar.dividers == 4, "four dividers", bar.dividers and #bar.dividers)
 for i = 1, 4 do
 	local d = bar.dividers and bar.dividers[i]
@@ -255,6 +266,33 @@ bar._scripts.OnLeave(bar)
 pet.cur, pet.need = 10, 2525 P.Refresh()
 ok(bar.text:GetText() == "XP: 10/2525", "text reads XP: 10/2525", bar.text:GetText())
 ok(bar:GetHeight() == 13, "pet bar height equals the player bar height", bar:GetHeight())
+
+
+-- 1.2.112
+ok(bar.back and bar.back._color and bar.back._color[4] == 1, "dark backing under the background is opaque")
+do
+	local c = bar.back and bar.back._color
+	if c then
+		local a = 66 / 255
+		local r, g, b = c[1] * 255 * (1 - a), c[2] * 255 * (1 - a), c[3] * 255 * (1 - a)
+		ok(math.abs(r - 86) < 3 and math.abs(g - 55) < 3 and math.abs(b - 50) < 3, "backing plus the 26% black background art matches the player's empty bar (about 86, 55, 50)", ("%.0f %.0f %.0f"):format(r, g, b))
+	end
+end
+-- a bigger text elsewhere on the player bar must not be copied
+local big = New("FontString") big._font = { "Fonts\\FRIZQT__.TTF", 18, "" }
+xpbar._regions[#xpbar._regions + 1] = big
+local ptext = New("FontString") ptext._font = { "Fonts\\FRIZQT__.TTF", 10, "OUTLINE" } ptext._tc = { 1, 1, 1, 1 } ptext._fontObject = "TextStatusBarText"
+xpbar.OverlayFrame = { Text = ptext }
+P.STYLE.font = nil
+P.Refresh()
+ok(bar.text._font and bar.text._font[2] == 10 and bar.text._font[3] == "OUTLINE", "hover numbers use the player bar text's font size 10 and outline", bar.text._font and tostring(bar.text._font[2]))
+ok(bar.text._fontObject == "TextStatusBarText", "hover numbers use the player bar text's font object", bar.text._fontObject)
+ok(P.STYLE.text == "player bar text", "text style read from the player bar's own text", P.STYLE.text)
+xpbar.OverlayFrame = nil
+TextStatusBarText = "TextStatusBarText"
+bar.text._font = nil
+P.Refresh()
+ok(P.STYLE.text == "TextStatusBarText" and bar.text._fontObject == "TextStatusBarText", "without a readable player text, the TextStatusBarText font object is used", P.STYLE.text)
 
 print(("\n%d passed, %d failed"):format(pass, fail))
 if fail > 0 then os.exit(1) end

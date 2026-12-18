@@ -44,6 +44,7 @@ P.BG_CAMELOT = "ui-hud-experiencebar-background-camelot"
 P.FRAME_CAMELOT = "ui-hud-experiencebar-frame-camelot"
 P.DIVIDER_ATLAS = "ui-hud-experiencebar-divider"
 P.FRAME_W, P.FRAME_CAP = 1020, 14      -- frame atlas width, and the length of each rounded end piece
+P.BACK = { 116 / 255, 74 / 255, 67 / 255 }   -- 1.2.112: backing under the 26% black background art
 P.SECTIONS = 5                        -- 1.2.111: five equal sections, each 20% of the experience needed
 P.TICK_MAX_W = 8                -- a copied piece this narrow and upright is a segment tick
 P.WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -285,7 +286,14 @@ function P.ApplyStyle()
 	for _, p in ipairs(bar.pieces) do p:Hide() end
 	local W, H = bar:GetWidth(), bar:GetHeight()
 
-	-- background: the player's dark bar background
+	-- background: the player's dark bar background. 1.2.112: the Camelot background art is only a 26% black shade
+	-- (alpha 66/255), so on its own the world showed through and the empty pet bar looked brown / tan. A dark backing
+	-- is drawn under it, coloured so the two together match the player's empty bar (about 90, 58, 52 in his
+	-- screenshots).
+	if bar.back then
+		bar.back:SetColorTexture(P.BACK[1], P.BACK[2], P.BACK[3], 1)
+		bar.back:Show()
+	end
 	if HasAtlas(P.BG_CAMELOT) then bar.bg:SetAtlas(P.BG_CAMELOT) else bar.bg:SetColorTexture(0, 0, 0, 0.6) end
 	bar.bg:Show()
 
@@ -339,9 +347,7 @@ function P.ApplyStyle()
 		P.STYLE.how = "fallback"
 	end
 
-	-- the player's text style, read from the player bar if it can be read
-	if not P.STYLE.font then P.HostTextures() end   -- reads the player bar's text font into P.STYLE.font
-	if P.STYLE.font and text.SetFont then pcall(text.SetFont, text, P.STYLE.font[1], P.STYLE.font[2], P.STYLE.font[3]) end
+	P.ApplyTextStyle()
 	P.PlaceDividers(nil)
 	P.STYLE.cloned = 0
 	return 0
@@ -353,6 +359,9 @@ local function Build()
 	bar:SetFrameStrata("MEDIUM")
 	bar:EnableMouse(true)
 	if bar.SetClipsChildren then bar:SetClipsChildren(true) end   -- 1.2.110: nothing draws past the pet bar
+	bar.back = bar:CreateTexture(nil, "BACKGROUND", nil, -1)   -- 1.2.112: dark backing under the background art
+	bar.back:SetAllPoints(bar)
+	bar.back:SetColorTexture(P.BACK[1], P.BACK[2], P.BACK[3], 1)
 	bar.bg = bar:CreateTexture(nil, "BACKGROUND")
 	bar.bg:SetAllPoints(bar)
 	if HasAtlas(P.BG_ATLAS) then bar.bg:SetAtlas(P.BG_ATLAS) else bar.bg:SetColorTexture(0, 0, 0, 0.6) end
@@ -465,6 +474,64 @@ local function Place()
 	button:SetPoint("RIGHT", bar, "LEFT", -P.BUTTON_GAP, 0)
 	P.ApplyStyle()
 	P.ApplyButton()
+end
+
+-- 1.2.112: the hover numbers use the player experience bar's own text style. The player bar keeps its text in
+-- OverlayFrame.Text (StatusTrackingBarTemplate, inherits TextStatusBarText: Friz Quadrata 10 with outline).
+-- 1.2.111 copied the font of the first text found anywhere on the player bar, which could be a bigger one, and the
+-- numbers came out about 1.5 times as wide as the player's.
+function P.PlayerText()
+	local host = rawget(_G, "MainStatusTrackingBarContainer")
+	if not host then return nil end
+	local bars = {}
+	if host.GetShownBar then local b = Call(host.GetShownBar, host) if b then bars[#bars + 1] = b end end
+	for _, c in ipairs(Children(host)) do bars[#bars + 1] = c end
+	for _, b in ipairs(bars) do
+		local ov = rawget(b, "OverlayFrame")
+		local t = ov and rawget(ov, "Text")
+		if t and t.GetFont then return t end
+	end
+	return nil
+end
+
+function P.ApplyTextStyle()
+	if not text then return end
+	local src = P.PlayerText()
+	local done = false
+	if src then
+		if src.GetFontObject and text.SetFontObject then
+			local fo = Call(src.GetFontObject, src)
+			if fo then done = pcall(text.SetFontObject, text, fo) end
+		end
+		if src.GetFont and text.SetFont then
+			local ok, path, size, flags = pcall(src.GetFont, src)
+			if ok and path and size then
+				-- sizes are in each frame's own scale: convert to the pet bar's scale
+				local ss = src.GetEffectiveScale and Num(Call(src.GetEffectiveScale, src))
+				local ts = text.GetEffectiveScale and Num(Call(text.GetEffectiveScale, text))
+				if ss and ts and ts > 0 then size = size * ss / ts end
+				if pcall(text.SetFont, text, path, size, flags) then done = true end
+			end
+		end
+		if src.GetTextColor and text.SetTextColor then
+			local ok, r, g, b, a = pcall(src.GetTextColor, src)
+			if ok and r then pcall(text.SetTextColor, text, r, g, b, a or 1) end
+		end
+		if src.GetShadowColor and text.SetShadowColor then
+			local ok, r, g, b, a = pcall(src.GetShadowColor, src)
+			if ok and r then pcall(text.SetShadowColor, text, r, g, b, a or 1) end
+		end
+		if src.GetShadowOffset and text.SetShadowOffset then
+			local ok, x, y = pcall(src.GetShadowOffset, src)
+			if ok and x then pcall(text.SetShadowOffset, text, x, y) end
+		end
+		P.STYLE.text = done and "player bar text" or P.STYLE.text
+	end
+	if not done then
+		local fo = rawget(_G, "TextStatusBarText")
+		if fo and text.SetFontObject then pcall(text.SetFontObject, text, fo) end
+		P.STYLE.text = "TextStatusBarText"
+	end
 end
 
 function P.UpdateText()
