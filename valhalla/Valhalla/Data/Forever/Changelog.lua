@@ -4,6 +4,11 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.113", date = "2026-12-17", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aPet experience bar edging|r: the gray boxed edging outside the pet bar's rounded border is gone. It came from the dark backing added in 1.2.112, which was a rectangle and showed past the rounded ends of the frame. The backing is now cut to the rounded shape of the player's background art, so the dark background stays inside the border.",
+		"|cff6e2c0aPet experience bar dividers|r: the lines between the five sections now have the same thickness as the lines on the player's experience bar. They use the same divider art at the player's divider size, 3 by 10, scaled with the bar height.",
+		"|cff6e2c0aPet experience bar shading|r: the green fill is now lighter at the top and darker at the bottom, like the purple fill of the player's experience bar. The shading is taken from the player's own fill art and laid over the filled part only, so the top stays the pet menu's green.",
+	} },
 	{ version = "1.2.112", date = "2026-12-17", heads = { [1] = "Fixed", }, items = {
 		"|cff6e2c0aLua warning on reload|r: the 1.2.111 changelog entry had plain quote marks around 'XP: 10/2525' inside its text, which broke the changelog file. The quotes are now single quotes.",
 		"|cff6e2c0aPet experience bar numbers|r: the numbers shown when hovering the pet bar now use the same font, size and style as the player's experience bar text. Before, the font was copied from the first text found on the player bar, which could be a bigger one.",

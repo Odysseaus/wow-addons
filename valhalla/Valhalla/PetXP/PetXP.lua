@@ -45,6 +45,11 @@ P.FRAME_CAMELOT = "ui-hud-experiencebar-frame-camelot"
 P.DIVIDER_ATLAS = "ui-hud-experiencebar-divider"
 P.FRAME_W, P.FRAME_CAP = 1020, 14      -- frame atlas width, and the length of each rounded end piece
 P.BACK = { 116 / 255, 74 / 255, 67 / 255 }   -- 1.2.112: backing under the 26% black background art
+-- 1.2.113: the player's divider frame (StatusBarDividerTemplate, 3 x 10 in a 17 tall bar) and the player bar height
+P.DIVIDER_W, P.DIVIDER_H, P.PLAYER_H = 3, 10, 17
+-- 1.2.113: shading taken from the player bar's purple fill (ui-hud-experiencebar-fill-experience-camelot), made grey
+-- and scaled so its lightest row at the top is white: white at the top, dark at the bottom
+P.SHADE = "Interface\\AddOns\\Valhalla\\Media\\Textures\\PetXPShade.tga"
 P.SECTIONS = 5                        -- 1.2.111: five equal sections, each 20% of the experience needed
 P.TICK_MAX_W = 8                -- a copied piece this narrow and upright is a segment tick
 P.WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -259,7 +264,9 @@ function P.PlaceDividers()
 		d:ClearAllPoints()
 		if HasAtlas(P.DIVIDER_ATLAS) then
 			d:SetAtlas(P.DIVIDER_ATLAS)
-			d:SetSize(math.max(2, 4 * H / 13), H * 7 / 13)
+			-- 1.2.113: the same size as the player's dividers, scaled with the bar height (3 x 10 on a 17 tall bar)
+			local k = H / P.PLAYER_H
+			d:SetSize(P.DIVIDER_W * k, P.DIVIDER_H * k)
 		else
 			d:SetColorTexture(0.45, 0.43, 0.40, 1)
 			d:SetSize(2, math.max(1, H - 4))
@@ -292,6 +299,36 @@ function P.ApplyStyle()
 	-- screenshots).
 	if bar.back then
 		bar.back:SetColorTexture(P.BACK[1], P.BACK[2], P.BACK[3], 1)
+		-- 1.2.113: the backing is a rectangle, so it showed past the rounded ends of the frame as a boxed edge. It is
+		-- masked with the player's background art, which has the same rounded ends, so it stays inside the border.
+		if not bar.backMask and bar.CreateMaskTexture and bar.back.AddMaskTexture then
+			local ok, m = pcall(bar.CreateMaskTexture, bar)
+			if ok and m then
+				bar.backMask = m
+				pcall(m.SetAllPoints, m, bar)
+				pcall(bar.back.AddMaskTexture, bar.back, m)
+			else
+				bar.backMaskFailed = true
+			end
+		end
+		if bar.backMask then
+			if HasAtlas(P.BG_CAMELOT) then pcall(bar.backMask.SetAtlas, bar.backMask, P.BG_CAMELOT)
+			else
+				-- no rounded art: keep the backing inside the rounded ends instead
+				local cap = math.max(4, P.FRAME_CAP * (H / 13) * 0.6)
+				pcall(bar.backMask.SetTexture, bar.backMask, P.WHITE)
+				bar.back:ClearAllPoints()
+				bar.back:SetPoint("TOPLEFT", bar, "TOPLEFT", cap, 0)
+				bar.back:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -cap, 0)
+			end
+		end
+		if not bar.backMask then
+			-- no mask support: keep the rectangular backing inside the rounded ends
+			local cap = math.max(4, P.FRAME_CAP * (H / 13) * 0.6)
+			bar.back:ClearAllPoints()
+			bar.back:SetPoint("TOPLEFT", bar, "TOPLEFT", cap, 0)
+			bar.back:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -cap, 0)
+		end
 		bar.back:Show()
 	end
 	if HasAtlas(P.BG_CAMELOT) then bar.bg:SetAtlas(P.BG_CAMELOT) else bar.bg:SetColorTexture(0, 0, 0, 0.6) end
@@ -320,6 +357,7 @@ function P.ApplyStyle()
 			t:SetVertexColor(P.GREEN[1], P.GREEN[2], P.GREEN[3])
 		end
 	end
+	P.ApplyShade()
 
 	-- frame: left rounded end, stretched middle, right rounded end
 	bar.frame = bar.frame or {}
@@ -351,6 +389,36 @@ function P.ApplyStyle()
 	P.PlaceDividers(nil)
 	P.STYLE.cloned = 0
 	return 0
+end
+
+-- 1.2.113: the pet green fill gets the player bar's vertical shading, lighter at the top and darker at the bottom.
+-- A grey copy of the player bar's purple fill is laid over the filled part only and multiplied onto it (MOD), so the
+-- green stays the pet menu's green at the top and darkens toward the bottom the way the purple does.
+function P.ApplyShade()
+	if not fill then return end
+	if not fill.shade then
+		local ok, sh = pcall(fill.CreateTexture, fill, nil, "ARTWORK", nil, 1)
+		if not ok or not sh then return end
+		fill.shade = sh
+		sh:SetTexture(P.SHADE)
+		if sh.SetBlendMode then pcall(sh.SetBlendMode, sh, "MOD") end
+	end
+	P.PlaceShade()
+end
+
+function P.PlaceShade()
+	local sh = fill and fill.shade
+	if not sh then return end
+	local cur, need = P.curXP, P.needXP
+	local frac = (cur and need and need > 0) and math.max(0, math.min(1, cur / need)) or 0
+	local w = (fill:GetWidth() or 0) * frac
+	sh:ClearAllPoints()
+	if w < 0.5 then sh:Hide() P.STYLE.shade = "none" return end
+	sh:SetPoint("TOPLEFT", fill, "TOPLEFT", 0, 0)
+	sh:SetPoint("BOTTOMLEFT", fill, "BOTTOMLEFT", 0, 0)
+	sh:SetWidth(w)
+	sh:Show()
+	P.STYLE.shade = "player fill shading"
 end
 
 local function Build()
@@ -553,6 +621,7 @@ function P.Refresh()
 	fill:SetMinMaxValues(0, need)
 	fill:SetValue(math.max(0, math.min(cur, need)))
 	P.curXP, P.needXP = cur, need
+	P.PlaceShade()
 	P.UpdateText()
 	button:Show()
 	bar:SetShown(not P.IsMinimized())
