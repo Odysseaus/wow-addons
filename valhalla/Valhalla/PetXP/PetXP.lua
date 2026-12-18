@@ -44,7 +44,9 @@ P.BG_CAMELOT = "ui-hud-experiencebar-background-camelot"
 P.FRAME_CAMELOT = "ui-hud-experiencebar-frame-camelot"
 P.DIVIDER_ATLAS = "ui-hud-experiencebar-divider"
 P.FRAME_W, P.FRAME_CAP = 1020, 14      -- frame atlas width, and the length of each rounded end piece
-P.BACK = { 116 / 255, 74 / 255, 67 / 255 }   -- 1.2.112: backing under the 26% black background art
+-- 1.2.116: backing under the 26% black background art, so the empty pet bar shows the player's empty colour
+-- measured in his latest screenshot, about (110, 82, 59): 148 * 0.741 = 110, 111 * 0.741 = 82, 80 * 0.741 = 59
+P.BACK = { 148 / 255, 111 / 255, 80 / 255 }
 -- 1.2.113: the player's divider frame (StatusBarDividerTemplate, 3 x 10 in a 17 tall bar) and the player bar height
 P.DIVIDER_W, P.DIVIDER_H, P.PLAYER_H = 3, 10, 17
 -- 1.2.113: shading taken from the player bar's purple fill (ui-hud-experiencebar-fill-experience-camelot), made grey
@@ -331,9 +333,10 @@ function P.ApplyStyle()
 			bar.back:SetPoint("TOPLEFT", bar, "TOPLEFT", cap, 0)
 			bar.back:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -cap, 0)
 		end
-		-- 1.2.115: no opaque backing. The player's empty bar is only the translucent background art over the world,
-		-- so it changes with the scene; the fixed backing made the pet bar lighter and browner than the player's.
-		bar.back:Hide()
+		-- 1.2.116: the backing is drawn again. Without it (1.2.115) the see-through background art let the world
+		-- show through, and on a bright scene the empty pet bar looked pale. The backing is opaque and cut to the
+		-- rounded shape, so the empty pet bar is the player's empty colour and nothing shows outside the border.
+		bar.back:Show()
 	end
 	if HasAtlas(P.BG_CAMELOT) then bar.bg:SetAtlas(P.BG_CAMELOT) else bar.bg:SetColorTexture(0, 0, 0, 0.6) end
 	bar.bg:Show()

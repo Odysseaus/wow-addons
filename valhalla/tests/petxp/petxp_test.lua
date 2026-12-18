@@ -118,9 +118,9 @@ ok(mod.enabled ~= false or mod.db.enabled ~= false, "module starts (its option i
 local function read(rel) local f = assert(io.open(root .. rel, "rb")) local s = f:read("*a") f:close() return s end
 local src = read("PetXP/PetXP.lua")
 ok(not src:find("SetSelectedQuest") and not src:find("SelectQuestLogEntry"), "never selects a quest")
-ok(read("Valhalla.toc"):find("## Version: 1.2.115", 1, true) ~= nil, "toc version 1.2.115")
+ok(read("Valhalla.toc"):find("## Version: 1.2.116", 1, true) ~= nil, "toc version 1.2.115")
 ok(read("Valhalla.toc"):find("PetXP\\PetXP.lua", 1, true) ~= nil, "toc loads PetXP")
-ok(read("Data/Forever/Changelog.lua"):find('version = "1.2.115"', 1, true) ~= nil, "changelog 1.2.115")
+ok(read("Data/Forever/Changelog.lua"):find('version = "1.2.116"', 1, true) ~= nil, "changelog 1.2.115")
 local xml = io.open("/workspace/wus/Interface/AddOns/Blizzard_UIPanels_Game/Camelot/PaperDollFrame.xml")
 if xml then local x = xml:read("*a") xml:close()
 	local w = x:match('<Frame name="PetPaperDollFrameExpBar".-<Size x="(%d+)"')
@@ -275,7 +275,13 @@ ok(bar:GetHeight() == 13, "pet bar height equals the player bar height", bar:Get
 
 
 -- 1.2.115
-ok(bar.back and not bar.back:IsShown(), "1.2.115: no fixed backing, the empty pet bar is the player background art over the world")
+ok(bar.back and bar.back:IsShown(), "1.2.116: the opaque backing is drawn, so the world does not show through the empty pet bar")
+do
+	local c = bar.back and bar.back._color
+	local k = 1 - 66 / 255
+	ok(c and c[4] == 1, "1.2.116: the backing is fully opaque", c and c[4])
+	ok(c and math.abs(c[1] * 255 * k - 110) < 1.5 and math.abs(c[2] * 255 * k - 82) < 1.5 and math.abs(c[3] * 255 * k - 59) < 1.5, "1.2.116: backing under the 26% black background art gives the player empty colour (110, 82, 59)", c and table.concat(c, ","))
+end
 -- a bigger text elsewhere on the player bar must not be copied
 local big = New("FontString") big._font = { "Fonts\\FRIZQT__.TTF", 18, "" }
 xpbar._regions[#xpbar._regions + 1] = big
