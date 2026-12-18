@@ -30,12 +30,13 @@ mod.P = P
 P.MENU_WIDTH = 257          -- PetPaperDollFrameExpBar: <Size x="257" y="29"/>
 P.FALLBACK_HEIGHT = 12      -- the player's bar height when it can't be read (PetExpStatusBarTemplate is 12 high)
 P.GAP_BELOW = 1             -- px between the player's bar and the pet bar
-P.BUTTON = 14               -- the minimize / expand button
+P.BUTTON = 18               -- the minimize / expand button
 P.BUTTON_GAP = 2            -- px between the button and the pet bar
 P.FILL_ATLAS = "UI-HUD-ExperienceBar-Fill-Experience"
 P.BG_ATLAS = "UI-HUD-ExperienceBar-Background"
-P.GREEN_ATLAS = "common-stat-bar-green"
-P.GREEN = { 0.25, 0.75, 0.25 }   -- only when the green atlas is missing
+P.GREEN = { 0.30, 0.80, 0.30 }   -- 1.2.109: tints the player bar's own fill texture
+P.WHITE = "Interface\\Buttons\\WHITE8x8"
+P.PET_ICON = "Interface\\Icons\\Ability_Hunter_Pet_Assist"
 P.ICON_MIN = "ui-questtrackerbutton-secondary-collapse"
 P.ICON_EXP = "ui-questtrackerbutton-secondary-expand"
 
@@ -111,6 +112,189 @@ local function HasAtlas(name)
 	return false
 end
 
+--------------------------------------------------------------------------------
+-- 1.2.109: the border and bar style of the player's experience bar.
+-- Forever's own layout files for that bar aren't in the UI source, so the look is copied from the live bar: the
+-- textures the game draws on MainStatusTrackingBarContainer and on the bar inside it (border pieces, caps, dividers,
+-- background), with their files or atlases, texture coordinates, colours and places. Nothing on the game's bar changes.
+-- Pieces at the left end keep their place from the left; pieces at the right end keep their place from the right;
+-- pieces that run along the whole bar are cut at our right end (texture coordinates cut the same way), so the border
+-- keeps its scale. The fill is the player's bar's own fill texture, coloured the pet menu's green.
+--------------------------------------------------------------------------------
+P.STYLE = { cloned = 0, fill = nil, font = nil, how = "not read yet" }
+
+local function Regions(f)
+	if not f or not f.GetRegions then return {} end
+	local ok, list = pcall(function() return { f:GetRegions() } end)
+	return ok and list or {}
+end
+local function Children(f)
+	if not f or not f.GetChildren then return {} end
+	local ok, list = pcall(function() return { f:GetChildren() } end)
+	return ok and list or {}
+end
+local function IsType(o, t)
+	if not o.IsObjectType then return false end
+	local ok, v = pcall(o.IsObjectType, o, t)
+	return ok and v and true or false
+end
+
+function P.HostTextures()
+	local host = rawget(_G, "MainStatusTrackingBarContainer")
+	local out = {}
+	if not host then return out end
+	local hl, hb = Num(Call(host.GetLeft, host)), Num(Call(host.GetBottom, host))
+	local hs = Num(Call(host.GetEffectiveScale, host)) or 1
+	if not hl or not hb then return out end
+	local seen = {}
+	local function walk(f, depth)
+		if not f or depth > 4 or seen[f] then return end
+		seen[f] = true
+		for _, r in ipairs(Regions(f)) do
+			if IsType(r, "Texture") then
+				local shown = r.IsShown and Call(r.IsShown, r)
+				local l, rt = Num(Call(r.GetLeft, r)), Num(Call(r.GetRight, r))
+				local b, t = Num(Call(r.GetBottom, r)), Num(Call(r.GetTop, r))
+				if shown and l and rt and b and t then
+					local es = Num(Call(r.GetEffectiveScale, r)) or hs
+					local k = es / hs
+					out[#out + 1] = { tex = r, l = (l * k) - hl, r = (rt * k) - hl, b = (b * k) - hb, t = (t * k) - hb }
+				end
+			elseif IsType(r, "FontString") and not P.STYLE.font then
+				if r.GetFont then local ok, path, size, flags = pcall(r.GetFont, r) if ok and path then P.STYLE.font = { path, size, flags } end end
+			end
+		end
+		for _, c in ipairs(Children(f)) do walk(c, depth + 1) end
+	end
+	walk(host, 0)
+	return out
+end
+
+local function CopyLook(dst, src)
+	local atlas = src.GetAtlas and Call(src.GetAtlas, src)
+	if atlas and dst.SetAtlas then
+		dst:SetAtlas(atlas)
+	else
+		local file = src.GetTexture and Call(src.GetTexture, src)
+		if file then dst:SetTexture(file) end
+	end
+	if src.GetTexCoord and dst.SetTexCoord then
+		local ok, a, b, c, d, e, f, g, h = pcall(src.GetTexCoord, src)
+		if ok and a then
+			if h then pcall(dst.SetTexCoord, dst, a, b, c, d, e, f, g, h) else pcall(dst.SetTexCoord, dst, a, b, c, d) end
+		end
+	end
+	if src.GetVertexColor and dst.SetVertexColor then
+		local ok, r, g, b, a = pcall(src.GetVertexColor, src)
+		if ok and r then dst:SetVertexColor(r, g, b, a or 1) end
+	end
+	if src.GetAlpha and dst.SetAlpha then local a = Num(Call(src.GetAlpha, src)) if a then dst:SetAlpha(a) end end
+	if src.GetBlendMode and dst.SetBlendMode then local m = Call(src.GetBlendMode, src) if m then pcall(dst.SetBlendMode, dst, m) end end
+end
+
+-- cut a texture's horizontal texture coordinates to the left share of its width (axis-aligned coordinates only)
+local function CropRight(dst, src, share)
+	if not (src.GetTexCoord and dst.SetTexCoord) then return end
+	local ok, ulx, uly, llx, lly, urx, ury, lrx, lry = pcall(src.GetTexCoord, src)
+	if not ok or not ulx or not urx then return end
+	if math.abs(ulx - llx) > 0.001 or math.abs(urx - lrx) > 0.001 then return end
+	share = math.max(0, math.min(1, share))
+	pcall(dst.SetTexCoord, dst, ulx, uly, llx, lly, ulx + (urx - ulx) * share, ury, llx + (lrx - llx) * share, lry)
+end
+
+local function PlayerFill()
+	local host = rawget(_G, "MainStatusTrackingBarContainer")
+	if not host then return nil end
+	local bars = {}
+	if host.GetShownBar then local b = Call(host.GetShownBar, host) if b then bars[#bars + 1] = b end end
+	for _, c in ipairs(Children(host)) do bars[#bars + 1] = c end
+	for _, b in ipairs(bars) do
+		local sb = rawget(b, "StatusBar")
+		if sb and sb.GetStatusBarTexture then
+			local t = Call(sb.GetStatusBarTexture, sb)
+			if t then return t end
+		end
+	end
+	return nil
+end
+
+function P.ApplyStyle()
+	if not bar then return 0 end
+	bar.pieces = bar.pieces or {}
+	for _, p in ipairs(bar.pieces) do p:Hide() end
+	local host = rawget(_G, "MainStatusTrackingBarContainer")
+	local hw = host and Num(Call(host.GetWidth, host))
+	local hh = host and Num(Call(host.GetHeight, host))
+	local W = bar:GetWidth()
+	local list = P.HostTextures()
+	local fillTex = PlayerFill()
+	local n = 0
+	if hw and hw > 0 then
+		for _, e in ipairs(list) do
+			local src = e.tex
+			if src ~= fillTex then
+				local w = e.r - e.l
+				if w > 0 then
+					n = n + 1
+					local p = bar.pieces[n]
+					if not p then
+						local layer, sub = "OVERLAY", 1
+						if src.GetDrawLayer then local ok, l, sl = pcall(src.GetDrawLayer, src) if ok and l then layer, sub = l, sl or 0 end end
+						p = bar:CreateTexture(nil, layer, nil, sub)
+						bar.pieces[n] = p
+					end
+					p:ClearAllPoints()
+					CopyLook(p, src)
+					local top = e.t - (hh or bar:GetHeight())
+					local h = e.t - e.b
+					local spans = w > hw * 0.5
+					local rightEnd = e.r >= hw - 2
+					if spans then
+						local newR = rightEnd and (W + (e.r - hw)) or math.min(e.r, W)
+						local newL = e.l
+						if newR > newL and newL < W then
+							p:SetPoint("TOPLEFT", bar, "TOPLEFT", newL, top)
+							p:SetSize(newR - newL, h)
+							if newR - newL < w - 0.01 then CropRight(p, src, (newR - newL) / w) end
+							p:Show()
+						end
+					elseif rightEnd and e.l > hw * 0.5 then
+						p:SetPoint("TOPRIGHT", bar, "TOPRIGHT", e.r - hw, top)
+						p:SetSize(w, h)
+						p:Show()
+					else
+						p:SetPoint("TOPLEFT", bar, "TOPLEFT", e.l, top)
+						p:SetSize(w, h)
+						if e.l + w > W then
+							local keep = W - e.l
+							if keep > 0 then p:SetWidth(keep) CropRight(p, src, keep / w) p:Show() end
+						else
+							p:Show()
+						end
+					end
+				end
+			end
+		end
+	end
+	P.STYLE.cloned = n
+	local t = fill:GetStatusBarTexture()
+	if fillTex then
+		local atlas = fillTex.GetAtlas and Call(fillTex.GetAtlas, fillTex)
+		local file = fillTex.GetTexture and Call(fillTex.GetTexture, fillTex)
+		if atlas and fill.SetStatusBarAtlas then fill:SetStatusBarAtlas(atlas) P.STYLE.fill = atlas
+		elseif file then fill:SetStatusBarTexture(file) P.STYLE.fill = file end
+		t = fill:GetStatusBarTexture()
+	end
+	if t then
+		t:SetAlpha(1)
+		if t.SetDesaturated then pcall(t.SetDesaturated, t, true) end
+		t:SetVertexColor(P.GREEN[1], P.GREEN[2], P.GREEN[3])
+	end
+	if P.STYLE.font and text.SetFont then pcall(text.SetFont, text, P.STYLE.font[1], P.STYLE.font[2], P.STYLE.font[3]) end
+	if n == 0 then bar.bg:Show() P.STYLE.how = "fallback" else bar.bg:Hide() P.STYLE.how = "copied from the player's bar" end
+	return n
+end
+
 local function Build()
 	if bar then return end
 	bar = CreateFrame("Frame", "ValhallaPetXPBar", UIParent)
@@ -122,18 +306,8 @@ local function Build()
 	fill = CreateFrame("StatusBar", nil, bar)
 	fill:SetAllPoints(bar)
 	if HasAtlas(P.FILL_ATLAS) then fill:SetStatusBarTexture(P.FILL_ATLAS) else fill:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar") end
-	local t = fill:GetStatusBarTexture()
-	if HasAtlas(P.GREEN_ATLAS) then
-		-- the pet menu's green, laid over the experience fill's shape
-		bar.green = fill:CreateTexture(nil, "ARTWORK")
-		bar.green:SetAtlas(P.GREEN_ATLAS)
-		bar.green:SetAllPoints(t)
-		if t then t:SetAlpha(0) end
-	elseif t and t.SetVertexColor then
-		t:SetVertexColor(P.GREEN[1], P.GREEN[2], P.GREEN[3])
-	end
 	text = bar:CreateFontString(nil, "OVERLAY", "TextStatusBarText")
-	text:SetPoint("CENTER", bar, "CENTER", 0, 0)
+	text:SetPoint("CENTER", bar, "CENTER", 0, 1)
 	bar.text = text
 	bar:SetScript("OnEnter", function(self)
 		self.hover = true
@@ -151,21 +325,85 @@ local function Build()
 	end)
 	bar:SetScript("OnLeave", function(self) self.hover = nil P.Refresh() if GameTooltip then GameTooltip:Hide() end end)
 
+	-- 1.2.109: the toggle button, styled like the Threat & DPS Meter's pets and minions button (Meter/View.lua,
+	-- Valhalla look): pet icon inside a 1 px edge and dark backdrop; expanded = colour icon, gold edge and glow;
+	-- minimized = grey icon, bronze edge, no glow.
 	button = CreateFrame("Button", "ValhallaPetXPToggle", UIParent)
 	button:SetFrameStrata("MEDIUM")
 	button:SetSize(P.BUTTON, P.BUTTON)
+	button.bg = button:CreateTexture(nil, "BACKGROUND")
+	button.bg:SetTexture(P.WHITE)
+	button.bg:SetPoint("TOPLEFT", 1, -1) button.bg:SetPoint("BOTTOMRIGHT", -1, 1)
+	button.edge = {}
+	for k = 1, 4 do button.edge[k] = button:CreateTexture(nil, "BORDER") button.edge[k]:SetTexture(P.WHITE) end
+	button.edge[1]:SetPoint("TOPLEFT") button.edge[1]:SetPoint("TOPRIGHT") button.edge[1]:SetHeight(1)
+	button.edge[2]:SetPoint("BOTTOMLEFT") button.edge[2]:SetPoint("BOTTOMRIGHT") button.edge[2]:SetHeight(1)
+	button.edge[3]:SetPoint("TOPLEFT") button.edge[3]:SetPoint("BOTTOMLEFT") button.edge[3]:SetWidth(1)
+	button.edge[4]:SetPoint("TOPRIGHT") button.edge[4]:SetPoint("BOTTOMRIGHT") button.edge[4]:SetWidth(1)
 	button.icon = button:CreateTexture(nil, "ARTWORK")
-	button.icon:SetAllPoints(button)
+	button.icon:SetPoint("CENTER", button, "CENTER", 0, 0)
+	button.icon:SetTexture(P.PET_ICON)
+	button.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	local g = P.BUTTON * (1 - 2 * 0.14)
+	button.icon:SetSize(g, g)
+	button.glow = button:CreateTexture(nil, "OVERLAY")
+	button.glow:SetTexture("Interface\\Buttons\\CheckButtonHilight")
+	button.glow:SetBlendMode("ADD")
+	button.glow:SetPoint("CENTER", button, "CENTER", 0, 0)
+	button.glow:SetSize(P.BUTTON * 1.7, P.BUTTON * 1.7)
 	button:SetScript("OnClick", function() P.SetMinimized(not P.IsMinimized()) end)
 	button:SetScript("OnEnter", function(self)
-		if not GameTooltip then return end
-		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		GameTooltip:AddLine(L["Pet experience bar"], 1, 0.82, 0)
-		GameTooltip:AddLine(P.IsMinimized() and L["Click to expand."] or L["Click to minimize."], 1, 1, 1)
-		GameTooltip:Show()
+		self.icon:SetVertexColor(1, 1, 0.8)
+		P.TipEnter(self)
 	end)
-	button:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+	button:SetScript("OnLeave", function(self) P.ApplyButton() P.TipLeave(self) end)
 	bar:Hide() button:Hide()
+end
+
+-- the meter's Valhalla look edge colours (Meter/View.lua V.PETS_EDGE.VH)
+P.EDGE = { off = { 0.69, 0.5, 0.25 }, on = { 1, 0.8, 0.35 }, bg = { 0.08, 0.07, 0.06, 0.92 } }
+
+function P.ApplyButton()
+	if not button then return end
+	local on = not P.IsMinimized()
+	if button.icon.SetDesaturated then button.icon:SetDesaturated(not on) end
+	button:SetAlpha(1)
+	if on then button.icon:SetVertexColor(1, 1, 1) else button.icon:SetVertexColor(0.85, 0.85, 0.85) end
+	local E = P.EDGE
+	local c = on and E.on or E.off
+	for k = 1, 4 do button.edge[k]:SetVertexColor(c[1], c[2], c[3], 1) end
+	button.bg:SetVertexColor(E.bg[1], E.bg[2], E.bg[3], E.bg[4])
+	button.glow:SetVertexColor(E.on[1], E.on[2], E.on[3], 1)
+	button.glow:SetShown(on)
+end
+
+-- tooltips wait 2 seconds, as on the meter's header buttons (Meter/View.lua V.HeaderTipEnter)
+P.TIP_DELAY = 2.0
+local tipToken = 0
+function P.TipEnter(btn)
+	tipToken = tipToken + 1
+	local token = tipToken
+	btn.tipToken = token
+	local function fire()
+		if btn.tipToken ~= token then return end
+		if btn.IsMouseOver and not btn:IsMouseOver() then btn.tipToken = nil return end
+		if not GameTooltip then return end
+		GameTooltip:SetOwner(btn, "ANCHOR_TOP")
+		GameTooltip:AddLine(L["Pet experience bar"], 1, 0.82, 0)
+		if P.IsMinimized() then
+			GameTooltip:AddLine(L["Minimized: the pet experience bar is hidden."], 1, 1, 1, true)
+			GameTooltip:AddLine(L["Click to expand it."], 0.8, 0.8, 0.8, true)
+		else
+			GameTooltip:AddLine(L["Expanded: the pet experience bar is shown."], 1, 1, 1, true)
+			GameTooltip:AddLine(L["Click to minimize it."], 0.8, 0.8, 0.8, true)
+		end
+		GameTooltip:Show()
+	end
+	if C_Timer and C_Timer.After then C_Timer.After(P.TIP_DELAY, fire) else fire() end
+end
+function P.TipLeave(btn)
+	btn.tipToken = nil
+	if GameTooltip then GameTooltip:Hide() end
 end
 
 function P.Frames() return bar, button end
@@ -179,8 +417,8 @@ local function Place()
 	bar:SetPoint("TOPLEFT", host, "BOTTOMLEFT", 0, -P.GAP_BELOW)
 	button:ClearAllPoints()
 	button:SetPoint("RIGHT", bar, "LEFT", -P.BUTTON_GAP, 0)
-	local icon = P.IsMinimized() and P.ICON_EXP or P.ICON_MIN
-	if HasAtlas(icon) then button.icon:SetAtlas(icon, true) else button.icon:SetTexture("Interface\\Buttons\\UI-MinusButton-Up") end
+	P.ApplyStyle()
+	P.ApplyButton()
 end
 
 function P.Refresh()

@@ -43,7 +43,23 @@ function Frame:GetWidth() return self._w or 100 end
 function Frame:GetHeight() return self._h or 20 end
 function Frame:SetScale(s) self._scale = s end
 function Frame:GetEffectiveScale() return self._escale or self._scale or 1 end
-function CreateFrame(kind, name, parent) local f = New(kind, parent) if name then _G[name] = f end return f end
+function CreateFrame(kind, name, parent) local f = New(kind, parent) if name then _G[name] = f end if parent then parent._kids = parent._kids or {} table.insert(parent._kids, f) end return f end
+function Frame:GetChildren() return unpack(self._kids or {}) end
+function Frame:GetRegions() return unpack(self._regions or {}) end
+function Frame:IsObjectType(t) return self._kind == t or (t == "Frame") end
+function Frame:SetDesaturated(v) self._desat = v and true or false end
+function Frame:GetLeft() return self._l end
+function Frame:GetRight() return self._r end
+function Frame:GetTop() return self._t end
+function Frame:GetBottom() return self._b end
+function Frame:GetEffectiveScale() return self._escale or 1 end
+function Frame:GetAtlas() return self._atlas end
+function Frame:GetTexture() return self._tex end
+function Frame:GetTexCoord() return 0, 0, 0, 1, 1, 0, 1, 1 end
+function Frame:GetVertexColor() return 1, 1, 1, 1 end
+function Frame:GetDrawLayer() return "OVERLAY", 0 end
+function Frame:GetStatusBarTexture() self._fill = self._fill or New("Texture", self) return self._fill end
+function Frame:SetStatusBarTexture(t) self._sbtex = t end
 UIParent = New("Frame")
 C_AddOns = { GetAddOnMetadata = function() return "1.2.108" end }
 C_Texture = { GetAtlasInfo = function() return {} end }
@@ -82,9 +98,9 @@ ok(mod.enabled ~= false or mod.db.enabled ~= false, "module starts (its option i
 local function read(rel) local f = assert(io.open(root .. rel, "rb")) local s = f:read("*a") f:close() return s end
 local src = read("PetXP/PetXP.lua")
 ok(not src:find("SetSelectedQuest") and not src:find("SelectQuestLogEntry"), "never selects a quest")
-ok(read("Valhalla.toc"):find("## Version: 1.2.108", 1, true) ~= nil, "toc version 1.2.108")
+ok(read("Valhalla.toc"):find("## Version: 1.2.109", 1, true) ~= nil, "toc version 1.2.109")
 ok(read("Valhalla.toc"):find("PetXP\\PetXP.lua", 1, true) ~= nil, "toc loads PetXP")
-ok(read("Data/Forever/Changelog.lua"):find('version = "1.2.108"', 1, true) ~= nil, "changelog 1.2.108")
+ok(read("Data/Forever/Changelog.lua"):find('version = "1.2.109"', 1, true) ~= nil, "changelog 1.2.109")
 local xml = io.open("/workspace/wus/Interface/AddOns/Blizzard_UIPanels_Game/Camelot/PaperDollFrame.xml")
 if xml then local x = xml:read("*a") xml:close()
 	local w = x:match('<Frame name="PetPaperDollFrameExpBar".-<Size x="(%d+)"')
@@ -96,6 +112,7 @@ mod:OnEnable()
 local bar, button = P.Frames()
 ok(bar == nil or (not bar:IsShown() and not button:IsShown()), "nothing shown while off")
 
+function fill_of(b) for _, c in ipairs(b._kids or {}) do if c._kind == "StatusBar" then return c:GetStatusBarTexture() end end end
 P.SetOn(true)
 bar, button = P.Frames()
 ok(ValhallaCharDB.petxp and ValhallaCharDB.petxp.enabled == true, "option saved per character (ValhallaCharDB)")
@@ -107,7 +124,8 @@ local pt = bar._points[1]
 ok(pt and pt[1] == "TOPLEFT" and pt[2] == MainStatusTrackingBarContainer and pt[3] == "BOTTOMLEFT" and pt[4] == 0, "left edge lines up under the player's bar's left edge", pt and table.concat({tostring(pt[1]),tostring(pt[3]),tostring(pt[4])}, ","))
 local bp = button._points[1]
 ok(bp and bp[1] == "RIGHT" and bp[2] == bar and bp[3] == "LEFT" and bp[4] < 0, "button sits just left of the pet bar")
-ok(bar.green and bar.green._atlas == "common-stat-bar-green", "fill in the pet menu's green")
+local ft = fill_of(bar)
+ok(ft and ft._vc and ft._vc[2] > ft._vc[1] and ft._vc[2] > ft._vc[3] and ft._desat, "fill is the bar fill, desaturated and tinted the pet menu's green", ft and ft._vc and table.concat(ft._vc, ","))
 ok(bar.text:GetText() == "300 / 1000", "text shows current / needed", bar.text:GetText())
 
 -- scale difference: menu bar at effective scale 0.8, pet bar at 1 -> 205.6
@@ -120,7 +138,8 @@ P.Refresh()
 -- minimize
 button._scripts.OnClick(button)
 ok(P.IsMinimized() and not bar:IsShown() and button:IsShown(), "minimize hides the bar, button stays")
-ok(button.icon._atlas == "ui-questtrackerbutton-secondary-expand", "minimized button shows expand icon")
+ok(button.glow and not button.glow:IsShown() and button.icon._desat == true, "minimized: no glow, grey icon")
+ok(button.icon._tex == "Interface\\Icons\\Ability_Hunter_Pet_Assist", "button uses the meter pets icon", button.icon._tex)
 ok(ValhallaCharDB.petxp.minimized == true, "minimized remembered per character")
 -- reload: new module state reads the saved char table
 button._scripts.OnClick(button)
@@ -145,6 +164,42 @@ ok(P.IsOn() and bar:IsShown(), "/valhalla petxp on")
 P.Slash("off")
 ok(not P.IsOn(), "/valhalla petxp off")
 ok(P.ev and P.ev._events.UNIT_PET_EXPERIENCE and P.ev._events.UNIT_PET, "listens for pet experience and pet changes")
+
+
+-- 1.2.109: style copied from the player's bar
+P.SetOn(true)
+local function T(l, r, file)
+	local t = New("Texture") t._l, t._r, t._b, t._t = l, r, 0, 13 t._tex = file return t
+end
+MainStatusTrackingBarContainer._l, MainStatusTrackingBarContainer._b = 100, 0
+MainStatusTrackingBarContainer._w, MainStatusTrackingBarContainer._h = 1192, 13
+local xpbar = New("Frame", MainStatusTrackingBarContainer)
+MainStatusTrackingBarContainer._kids = { xpbar }
+local sb = New("StatusBar", xpbar) xpbar._kids = { sb } xpbar.StatusBar = sb
+sb:GetStatusBarTexture()._tex = "playerfill"
+xpbar._regions = { T(100, 116, "leftcap"), T(116, 1276, "borderstrip"), T(1276, 1292, "rightcap") }
+P.Refresh()
+bar, button = P.Frames()
+ok(P.STYLE.cloned == 3, "copied the player's bar border pieces (3)", P.STYLE.cloned)
+local shown = {}
+for _, p in ipairs(bar.pieces) do if p:IsShown() then shown[p._tex] = p end end
+ok(shown.leftcap and shown.borderstrip and shown.rightcap, "left cap, border strip and right cap all copied")
+ok(shown.leftcap and shown.leftcap._points[1] and shown.leftcap._points[1][4] == 0, "left cap stays at the left end")
+local rp = shown.rightcap and shown.rightcap._points[1]
+ok(rp and rp[1] == "TOPRIGHT" and rp[4] == 0, "right cap sits at the pet bar's right end", rp and tostring(rp[1]))
+ok(shown.borderstrip and math.abs(shown.borderstrip._w - (257 - 16)) < 0.01, "border strip cut to the pet bar length", shown.borderstrip and shown.borderstrip._w)
+local psb
+for _, c in ipairs(bar._kids or {}) do if c._kind == "StatusBar" then psb = c end end
+ok(psb and psb._sbtex == "playerfill", "fill texture is the player's bar fill", psb and psb._sbtex)
+ok(bar:GetWidth() == 257, "still 257 wide")
+ok(bar._points[1][4] == 0 and bar._points[1][3] == "BOTTOMLEFT", "left edges still aligned")
+ok(button:GetWidth() == 18 and button.edge and #button.edge == 4 and button.bg ~= nil, "toggle button 18 px with four edge lines and a backdrop")
+ok(button.glow:IsShown() and not button.icon._desat, "expanded: glow on, colour icon")
+ok(button._points[1][3] == "LEFT" and button._points[1][4] < 0, "button still just left of the pet bar")
+local queued
+C_Timer = { After = function(d, fn) queued = { d, fn } end }
+button._scripts.OnEnter(button)
+ok(queued and queued[1] == 2.0, "tooltip waits 2 seconds", queued and queued[1])
 
 print(("\n%d passed, %d failed"):format(pass, fail))
 if fail > 0 then os.exit(1) end

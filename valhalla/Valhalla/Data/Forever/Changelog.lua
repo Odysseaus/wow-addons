@@ -4,6 +4,10 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.109", date = "2026-12-17", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aPet experience bar: border and bar style|r: the pet experience bar now uses the border and bar style of your own experience bar, copied from the bar the game draws, and differs only in its length (the length of the pet menu's bar) and its fill colour (the pet menu's green). The text uses the same font as your experience bar's text.",
+		"|cff6e2c0aPet experience bar: toggle button|r: the minimize button left of the bar is now a toggle button like the Threat & DPS Meter's pets and minions button, with the same pet icon, edge, dark backdrop and glow. While the bar is expanded the button shows the colour icon, a gold edge and a glow; while it is minimized the icon is grey, the edge bronze and there is no glow. Clicking it minimizes or expands the bar, and that is remembered. Its tooltip waits 2 seconds, like the meter's buttons, and says whether the bar is expanded or minimized.",
+	} },
 	{ version = "1.2.108", date = "2026-12-17", heads = { [1] = "Added", }, items = {
 		"|cff6e2c0aPet experience bar|r: a new option, Pet experience bar, shows your hunter pet's experience in a bar locked directly under your experience bar, which follows it if you move it. It is off at first and saved per character. It is in the Valhalla menu under Pet, and /valhalla petxp on|off switches it too. The bar is as long as the experience bar in the Character window's pet menu, and its left edge lines up with the left edge of your experience bar. It looks like your experience bar, with the green fill of the pet menu's bar. A small button just left of it minimizes the bar, and the button stays so you can expand it again; that is remembered too. The bar shows only while a hunter pet that still earns experience is out.",
 	} },
