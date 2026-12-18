@@ -4,7 +4,11 @@
 local _, ns = ...
 
 ns.MapChangelog = {
-	{ version = "1.2.119", date = "2026-12-18", heads = { [1] = "Fixed", }, items = {
+	{ version = "1.2.120", date = "2026-12-18", heads = { [1] = "Fixed", [2] = "Changed", }, items = {
+		"|cff6e2c0aDPS meter and pets|r: with the pets button on, your own row now shows on the DPS tab beside your pet's or minion's row during combat. Before, during combat the pet could be folded away or only the pet's row showed, and your row appeared only after combat was over. Your row shows 0 until the game lists damage for you. With the pets button off, the pet still counts in its owner's row, as before. The Threat tab is unchanged.",
+		"|cff6e2c0aPets button per character|r: the meter's pets button is now saved for each character. The first time a character loads 1.2.120, it takes the setting it had before, so nothing flips on its own.",
+	} },
+	{ version = "1.2.120", date = "2026-12-18", heads = { [1] = "Fixed", }, items = {
 		"|cff6e2c0aThreat meter and pets|r: with the pets button on, your own row now shows on the Threat tab beside your pet's or minion's row during combat. Before, if the game gave no threat for you, only the pet's row showed until combat was over. Your row shows 0 until the game gives threat for you, and then your own threat. Nothing from the pet is added to your row. With the pets button off, nothing changes from 1.2.118.",
 	} },
 	{ version = "1.2.118", date = "2026-12-17", heads = { [1] = "Fixed", }, items = {

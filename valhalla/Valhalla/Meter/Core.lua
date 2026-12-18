@@ -54,6 +54,22 @@ local timer, poll, groupPoll = 0, 0, 0
 
 local function DB() return mod.db or {} end
 
+-- 1.2.120: the pets button is saved per character (ValhallaCharDB.meter.petRows). A character with no saved value yet
+-- takes the account-wide value (ValhallaDB.meter.petRows) once, so nobody's setting flips on upgrade. Seeded only after
+-- the saved settings are loaded (mod.db set by InitDB at ADDON_LOADED).
+local function CharDB()
+	if not mod.db then return nil end
+	if type(mod.char) ~= "table" then mod.char = {} end
+	local c = mod.char
+	if type(c.petRows) ~= "boolean" then c.petRows = (mod.db.petRows == true) end
+	return c
+end
+function M.PetRowsOn()
+	local c = CharDB()
+	if c then return c.petRows == true end
+	return DB().petRows == true
+end
+
 -- old or hand-edited saves: anything out of range goes back to its default
 function M.Sanitize(db)
 	db = db or DB()
@@ -236,7 +252,7 @@ end
 function M.Collect()
 	local db = DB()
 	M.dirty = false
-	D.petRows = db.petRows == true
+	D.petRows = M.PetRowsOn()
 	if M.UseSample() then return D.CollectSample(db.tab, GetTime and GetTime() or 0), db.tab end
 	if db.tab == "dps" then return D.CollectDPS(db.session), "dps" end
 	return D.CollectThreat(), "threat"
@@ -454,7 +470,7 @@ function M.Diag()
 	add(string.format("settings: enabled=%s locked=%s test=%s combatOnly=%s tab=%s session=%s | example bars showing=%s | in combat=%s",
 		Txt(db.enabled), Txt(db.locked), Txt(db.test), Txt(db.combatOnly), Txt(db.tab), Txt(db.session), Txt(M.UseSample()),
 		Txt(UnitAffectingCombat and UnitAffectingCombat("player"))))
-	add("pet rows toggle: petRows=" .. Txt(db.petRows == true))
+	add("pet rows toggle: petRows=" .. Txt(M.PetRowsOn()) .. " (per character, 1.2.120)")
 	add(string.format("group: IsInGroup=%s IsInRaid=%s GetNumGroupMembers=%s | issecretvalue present=%s",
 		Txt(Call(IsInGroup)), Txt(Call(IsInRaid)), Txt(Call(GetNumGroupMembers)), Txt(type(issecretvalue) == "function")))
 	local roster = Roster()
@@ -539,7 +555,8 @@ function M.SetScale(v)
 end
 function M.SetTab(tab) DB().tab = (tab == "dps") and "dps" or "threat" Apply() end
 function M.SetPetRows(v)
-	DB().petRows = v and true or false
+	local c = CharDB()
+	if c then c.petRows = v and true or false else DB().petRows = v and true or false end
 	if ns.MeterView and ns.MeterView.ApplyPets then ns.MeterView.ApplyPets() end
 	Apply()
 end
@@ -573,8 +590,8 @@ function M.Slash(msg)
 	elseif cmd == "cleardata" then M.ResetData() return
 	elseif cmd == "diag" then M.Diag() return
 	elseif cmd == "pets" then
-		M.SetPetRows(db.petRows ~= true)
-		if ns.Print then ns:Print(db.petRows and L["meter: pets and minions show as their own rows."] or L["meter: pets count in their owner's row."]) end
+		M.SetPetRows(not M.PetRowsOn())
+		if ns.Print then ns:Print(M.PetRowsOn() and L["meter: pets and minions show as their own rows."] or L["meter: pets count in their owner's row."]) end
 		return
 	elseif cmd == "" then M.SetEnabled(not db.enabled)
 	else

@@ -683,7 +683,7 @@ ok(sect:find("MM.OnChange", 1, true) and sect:find("page.meterLock", 1, true), "
 local themes = M.Themes()
 ok(#themes == 3 and themes[1][1] == "valhalla" and themes[2][1] == "dungeonfire" and themes[3][1] == "emberforge", "three themes: Valhalla first, then Dungeon Fire and Ember Forge")
 local toc = read("Valhalla.toc")
-ok(toc:find("## Version: 1.2.119", 1, true) ~= nil, "TOC: version 1.2.88")
+ok(toc:find("## Version: 1.2.120", 1, true) ~= nil, "TOC: version 1.2.88")
 local a0 = toc:find("Meter\\Layout.lua", 1, true)
 local a1, a2, a3, api = toc:find("Meter\\Data.lua", 1, true), toc:find("Meter\\View.lua", 1, true), toc:find("Meter\\Core.lua", 1, true), toc:find("API.lua", 1, true)
 ok(a0 and a1 and a2 and a3 and a0 < a1 and a1 < a2 and a2 < a3 and api < a1 and a3 < toc:find("Init.lua", 1, true), "TOC: the meter's files load after API.lua and before Init.lua")
@@ -974,7 +974,7 @@ do
 	end
 	local toc2 = read("Valhalla.toc")
 	local maj, min, pat = toc2:match("## Version: (%d+)%.(%d+)%.(%d+)")
-	ok(maj == "1" and min == "2" and pat == "119" and #pat == 3, "TOC version 1.2.119: three-digit patch read whole", toc2:match("## Version: [^\n]*"))
+	ok(maj == "1" and min == "2" and pat == "120" and #pat == 3, "TOC version 1.2.120: three-digit patch read whole", toc2:match("## Version: [^\n]*"))
 	ok(ns.MeterLayout.emberforge.tabs.x >= 40, "Ember Forge: tabs stay moved right, clear of the bigger reset button")
 	-- 1.2.101: the visible reset glyph: Blizzard's refresh arrow (fills its texture), drawn at 78% of the button,
 	-- so its visible height matches the padlock glyph (~72% of its button); the old rotation button's arrow was ~22%
@@ -1072,14 +1072,14 @@ do
 	sessions[0][0].combatSources[3].totalAmount = Secret(100000)
 	p = D.CollectDPS("overall")
 	local anyPet = false for i = 1, p.n do if p.list[i].isPet then anyPet = true end end
-	ok(not anyPet and row(p, "Garrosh").value == 210000, "on, hidden numbers: pets stay folded as in 1.2.107", names(p))
+	ok(anyPet and row(p, "Boar (Garrosh)") ~= nil, "1.2.120 on, hidden numbers (combat): a pet listed as its own source still gets its own row", names(p))
 	sessions[0][0].combatSources[3].totalAmount = savedYou
 
 	-- owner without a row of its own: its separate pet still gets its own row
 	local cs = sessions[0][0].combatSources
 	local g = table.remove(cs, 2)
 	p = D.CollectDPS("overall")
-	ok(row(p, "Boar (Garrosh)") ~= nil and row(p, "Garrosh") == nil and p.total == 150000, "on: owner without a row: the pet row 'Boar (Garrosh)' still shows, once", names(p))
+	ok(row(p, "Boar (Garrosh)") ~= nil and row(p, "Garrosh") ~= nil and row(p, "Garrosh").value == 0 and p.total == 150000, "1.2.120 on: owner without a row: the pet row 'Boar (Garrosh)' shows, and the owner gets their own row at 0", names(p))
 	table.insert(cs, 2, g)
 
 	-- rendering pet rows
@@ -1117,13 +1117,13 @@ do
 	M.SetPetRows(false)
 	ok(f.pets._mouse == true, "the pets button takes clicks (also while locked)")
 	f.pets._scripts.OnClick(f.pets)
-	ok(mod.db.petRows == true, "clicking the pets button turns pet rows on and saves it", tostring(mod.db.petRows))
+	ok(M.PetRowsOn() == true and mod.char.petRows == true, "clicking the pets button turns pet rows on and saves it per character", tostring(mod.char.petRows))
 	f.pets._scripts.OnClick(f.pets)
-	ok(mod.db.petRows == false, "clicking again turns it off")
+	ok(M.PetRowsOn() == false and mod.char.petRows == false, "clicking again turns it off")
 	M.Slash("pets")
-	ok(mod.db.petRows == true, "/vmeter pets toggles it on")
+	ok(M.PetRowsOn() == true and mod.char.petRows == true, "/vmeter pets toggles it on")
 	M.Slash("pets")
-	ok(mod.db.petRows == false, "/vmeter pets toggles it off")
+	ok(M.PetRowsOn() == false and mod.char.petRows == false, "/vmeter pets toggles it off")
 
 	-- layout: same size as the padlock, left of it, clear of Current/Overall in every theme
 	for _, th in ipairs({ "valhalla", "dungeonfire", "emberforge" }) do
@@ -1431,7 +1431,7 @@ do
 	M.SetPetRows(true)
 	p = M.Collect()
 	local wolf = row(p, "Wolf (You)")
-	ok(p.n == 2 and wolf and wolf.isPet and wolf.value == 300 and row(p, "You") ~= nil and row(p, "You").value == 0, "1.2.118 on: pet attacks before its owner: the pet's own row; 1.2.119: your own row beside it, at 0", names(p))
+	ok(p.n == 2 and wolf and wolf.isPet and wolf.value == 300 and row(p, "You") ~= nil and row(p, "You").value == 0, "1.2.118 on: pet attacks before its owner: the pet's own row; 1.2.120: your own row beside it, at 0", names(p))
 
 	-- both have threat
 	threat.player = { false, 1, 40, 40, 200 }
@@ -1526,7 +1526,7 @@ end
 
 
 --------------------------------------------------------------------------------
--- 1.2.119: pets button on: your own row shows beside your pet's row even when the game gives no threat for you
+-- 1.2.120: pets button on: your own row shows beside your pet's row even when the game gives no threat for you
 --------------------------------------------------------------------------------
 do
 	local function row(p, nm) for i = 1, p.n do if p.list[i].name == nm then return p.list[i] end end end
@@ -1543,32 +1543,32 @@ do
 	threat.player, threat.pet = nil, { true, 3, 100, 100, 300 }
 	local p = M.Collect()
 	local me, boar = row(p, "Darlocklinn"), row(p, "Boar (Darlocklinn)")
-	ok(p.n == 2 and me and boar, "1.2.119 on: no threat returned for you, pet has threat: your own row shows beside the pet's row", names(p))
-	ok(me and me.isPlayer and not me.isPet and me.value == 0 and me.pct == 0, "1.2.119 on: your row is yours, at 0, with nothing from the pet added", me and me.value)
-	ok(boar and boar.isPet and boar.value == 300, "1.2.119 on: the pet's row keeps the pet's own threat (300)", boar and boar.value)
+	ok(p.n == 2 and me and boar, "1.2.120 on: no threat returned for you, pet has threat: your own row shows beside the pet's row", names(p))
+	ok(me and me.isPlayer and not me.isPet and me.value == 0 and me.pct == 0, "1.2.120 on: your row is yours, at 0, with nothing from the pet added", me and me.value)
+	ok(boar and boar.isPet and boar.value == 300, "1.2.120 on: the pet's row keeps the pet's own threat (300)", boar and boar.value)
 	local good, err = pcall(V.Render, p, "threat")
-	ok(good, "1.2.119 on: your 0 row beside the pet renders", err)
+	ok(good, "1.2.120 on: your 0 row beside the pet renders", err)
 	-- you have threat: your own values, unchanged
 	threat.player = { false, 1, 40, 40, 200 }
 	p = M.Collect()
 	me, boar = row(p, "Darlocklinn"), row(p, "Boar (Darlocklinn)")
-	ok(p.n == 2 and me and me.value == 200 and boar and boar.value == 300, "1.2.119 on: you have threat: your row shows your own 200, pet row 300, no double row", names(p))
+	ok(p.n == 2 and me and me.value == 200 and boar and boar.value == 300, "1.2.120 on: you have threat: your row shows your own 200, pet row 300, no double row", names(p))
 	-- hidden threat for you: your row stays the hidden one, no extra 0 row
 	local S = Secret
 	threat.player = { S(1), S(1), S(1), S(1), S(1) }
 	p = M.Collect()
 	me = row(p, "Darlocklinn")
-	ok(p.n == 2 and me and me.secret, "1.2.119 on: your threat hidden: your row is kept as hidden, no extra 0 row", names(p))
+	ok(p.n == 2 and me and me.secret, "1.2.120 on: your threat hidden: your row is kept as hidden, no extra 0 row", names(p))
 	-- neither has threat: nothing added
 	threat.player, threat.pet = nil, nil
 	p = M.Collect()
-	ok(p.n == 0, "1.2.119 on: no threat for you or your pet: no rows", names(p))
+	ok(p.n == 0, "1.2.120 on: no threat for you or your pet: no rows", names(p))
 	-- button off unchanged: owner row carries the pet's threat
 	M.SetPetRows(false)
 	threat.player, threat.pet = nil, { true, 3, 100, 100, 300 }
 	p = M.Collect()
 	me = row(p, "Darlocklinn")
-	ok(p.n == 1 and me and me.value == 300, "1.2.119 off: unchanged from 1.2.118, your row shows the pet's threat", names(p))
+	ok(p.n == 1 and me and me.value == 300, "1.2.120 off: unchanged from 1.2.118, your row shows the pet's threat", names(p))
 	-- party member whose pet has threat, member with none returned
 	M.SetPetRows(true)
 	inGroup, members = true, 2
@@ -1578,10 +1578,113 @@ do
 	threat.party1, threat.party1pet = nil, { false, 1, 50, 50, 150 }
 	p = M.Collect()
 	local th = row(p, "Thargan")
-	ok(th and th.value == 0 and not th.isPlayer and row(p, "Wolf (Thargan)") ~= nil and row(p, "Darlocklinn") ~= nil, "1.2.119 on: a party member with no threat returned, whose pet has threat, gets their own 0 row", names(p))
+	ok(th and th.value == 0 and not th.isPlayer and row(p, "Wolf (Thargan)") ~= nil and row(p, "Darlocklinn") ~= nil, "1.2.120 on: a party member with no threat returned, whose pet has threat, gets their own 0 row", names(p))
 	threat.party1pet = nil
 	U.party1, U.party1pet = nil, nil
 	inGroup, members = false, 1
+	M.SetPetRows(false)
+end
+
+--------------------------------------------------------------------------------
+-- 1.2.120: DPS tab, pets button on: your row and your pet's row both show during combat; pets button per character
+--------------------------------------------------------------------------------
+do
+	local function row(p, nm) for i = 1, p.n do if p.list[i].name == nm then return p.list[i] end end end
+	local function names(p) local t = {} for i = 1, p.n do t[#t + 1] = tostring(p.list[i].name) .. (p.list[i].secret and "(secret)" or "=" .. tostring(p.list[i].value)) end table.sort(t) return table.concat(t, ",") end
+	local function src(name, guid, amt, me, cls) return { name = name, sourceGUID = guid, classFilename = cls or "HUNTER", totalAmount = amt, amountPerSecond = 1, isLocalPlayer = me or false } end
+	M.SetTest(false) M.SetLocked(true) M.SetTab("dps")
+	inRaid, inGroup, members = false, false, 1
+	U.party1, U.party2, U.party1pet = nil, nil, nil
+	U.player = { name = "Darlocklinn", class = "HUNTER", guid = "P-1", combat = true }
+	U.pet = { name = "Boar", guid = "Pet-1", combat = true }
+	local S = Secret
+
+	-- pet listed as its own source, the game lists no source for you
+	M.SetPetRows(true)
+	sessions[1][0] = { totalAmount = 272, maxAmount = 272, combatSources = { src("Boar", "Pet-1", 272, false) } }
+	local p, mode = M.Collect()
+	local me, boar = row(p, "Darlocklinn"), row(p, "Boar (Darlocklinn)")
+	ok(mode == "dps" and p.n == 2 and me and boar, "1.2.120 DPS on: pet listed alone: your own row shows beside your pet's row", names(p))
+	ok(me and me.isPlayer and not me.isPet and me.value == 0 and boar and boar.isPet and boar.value == 272, "1.2.120 DPS on: your row is yours at 0, the pet row keeps 272, nothing added to you", me and me.value)
+	local good, err = pcall(V.Render, p, "dps")
+	ok(good, "1.2.120 DPS on: your row beside the pet renders", err)
+
+	-- in combat: numbers hidden
+	sessions[1][0] = { totalAmount = S(272), maxAmount = S(272), combatSources = { src("Boar", "Pet-1", S(272), false) } }
+	p = M.Collect()
+	me, boar = row(p, "Darlocklinn"), row(p, "Boar (Darlocklinn)")
+	ok(p.n == 2 and me and boar and boar.secret and boar.amount ~= nil, "1.2.120 DPS on, hidden numbers: your row and your pet's row both show", names(p))
+	ok(me and me.value == 0 and not me.secret, "1.2.120 DPS on, hidden numbers: your row is at 0, the pet's hidden damage is not added to you", me and me.value)
+	good, err = pcall(V.Render, p, "dps")
+	ok(good, "1.2.120 DPS on, hidden numbers render", err)
+
+	-- in combat, hidden numbers, you have a source too
+	sessions[1][0] = { totalAmount = S(400), maxAmount = S(300), combatSources = { src("Darlocklinn", "P-1", S(100), true), src("Boar", "Pet-1", S(300), false) } }
+	p = M.Collect()
+	me, boar = row(p, "Darlocklinn"), row(p, "Boar (Darlocklinn)")
+	ok(p.n == 2 and me and me.secret and boar and boar.secret, "1.2.120 DPS on, hidden numbers: your own source and the pet's own source, two rows", names(p))
+
+	-- you and your pet both listed, plain
+	sessions[1][0] = { totalAmount = 400, maxAmount = 300, combatSources = { src("Boar", "Pet-1", 300, false), src("Darlocklinn", "P-1", 100, true) } }
+	p = M.Collect()
+	me, boar = row(p, "Darlocklinn"), row(p, "Boar (Darlocklinn)")
+	ok(p.n == 2 and me and me.value == 100 and boar and boar.value == 300, "1.2.120 DPS on: your row 100 and pet row 300, no double count", names(p))
+
+	-- button off: pet merges into you, unchanged
+	M.SetPetRows(false)
+	sessions[1][0] = { totalAmount = 272, maxAmount = 272, combatSources = { src("Boar", "Pet-1", 272, false) } }
+	p = M.Collect()
+	me = row(p, "Darlocklinn")
+	ok(p.n == 1 and me and me.value == 272 and row(p, "Boar (Darlocklinn)") == nil, "1.2.120 DPS off: pet listed alone still merges into your row (272)", names(p))
+	sessions[1][0] = { totalAmount = 400, maxAmount = 300, combatSources = { src("Boar", "Pet-1", 300, false), src("Darlocklinn", "P-1", 100, true) } }
+	p = M.Collect()
+	me = row(p, "Darlocklinn")
+	ok(p.n == 1 and me and me.value == 400, "1.2.120 DPS off: pet damage merges into your row (100 + 300)", me and me.value)
+	sessions[1][0] = { totalAmount = S(272), maxAmount = S(272), combatSources = { src("Boar", "Pet-1", S(272), false) } }
+	p = M.Collect()
+	ok(row(p, "Boar (Darlocklinn)") == nil, "1.2.120 DPS off, hidden numbers: no pet row, as before", names(p))
+
+	-- Threat tab unchanged from 1.2.120
+	M.SetTab("threat")
+	U.target = { name = "Mob", hostile = true, guid = "C-1" }
+	threat.player, threat.pet = nil, { true, 3, 100, 100, 300 }
+	M.SetPetRows(true)
+	p = M.Collect()
+	ok(row(p, "Darlocklinn") and row(p, "Darlocklinn").value == 0 and row(p, "Boar (Darlocklinn)"), "1.2.120 Threat on: unchanged from 1.2.120, your 0 row beside the pet", names(p))
+	M.SetPetRows(false)
+end
+
+--------------------------------------------------------------------------------
+-- 1.2.120: the pets button is saved per character
+--------------------------------------------------------------------------------
+do
+	local savedChar = mod.char
+	-- upgrade: account-wide on, this character has no saved value: seeded once from the account value
+	mod.db.petRows = true
+	mod.char = {}
+	ok(M.PetRowsOn() == true and mod.char.petRows == true, "1.2.120 per character: no saved value, account-wide on: seeded on", tostring(mod.char.petRows))
+	mod.db.petRows = false
+	ok(M.PetRowsOn() == true and mod.char.petRows == true, "1.2.120 per character: once seeded, a later account-wide change does not flip it", tostring(mod.char.petRows))
+	-- another character with no saved value, account-wide off
+	mod.char = {}
+	ok(M.PetRowsOn() == false and mod.char.petRows == false, "1.2.120 per character: another character, no saved value, account-wide off: seeded off", tostring(mod.char.petRows))
+	-- this character turns it on: saved in its own table, account-wide value untouched
+	M.SetPetRows(true)
+	ok(mod.char.petRows == true and mod.db.petRows == false, "1.2.120 per character: turning it on saves it for this character only", tostring(mod.db.petRows))
+	local charA = mod.char
+	mod.char = {}
+	ok(M.PetRowsOn() == false, "1.2.120 per character: a different character keeps its own (seeded off) setting")
+	mod.char = charA
+	ok(M.PetRowsOn() == true, "1.2.120 per character: back on the first character, its own setting is on")
+	M.Collect()
+	ok(D.petRows == true, "1.2.120 per character: collecting uses this character's setting")
+	-- not loaded yet: nothing is seeded
+	local savedDb = mod.db
+	mod.db = nil
+	mod.char = {}
+	ok(M.PetRowsOn() == false and mod.char.petRows == nil, "1.2.120 per character: before the saved settings load, nothing is seeded")
+	mod.db = savedDb
+	mod.char = savedChar
 	M.SetPetRows(false)
 end
 

@@ -472,10 +472,13 @@ function D.CollectDPS(which)
 	-- 1.2.98: pets fold into their owner. Pet damage the game lists inside the owner's breakdown (isPet spells) is
 	-- already in the owner's row. A pet the game lists as its own source is added to its owner's row (a new owner row
 	-- if the owner has none), so it counts once. Hidden numbers can't be added: such a pet source is left out.
-	if D.petRows and plain then
+	-- 1.2.120: pet rows on also while the numbers are hidden (in combat): a pet the game lists as its own source gets
+	-- its own row with its hidden numbers passed through, instead of being folded and possibly dropped
+	if D.petRows then
 		-- 1.2.103: pet rows on, numbers readable: separate pet sources become their own rows, and pet/minion damage the
 		-- game folded into an owner is split out of the owner's breakdown. Anything that can't be split stays with the owner.
 		n = D.PetRows(p, n, st)
+		n = D.EnsureOwnerRows(p, n)
 	else
 		n = D.MergePets(p, n)
 	end
@@ -594,6 +597,42 @@ function D.BreakdownPets(st, e, src)
 	return order
 end
 
+-- 1.2.120: pet rows on: a pet listed as its own source whose owner has no row of their own (the game lists no source
+-- for the owner, e.g. the pet did all the damage so far) gets the owner a row of their own, at 0, so the owner shows
+-- beside the pet during combat. Nothing from the pet is added to it. If that pet could not get its own row (its name
+-- unreadable), the owner row takes the pet's damage, as the folded view does. Returns the new row count.
+function D.EnsureOwnerRows(p, n)
+	for _, ps in ipairs(petSources) do
+		local s, pet = ps.s, ps.pet
+		if not FindOwnerRow(p, n, pet) then
+			local ownerGuid = UnitGUID and UnitGUID(pet.ownerUnit)
+			if ownerGuid ~= nil and IsSecret(ownerGuid) then ownerGuid = nil end
+			local amt, rate = s.totalAmount, s.amountPerSecond
+			local shown = false
+			for k = 1, n do
+				local e = p.list[k]
+				if e.isPet and e.petName and PlainName(s.name) and e.petName == Short(s.name) then shown = true break end
+			end
+			n = n + 1
+			local e = Take(p, n)
+			e.order, e.rank = 100 + n, n
+			e.guid = ownerGuid
+			e.name = pet.owner or "?"
+			e.class = pet.class or "WARRIOR"
+			e.isPlayer = pet.ownerUnit == "player"
+			if shown then
+				e.amount, e.perSec, e.value = 0, 0, 0   -- (secret left unset, like the other DPS rows)
+			elseif IsSecret(amt) then
+				e.amount, e.perSec, e.value, e.secret = amt, rate, 0, true
+			else
+				e.amount, e.perSec, e.value = amt, rate, type(amt) == "number" and amt or 0
+			end
+		end
+	end
+	Trim(p, n)
+	return n
+end
+
 function D.PetRows(p, n, st)
 	-- owner rows by GUID (for the breakdown lookup we need each row's source)
 	-- 1) separate pet sources -> own rows
@@ -601,7 +640,7 @@ function D.PetRows(p, n, st)
 	for _, ps in ipairs(petSources) do
 		local s, pet = ps.s, ps.pet
 		local amt, rate = s.totalAmount, s.amountPerSecond
-		if PlainName(s.name) and not IsSecret(amt) and type(amt) == "number" then
+		if PlainName(s.name) and (IsSecret(amt) or type(amt) == "number") then
 			local owner = FindOwnerRow(p, n, pet)
 			n = n + 1
 			local e = Take(p, n)
@@ -612,8 +651,13 @@ function D.PetRows(p, n, st)
 			e.name = Short(s.name) .. " (" .. (pet.owner or "?") .. ")"
 			e.class = pet.class or "WARRIOR"
 			e.isPlayer = false
-			e.amount, e.perSec, e.value = amt, rate, amt
-			if owner then separate[owner] = separate[owner] or {} separate[owner][Short(s.name)] = true end
+			e.amount, e.perSec = amt, rate
+			if IsSecret(amt) then
+				e.secret, e.value = true, 0
+			else
+				e.value = amt
+			end
+			if owner and not IsSecret(amt) then separate[owner] = separate[owner] or {} separate[owner][Short(s.name)] = true end
 		else
 			-- unreadable pet name or amount: fold it as before, never guess
 			local owner = FindOwnerRow(p, n, pet)
