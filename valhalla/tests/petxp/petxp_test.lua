@@ -118,9 +118,9 @@ ok(mod.enabled ~= false or mod.db.enabled ~= false, "module starts (its option i
 local function read(rel) local f = assert(io.open(root .. rel, "rb")) local s = f:read("*a") f:close() return s end
 local src = read("PetXP/PetXP.lua")
 ok(not src:find("SetSelectedQuest") and not src:find("SelectQuestLogEntry"), "never selects a quest")
-ok(read("Valhalla.toc"):find("## Version: 1.2.116", 1, true) ~= nil, "toc version 1.2.115")
+ok(read("Valhalla.toc"):find("## Version: 1.2.117", 1, true) ~= nil, "toc version 1.2.115")
 ok(read("Valhalla.toc"):find("PetXP\\PetXP.lua", 1, true) ~= nil, "toc loads PetXP")
-ok(read("Data/Forever/Changelog.lua"):find('version = "1.2.116"', 1, true) ~= nil, "changelog 1.2.115")
+ok(read("Data/Forever/Changelog.lua"):find('version = "1.2.117"', 1, true) ~= nil, "changelog 1.2.115")
 local xml = io.open("/workspace/wus/Interface/AddOns/Blizzard_UIPanels_Game/Camelot/PaperDollFrame.xml")
 if xml then local x = xml:read("*a") xml:close()
 	local w = x:match('<Frame name="PetPaperDollFrameExpBar".-<Size x="(%d+)"')
@@ -238,7 +238,7 @@ ok(bar.dividers[1]._atlas == "ui-hud-experiencebar-divider", "dividers use the p
 ok(bar.frame and bar.frame[1] and bar.frame[1]:IsShown() and bar.frame[3]:IsShown(), "frame drawn")
 ok(bar.frame[1]._atlas == "ui-hud-experiencebar-frame-camelot" and bar.frame[3]._atlas == "ui-hud-experiencebar-frame-camelot", "frame is the player bar's frame art, with its rounded ends")
 ok(bar.frame[1]._points[1][1] == "TOPLEFT" and bar.frame[3]._points[1][1] == "TOPRIGHT", "rounded ends sit at the pet bar's two ends")
-ok(bar.bg._atlas == "ui-hud-experiencebar-background-camelot" and bar.bg:IsShown(), "background is the player bar's dark background", bar.bg._atlas)
+ok(bar.bg._atlas == "ui-hud-experiencebar-background-c60" and bar.bg:IsShown(), "1.2.117: background is the player bar's c60 background art", bar.bg._atlas)
 local anyCopy = false
 for _, pc in ipairs(bar.pieces or {}) do if pc:IsShown() then anyCopy = true end end
 ok(not anyCopy, "no copied player bar pieces (the tan artifact power fill can't cover the green)")
@@ -275,12 +275,12 @@ ok(bar:GetHeight() == 13, "pet bar height equals the player bar height", bar:Get
 
 
 -- 1.2.115
-ok(bar.back and bar.back:IsShown(), "1.2.116: the opaque backing is drawn, so the world does not show through the empty pet bar")
+ok(bar.back and not bar.back:IsShown(), "1.2.117: no opaque backing, the empty pet bar is see-through like the player bar")
 do
 	local c = bar.back and bar.back._color
 	local k = 1 - 66 / 255
-	ok(c and c[4] == 1, "1.2.116: the backing is fully opaque", c and c[4])
-	ok(c and math.abs(c[1] * 255 * k - 110) < 1.5 and math.abs(c[2] * 255 * k - 82) < 1.5 and math.abs(c[3] * 255 * k - 59) < 1.5, "1.2.116: backing under the 26% black background art gives the player empty colour (110, 82, 59)", c and table.concat(c, ","))
+	ok(c and c[4] == 1, "1.2.117: the backing is fully opaque", c and c[4])
+	ok(c and math.abs(c[1] * 255 * k - 110) < 1.5 and math.abs(c[2] * 255 * k - 82) < 1.5 and math.abs(c[3] * 255 * k - 59) < 1.5, "1.2.117: backing under the 26% black background art gives the player empty colour (110, 82, 59)", c and table.concat(c, ","))
 end
 -- a bigger text elsewhere on the player bar must not be copied
 local big = New("FontString") big._font = { "Fonts\\FRIZQT__.TTF", 18, "" }
@@ -361,7 +361,8 @@ do
 		local v = f and f._vc
 		ok(v and math.abs(v[1] - 108 / 127) < 0.01 and math.abs(v[2] - 98 / 125) < 0.01 and math.abs(v[3] - 87 / 120) < 0.01, "border piece " .. i .. " is tinted to the player border colour", v and table.concat(v, ","))
 	end
-	ok(bar.bg:IsShown() and bar.bg._atlas == "ui-hud-experiencebar-background-camelot", "empty background is the player bar background art")
+	ok(bar.bg:IsShown() and bar.bg._atlas == "ui-hud-experiencebar-background-c60", "empty background is the player bar c60 background art")
+	ok(bar.bg._alpha == nil or bar.bg._alpha == 1, "background art is drawn at full alpha", bar.bg._alpha)
 end
 print(("\n%d passed, %d failed"):format(pass, fail))
 if fail > 0 then os.exit(1) end

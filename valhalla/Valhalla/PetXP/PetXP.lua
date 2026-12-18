@@ -41,6 +41,9 @@ P.GREEN_ATLAS = "common-stat-bar-green"
 P.GREEN_ATLAS_C60 = "common-stat-bar-green-c60"
 -- the player's experience bar art in Forever (Camelot atlases): dark background, the frame with rounded ends, dividers
 P.BG_CAMELOT = "ui-hud-experiencebar-background-camelot"
+-- 1.2.117: the player bar background (UI-HUD-ExperienceBar-Background) is the c60 art in Forever: black at alpha
+-- 153/255, so the world shows through at 40%. The Camelot art is only 66/255 and looked pale on bright scenes.
+P.BG_C60 = "ui-hud-experiencebar-background-c60"
 P.FRAME_CAMELOT = "ui-hud-experiencebar-frame-camelot"
 P.DIVIDER_ATLAS = "ui-hud-experiencebar-divider"
 P.FRAME_W, P.FRAME_CAP = 1020, 14      -- frame atlas width, and the length of each rounded end piece
@@ -333,12 +336,15 @@ function P.ApplyStyle()
 			bar.back:SetPoint("TOPLEFT", bar, "TOPLEFT", cap, 0)
 			bar.back:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -cap, 0)
 		end
-		-- 1.2.116: the backing is drawn again. Without it (1.2.115) the see-through background art let the world
-		-- show through, and on a bright scene the empty pet bar looked pale. The backing is opaque and cut to the
-		-- rounded shape, so the empty pet bar is the player's empty colour and nothing shows outside the border.
-		bar.back:Show()
+		-- 1.2.117: no opaque backing. The player's empty part is see-through, and the solid backing (1.2.116) blocked
+		-- the world. The c60 background art below is dark enough on its own and has rounded ends.
+		bar.back:Hide()
 	end
-	if HasAtlas(P.BG_CAMELOT) then bar.bg:SetAtlas(P.BG_CAMELOT) else bar.bg:SetColorTexture(0, 0, 0, 0.6) end
+	-- 1.2.117: the same background art the player bar draws, see-through and dark like the player's empty part
+	if HasAtlas(P.BG_C60) then bar.bg:SetAtlas(P.BG_C60)
+	elseif HasAtlas(P.BG_ATLAS) then bar.bg:SetAtlas(P.BG_ATLAS)
+	elseif HasAtlas(P.BG_CAMELOT) then bar.bg:SetAtlas(P.BG_CAMELOT) else bar.bg:SetColorTexture(0, 0, 0, 0.6) end
+	bar.bg:SetAlpha(1)
 	bar.bg:Show()
 
 	-- fill: the pet menu's green bar art, untinted

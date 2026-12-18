@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.117", date = "2026-12-17", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aPet experience bar background|r: the empty part of the pet bar is see-through again, like the empty part of the player experience bar, and as dark. The player bar draws its background art, which is black at about 60% opacity, so the world shows through darkened. The pet bar drew a lighter background art, black at about 26% opacity, which looked pale on bright scenes, and in 1.2.116 a solid backing that blocked the world. The solid backing is no longer drawn, and the pet bar now draws the same background art as the player bar. That art has rounded ends, so nothing shows outside the rounded border.",
+	} },
 	{ version = "1.2.116", date = "2026-12-17", heads = { [1] = "Fixed", }, items = {
 		"|cff6e2c0aPet experience bar background|r: the empty part of the pet bar is dark again, matching the empty part of the player experience bar, about (110, 82, 59) in the latest screenshot. In 1.2.115 the dark backing was not drawn, so on a bright scene the world showed through the see-through background art and the empty pet bar looked pale. The opaque backing is drawn again, cut to the rounded shape with the opaque rounded mask, so it stays inside the rounded border.",
 	} },
