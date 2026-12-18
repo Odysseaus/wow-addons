@@ -74,6 +74,12 @@ local function Slash(msg)
 		if objectives then objectives:Slash(objArg) end
 		return
 	end
+	-- /valhalla petxp [on|off] (1.2.108): the pet experience bar under the game's experience bar (PetXP/PetXP.lua)
+	if objWord == "petxp" then
+		local petxp = ns:GetModule("petxp")
+		if petxp then petxp.P.Slash(objArg) end
+		return
+	end
 	-- /valhalla flighttimes [export] (1.2.60): the known flight times; export: the learned ones, by flight
 	-- master IDs, to ValhallaDB.flightExport for the built-in table (Map/Flights.lua)
 	if objWord == "flighttimes" or objWord == "flighttime" then

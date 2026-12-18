@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.108", date = "2026-12-17", heads = { [1] = "Added", }, items = {
+		"|cff6e2c0aPet experience bar|r: a new option, Pet experience bar, shows your hunter pet's experience in a bar locked directly under your experience bar, which follows it if you move it. It is off at first and saved per character. It is in the Valhalla menu under Pet, and /valhalla petxp on|off switches it too. The bar is as long as the experience bar in the Character window's pet menu, and its left edge lines up with the left edge of your experience bar. It looks like your experience bar, with the green fill of the pet menu's bar. A small button just left of it minimizes the bar, and the button stays so you can expand it again; that is remembered too. The bar shows only while a hunter pet that still earns experience is out.",
+	} },
 	{ version = "1.2.107", date = "2026-12-16", heads = { [1] = "Changed", }, items = {
 		"|cff6e2c0aDPS Meter: Valhalla look buttons|r: the reset button moves from the top left of the header to the right side, between the pets button and the padlock, so the order reads pets, reset, padlock, with 8 px between them, the same as Dungeon Fire and Ember Forge. The padlock, the title, the tabs and Current/Overall stay where they were.",
 	} },

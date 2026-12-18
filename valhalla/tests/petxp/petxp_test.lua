@@ -1,0 +1,150 @@
+-- Box tests for 1.2.108: the pet experience bar (PetXP/PetXP.lua), loaded with the real Core.lua. Lua 5.1.
+-- Run: lua5.1 valhalla/tests/petxp/petxp_test.lua [path to Valhalla/]
+local here = (arg[0] or ""):match("^(.*[/\\])") or "./"
+local root = arg[1] or (here .. "../../Valhalla/")
+local pass, fail = 0, 0
+local function ok(cond, name, detail)
+	if cond then pass = pass + 1 print("PASS  " .. name)
+	else fail = fail + 1 print("FAIL  " .. name .. (detail and ("  -- " .. tostring(detail)) or "")) end
+end
+
+local Frame = {}
+local noop = function() end
+local FrameMT = { __index = function(t, k) local m = rawget(Frame, k) if m then return m end if type(k) == "string" and k:match("^%u") then return noop end end }
+local function New(kind, parent)
+	return setmetatable({ _kind = kind, _parent = parent, _shown = true, _scripts = {}, _events = {}, _points = {}, _scale = 1 }, FrameMT)
+end
+function Frame:Show() self._shown = true end
+function Frame:Hide() self._shown = false end
+function Frame:IsShown() return self._shown end
+function Frame:SetShown(v) self._shown = v and true or false end
+function Frame:SetScript(k, fn) self._scripts[k] = fn end
+function Frame:HookScript(k, fn) self._hooks = self._hooks or {} self._hooks[k] = fn end
+function Frame:RegisterEvent(e) self._events[e] = true end
+function Frame:CreateTexture() return New("Texture", self) end
+function Frame:CreateFontString() local f = New("FontString", self) f._text = "" return f end
+function Frame:SetText(s) self._text = s end
+function Frame:GetText() return self._text end
+function Frame:SetTexture(t) self._tex = t end
+function Frame:SetAtlas(a) self._atlas = a end
+function Frame:SetColorTexture(...) self._color = { ... } end
+function Frame:SetVertexColor(...) self._vc = { ... } end
+function Frame:SetStatusBarTexture(t) self._sbtex = t self._fill = self._fill or New("Texture", self) self._fill._tex = t end
+function Frame:GetStatusBarTexture() self._fill = self._fill or New("Texture", self) return self._fill end
+function Frame:SetMinMaxValues(a, b) self._min, self._max = a, b end
+function Frame:SetValue(v) self._value = v end
+function Frame:SetPoint(...) self._points[#self._points + 1] = { ... } end
+function Frame:ClearAllPoints() self._points = {} end
+function Frame:SetAllPoints(f) self._all = f or true end
+function Frame:SetSize(w, h) self._w, self._h = w, h end
+function Frame:SetWidth(w) self._w = w end
+function Frame:SetHeight(h) self._h = h end
+function Frame:GetWidth() return self._w or 100 end
+function Frame:GetHeight() return self._h or 20 end
+function Frame:SetScale(s) self._scale = s end
+function Frame:GetEffectiveScale() return self._escale or self._scale or 1 end
+function CreateFrame(kind, name, parent) local f = New(kind, parent) if name then _G[name] = f end return f end
+UIParent = New("Frame")
+C_AddOns = { GetAddOnMetadata = function() return "1.2.108" end }
+C_Texture = { GetAtlasInfo = function() return {} end }
+debugprofilestop = function() return 0 end
+geterrorhandler = function() return function(e) print("ERR", e) end end
+SlashCmdList = {}
+DEFAULT_CHAT_FRAME = { AddMessage = function() end }
+
+-- the world
+local pet = { exists = true, hunter = true, cur = 300, need = 1000 }
+function UnitExists(u) return u == "pet" and pet.exists end
+function UnitName(u) return "Wolf" end
+function UnitLevel(u) return 12 end
+function HasPetUI() return pet.exists, pet.hunter end
+function GetPetExperience() return pet.cur, pet.need end
+GetCVarBool = function() return false end
+MainStatusTrackingBarContainer = New("Frame") MainStatusTrackingBarContainer._w, MainStatusTrackingBarContainer._h = 1192, 17
+PetPaperDollFrameExpBar = New("Frame") PetPaperDollFrameExpBar._w = 257
+
+local ns = { Client = "Forever" }
+local function Load(rel)
+	local chunk, err = loadfile(root .. rel)
+	ok(type(chunk) == "function", rel .. " loads", err)
+	if chunk then local good, e = pcall(chunk, "Valhalla", ns) ok(good, rel .. " runs", e) end
+end
+Load("Core.lua")
+Load("PetXP/PetXP.lua")
+ValhallaDB, ValhallaCharDB = {}, {}
+ns:InitDB()
+local mod = ns:GetModule("petxp")
+local P = mod and mod.P
+ok(P ~= nil, "petxp module exists")
+ok(mod.enabled ~= false or mod.db.enabled ~= false, "module starts (its option is separate)")
+
+-- source checks
+local function read(rel) local f = assert(io.open(root .. rel, "rb")) local s = f:read("*a") f:close() return s end
+local src = read("PetXP/PetXP.lua")
+ok(not src:find("SetSelectedQuest") and not src:find("SelectQuestLogEntry"), "never selects a quest")
+ok(read("Valhalla.toc"):find("## Version: 1.2.108", 1, true) ~= nil, "toc version 1.2.108")
+ok(read("Valhalla.toc"):find("PetXP\\PetXP.lua", 1, true) ~= nil, "toc loads PetXP")
+ok(read("Data/Forever/Changelog.lua"):find('version = "1.2.108"', 1, true) ~= nil, "changelog 1.2.108")
+local xml = io.open("/workspace/wus/Interface/AddOns/Blizzard_UIPanels_Game/Camelot/PaperDollFrame.xml")
+if xml then local x = xml:read("*a") xml:close()
+	local w = x:match('<Frame name="PetPaperDollFrameExpBar".-<Size x="(%d+)"')
+	ok(tonumber(w) == P.MENU_WIDTH, "width 257 matches Forever's PetPaperDollFrameExpBar", w)
+else ok(P.MENU_WIDTH == 257, "width constant 257") end
+
+ok(not P.IsOn(), "option off by default")
+mod:OnEnable()
+local bar, button = P.Frames()
+ok(bar == nil or (not bar:IsShown() and not button:IsShown()), "nothing shown while off")
+
+P.SetOn(true)
+bar, button = P.Frames()
+ok(ValhallaCharDB.petxp and ValhallaCharDB.petxp.enabled == true, "option saved per character (ValhallaCharDB)")
+ok(ValhallaCharDB.petxp.enabled == true and rawget(ValhallaDB.petxp, "minimized") == nil, "settings live in the character table")
+ok(bar:IsShown() and button:IsShown(), "shown for a hunter pet with experience")
+ok(bar:GetWidth() == 257, "bar is 257 wide, not the player's bar length", bar:GetWidth())
+ok(bar:GetHeight() == 17, "bar takes the player's bar height", bar:GetHeight())
+local pt = bar._points[1]
+ok(pt and pt[1] == "TOPLEFT" and pt[2] == MainStatusTrackingBarContainer and pt[3] == "BOTTOMLEFT" and pt[4] == 0, "left edge lines up under the player's bar's left edge", pt and table.concat({tostring(pt[1]),tostring(pt[3]),tostring(pt[4])}, ","))
+local bp = button._points[1]
+ok(bp and bp[1] == "RIGHT" and bp[2] == bar and bp[3] == "LEFT" and bp[4] < 0, "button sits just left of the pet bar")
+ok(bar.green and bar.green._atlas == "common-stat-bar-green", "fill in the pet menu's green")
+ok(bar.text:GetText() == "300 / 1000", "text shows current / needed", bar.text:GetText())
+
+-- scale difference: menu bar at effective scale 0.8, pet bar at 1 -> 205.6
+PetPaperDollFrameExpBar._escale = 0.8
+P.Refresh()
+ok(math.abs(bar:GetWidth() - 257 * 0.8) < 0.01, "width follows a scale difference", bar:GetWidth())
+PetPaperDollFrameExpBar._escale = nil
+P.Refresh()
+
+-- minimize
+button._scripts.OnClick(button)
+ok(P.IsMinimized() and not bar:IsShown() and button:IsShown(), "minimize hides the bar, button stays")
+ok(button.icon._atlas == "ui-questtrackerbutton-secondary-expand", "minimized button shows expand icon")
+ok(ValhallaCharDB.petxp.minimized == true, "minimized remembered per character")
+-- reload: new module state reads the saved char table
+button._scripts.OnClick(button)
+ok(not P.IsMinimized() and bar:IsShown(), "expand shows the bar again")
+
+-- hidden cases
+pet.exists = false P.Refresh()
+ok(not bar:IsShown() and not button:IsShown(), "hidden with no pet")
+pet.exists = true pet.hunter = false P.Refresh()
+ok(not bar:IsShown() and not button:IsShown(), "hidden for a non-hunter pet")
+pet.hunter = true pet.need = 0 P.Refresh()
+ok(not bar:IsShown(), "hidden when no experience is needed")
+pet.need = 1000
+local saved = GetPetExperience GetPetExperience = nil P.Refresh()
+ok(not bar:IsShown() and P.last == "experience unknown", "hidden, no error, when GetPetExperience is missing")
+GetPetExperience = saved P.Refresh()
+ok(bar:IsShown(), "back when the API is there")
+P.SetOn(false)
+ok(not bar:IsShown() and not button:IsShown(), "option off hides bar and button")
+P.Slash("on")
+ok(P.IsOn() and bar:IsShown(), "/valhalla petxp on")
+P.Slash("off")
+ok(not P.IsOn(), "/valhalla petxp off")
+ok(P.ev and P.ev._events.UNIT_PET_EXPERIENCE and P.ev._events.UNIT_PET, "listens for pet experience and pet changes")
+
+print(("\n%d passed, %d failed"):format(pass, fail))
+if fail > 0 then os.exit(1) end

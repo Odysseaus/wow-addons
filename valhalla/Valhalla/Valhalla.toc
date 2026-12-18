@@ -16,7 +16,7 @@
 ## AddonCompartmentFunc: Valhalla_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: Valhalla_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: Valhalla_OnAddonCompartmentLeave
-## Version: 1.2.107
+## Version: 1.2.108
 ## SavedVariables: ValhallaDB, ValhallaInvestDB
 ## SavedVariablesPerCharacter: ValhallaCharDB
 ## OptionalDeps: Questie, Leatrix_Maps, BetterMaps, HighFidelityWorldMap, HiddenMaps, Mapster, Magnify
@@ -159,5 +159,8 @@ Meter\Layout.lua
 Meter\Data.lua
 Meter\View.lua
 Meter\Core.lua
+
+# The pet experience bar (1.2.108): a hunter pet's experience under the game's experience bar; off by default
+PetXP\PetXP.lua
 
 Init.lua
