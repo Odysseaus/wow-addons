@@ -642,7 +642,7 @@ function M.Slash(msg)
 	elseif cmd == "diag" then M.Diag() return
 	elseif cmd == "pets" then
 		M.SetPetRows(not M.PetRowsOn())
-		if ns.Print then ns:Print(M.PetRowsOn() and L["meter: pets and minions show as their own rows."] or L["meter: pets count in their owner's row."]) end
+		if ns.Print then ns:Print(M.PetRowsOn() and L["meter: pets and minions show as their own rows on the Threat tab."] or L["meter: pets count in their owner's row on the Threat tab."]) end
 		return
 	elseif cmd == "" then M.SetEnabled(not db.enabled)
 	else

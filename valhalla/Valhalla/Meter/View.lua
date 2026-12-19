@@ -569,10 +569,11 @@ function V.Build()
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:AddLine(L["Pets and minions"], 1, 0.82, 0)
 		if PetRowsOn() == true then
-			GameTooltip:AddLine(L["On: pets and minions get their own row."], 1, 1, 1, true)
+			GameTooltip:AddLine(L["On: pets and minions get their own row on the Threat tab."], 1, 1, 1, true)
 		else
-			GameTooltip:AddLine(L["Off: pets count in their owner's row."], 1, 1, 1, true)
+			GameTooltip:AddLine(L["Off: pets count in their owner's row on the Threat tab."], 1, 1, 1, true)
 		end
+		GameTooltip:AddLine(L["The DPS tab always shows pets in their owner's row."], 1, 1, 1, true)
 		GameTooltip:AddLine(L["Click to switch."], 0.8, 0.8, 0.8, true)
 		GameTooltip:Show()
 		end)

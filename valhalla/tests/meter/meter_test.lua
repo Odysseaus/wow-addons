@@ -683,7 +683,7 @@ ok(sect:find("MM.OnChange", 1, true) and sect:find("page.meterLock", 1, true), "
 local themes = M.Themes()
 ok(#themes == 3 and themes[1][1] == "valhalla" and themes[2][1] == "dungeonfire" and themes[3][1] == "emberforge", "three themes: Valhalla first, then Dungeon Fire and Ember Forge")
 local toc = read("Valhalla.toc")
-ok(toc:find("## Version: 1.2.121", 1, true) ~= nil, "TOC: version 1.2.88")
+ok(toc:find("## Version: 1.2.122", 1, true) ~= nil, "TOC: version 1.2.88")
 local a0 = toc:find("Meter\\Layout.lua", 1, true)
 local a1, a2, a3, api = toc:find("Meter\\Data.lua", 1, true), toc:find("Meter\\View.lua", 1, true), toc:find("Meter\\Core.lua", 1, true), toc:find("API.lua", 1, true)
 ok(a0 and a1 and a2 and a3 and a0 < a1 and a1 < a2 and a2 < a3 and api < a1 and a3 < toc:find("Init.lua", 1, true), "TOC: the meter's files load after API.lua and before Init.lua")
@@ -974,7 +974,7 @@ do
 	end
 	local toc2 = read("Valhalla.toc")
 	local maj, min, pat = toc2:match("## Version: (%d+)%.(%d+)%.(%d+)")
-	ok(maj == "1" and min == "2" and pat == "121" and #pat == 3, "TOC version 1.2.121: three-digit patch read whole", toc2:match("## Version: [^\n]*"))
+	ok(maj == "1" and min == "2" and pat == "122" and #pat == 3, "TOC version 1.2.121: three-digit patch read whole", toc2:match("## Version: [^\n]*"))
 	ok(ns.MeterLayout.emberforge.tabs.x >= 40, "Ember Forge: tabs stay moved right, clear of the bigger reset button")
 	-- 1.2.101: the visible reset glyph: Blizzard's refresh arrow (fills its texture), drawn at 78% of the button,
 	-- so its visible height matches the padlock glyph (~72% of its button); the old rotation button's arrow was ~22%
@@ -1034,11 +1034,12 @@ do
 	-- toggle on
 	D.petRows = true
 	p = D.CollectDPS("overall")
-	ok(names(p) == "Boar (Garrosh)=10000,Garrosh=200000,Shadowfiend (Vexx)=10000,Vexx=30000,Wolf (You)=20000,You=80000",
-		"on: separate pet source and folded breakdown pets become their own rows 'Pet (Owner)'", names(p))
+	ok(names(p) == "Garrosh=210000,Vexx=40000,You=100000",
+		"1.2.122 DPS: pets button on, still no pet rows: separate pet merged into its owner, folded pets stay in the owner", names(p))
 	ok(p.total == 350000, "on: the footer total is unchanged (no double count)", tostring(p.total))
 	local bw = row(p, "Boar (Garrosh)")
-	ok(bw and bw.isPet and bw.class == "WARRIOR", "a pet row carries its owner's class (dimmed bar)")
+	local anyPetRow = false for i = 1, p.n do if p.list[i].isPet then anyPetRow = true end end
+	ok(not anyPetRow and row(p, "Garrosh") and row(p, "Garrosh").value == 210000, "1.2.122 DPS: pets button on: no pet row, Boar's 10000 counted in Garrosh's 210000", names(p))
 	local sorted = true
 	for i = 2, p.n do if p.list[i - 1].value < p.list[i].value then sorted = false end end
 	ok(sorted, "on: pet rows sorted by value with everyone else")
@@ -1054,7 +1055,7 @@ do
 	breakdowns["P-4"] = { totalAmount = 210000, combatSpells = { spell(3, 200000), spell(6, 10000, "Boar", true) } }
 	p = D.CollectDPS("overall")
 	local cnt = 0 for i = 1, p.n do if p.list[i].name == "Boar (Garrosh)" then cnt = cnt + 1 end end
-	ok(cnt == 1 and p.total == 350000, "on: a pet listed both ways gets one row, counted once", cnt .. " total=" .. tostring(p.total))
+	ok(cnt == 0 and p.total == 350000, "1.2.122 DPS: pets button on: a pet listed both ways gets no row, and the total is unchanged", cnt .. " total=" .. tostring(p.total))
 	breakdowns["P-4"] = { totalAmount = 200000, combatSpells = { spell(3, 200000) } }
 
 	-- breakdown pet sum larger than the owner: not split (never negative, never guessed)
@@ -1064,7 +1065,7 @@ do
 	-- pet entry without a readable creature name: not split
 	breakdowns["P-5"] = { totalAmount = 40000, combatSpells = { spell(5, 10000, "", true) } }
 	p = D.CollectDPS("overall")
-	ok(p.n == 5 and row(p, "Vexx").value == 40000, "on: a pet entry with no creature name stays with the owner", names(p))
+	ok(p.n == 3 and row(p, "Vexx").value == 40000, "1.2.122 DPS: pets button on: a pet entry with no creature name stays with the owner, no pet rows", names(p))
 	breakdowns["P-5"] = { totalAmount = 40000, combatSpells = { spell(4, 30000), spell(5, 10000, "Shadowfiend", true) } }
 
 	-- hidden numbers (combat): folded as before
@@ -1072,14 +1073,14 @@ do
 	sessions[0][0].combatSources[3].totalAmount = Secret(100000)
 	p = D.CollectDPS("overall")
 	local anyPet = false for i = 1, p.n do if p.list[i].isPet then anyPet = true end end
-	ok(anyPet and row(p, "Boar (Garrosh)") ~= nil, "1.2.120 on, hidden numbers (combat): a pet listed as its own source still gets its own row", names(p))
+	ok(not anyPet and row(p, "Boar (Garrosh)") == nil, "1.2.122 DPS: pets button on, hidden numbers (combat): no pet row", names(p))
 	sessions[0][0].combatSources[3].totalAmount = savedYou
 
 	-- owner without a row of its own: its separate pet still gets its own row
 	local cs = sessions[0][0].combatSources
 	local g = table.remove(cs, 2)
 	p = D.CollectDPS("overall")
-	ok(row(p, "Boar (Garrosh)") ~= nil and row(p, "Garrosh") ~= nil and row(p, "Garrosh").value == 0 and p.total == 150000, "1.2.120 on: owner without a row: the pet row 'Boar (Garrosh)' shows, and the owner gets their own row at 0", names(p))
+	ok(row(p, "Boar (Garrosh)") == nil and row(p, "Garrosh") ~= nil and row(p, "Garrosh").value == 10000 and p.total == 150000, "1.2.122 DPS: pets button on, owner without a row: the pet's damage shows under the owner's name, no pet row", names(p))
 	table.insert(cs, 2, g)
 
 	-- rendering pet rows
@@ -1604,8 +1605,8 @@ do
 	sessions[1][0] = { totalAmount = 272, maxAmount = 272, combatSources = { src("Boar", "Pet-1", 272, false) } }
 	local p, mode = M.Collect()
 	local me, boar = row(p, "Darlocklinn"), row(p, "Boar (Darlocklinn)")
-	ok(mode == "dps" and p.n == 2 and me and boar, "1.2.120 DPS on: pet listed alone: your own row shows beside your pet's row", names(p))
-	ok(me and me.isPlayer and not me.isPet and me.value == 0 and boar and boar.isPet and boar.value == 272, "1.2.120 DPS on: your row is yours at 0, the pet row keeps 272, nothing added to you", me and me.value)
+	ok(mode == "dps" and p.n == 1 and me and not boar, "1.2.122 DPS on: pet listed alone: one combined row under your name, no pet row", names(p))
+	ok(me and me.isPlayer and not me.isPet and me.value == 272, "1.2.122 DPS on: your combined row holds the pet's 272, once", me and me.value)
 	local good, err = pcall(V.Render, p, "dps")
 	ok(good, "1.2.120 DPS on: your row beside the pet renders", err)
 
@@ -1613,8 +1614,8 @@ do
 	sessions[1][0] = { totalAmount = S(272), maxAmount = S(272), combatSources = { src("Boar", "Pet-1", S(272), false) } }
 	p = M.Collect()
 	me, boar = row(p, "Darlocklinn"), row(p, "Boar (Darlocklinn)")
-	ok(p.n == 2 and me and boar and boar.secret and boar.amount ~= nil, "1.2.120 DPS on, hidden numbers: your row and your pet's row both show", names(p))
-	ok(me and me.value == 0 and not me.secret, "1.2.120 DPS on, hidden numbers: your row is at 0, the pet's hidden damage is not added to you", me and me.value)
+	ok(boar == nil and (me == nil or not me.isPet), "1.2.122 DPS on, hidden numbers: no pet row", names(p))
+	ok(p.n == 0, "1.2.122 DPS on, hidden numbers, pet listed alone: as pets-off before, the hidden pet amount can't be merged, so no row until combat ends (MergePets unchanged)", names(p))
 	good, err = pcall(V.Render, p, "dps")
 	ok(good, "1.2.120 DPS on, hidden numbers render", err)
 
@@ -1622,13 +1623,13 @@ do
 	sessions[1][0] = { totalAmount = S(400), maxAmount = S(300), combatSources = { src("Darlocklinn", "P-1", S(100), true), src("Boar", "Pet-1", S(300), false) } }
 	p = M.Collect()
 	me, boar = row(p, "Darlocklinn"), row(p, "Boar (Darlocklinn)")
-	ok(p.n == 2 and me and me.secret and boar and boar.secret, "1.2.120 DPS on, hidden numbers: your own source and the pet's own source, two rows", names(p))
+	ok(p.n == 1 and me and me.secret and boar == nil, "1.2.122 DPS on, hidden numbers: your own source and the pet's own source, only your combined row", names(p))
 
 	-- you and your pet both listed, plain
 	sessions[1][0] = { totalAmount = 400, maxAmount = 300, combatSources = { src("Boar", "Pet-1", 300, false), src("Darlocklinn", "P-1", 100, true) } }
 	p = M.Collect()
 	me, boar = row(p, "Darlocklinn"), row(p, "Boar (Darlocklinn)")
-	ok(p.n == 2 and me and me.value == 100 and boar and boar.value == 300, "1.2.120 DPS on: your row 100 and pet row 300, no double count", names(p))
+	ok(p.n == 1 and me and me.value == 400 and boar == nil, "1.2.122 DPS on: your combined row 100 + 300 = 400, no pet row, no double count", names(p))
 
 	-- button off: pet merges into you, unchanged
 	M.SetPetRows(false)
@@ -1776,6 +1777,59 @@ do
 	local p = M.Collect()
 	ok(p.n == 1 and p.list[1].isPlayer and not p.list[1].isPet, "1.2.121 display unchanged: in combat, pets on, one row (you), as in 1.2.120", names(p))
 	reply = nil
+end
+
+--------------------------------------------------------------------------------
+-- 1.2.122: DPS tab never shows a separate pet row; pets button only affects the Threat tab
+--------------------------------------------------------------------------------
+do
+	local S = Secret
+	local breakdowns = {}
+	C_DamageMeter.GetCombatSessionSourceFromType = function(st, mt, guid) return breakdowns[guid] end
+	local function spell(id, amt, cn) return { spellID = id, totalAmount = amt, amountPerSecond = 1, creatureName = cn or "", combatSpellDetails = { isPet = false, isMob = false, unitName = "" } } end
+	local function row(p, nm) for i = 1, p.n do if p.list[i].name == nm then return p.list[i] end end end
+	local function anyPet(p) for i = 1, p.n do if p.list[i].isPet then return true end end return false end
+	local function names(p) local t = {} for i = 1, p.n do t[#t + 1] = tostring(p.list[i].name) .. (p.list[i].secret and "(secret)" or "=" .. tostring(p.list[i].value)) end table.sort(t) return table.concat(t, ",") end
+	local function src(name, guid, amt, me) return { name = name, sourceGUID = guid, classFilename = "HUNTER", totalAmount = amt, amountPerSecond = 1, isLocalPlayer = me or false } end
+	M.SetTest(false) M.SetLocked(true) M.SetTab("dps") M.SetSession("current")
+	inRaid, inGroup, members = false, false, 1
+	U.party1, U.party2, U.party1pet = nil, nil, nil
+	U.player = { name = "Darlocklinn", class = "HUNTER", guid = "P-1", combat = true }
+	U.pet = { name = "Boar", guid = "Pet-1", combat = true }
+	for _, on in ipairs({ true, false }) do
+		M.SetPetRows(on)
+		local tag = "pets button " .. (on and "on" or "off")
+		-- after combat: Boar folded into your breakdown (the real diag of 17:49:32: Boar 141, you 137 + 34, total 312)
+		breakdowns["P-1"] = { totalAmount = 312, combatSpells = { spell(6603, 141, "Boar"), spell(75, 137), spell(13549, 34) } }
+		sessions[1][0] = { totalAmount = 312, maxAmount = 312, combatSources = { src("Darlocklinn Thunderbuns", "P-1", 312, true) } }
+		local p = M.Collect()
+		local me = row(p, "Darlocklinn Thunderbuns")
+		ok(p.n == 1 and me and me.value == 312 and not anyPet(p), "1.2.122 DPS, " .. tag .. ", after combat: one combined row (312), no Boar row", names(p))
+		-- in combat: same, hidden numbers
+		breakdowns["P-1"] = { totalAmount = S(312), combatSpells = { spell(6603, S(141), "Boar"), spell(75, S(137)) } }
+		sessions[1][0] = { totalAmount = S(312), maxAmount = S(312), combatSources = { src(S("Darlocklinn Thunderbuns"), S("P-1"), S(312), true) } }
+		p = M.Collect()
+		ok(p.n == 1 and p.list[1].isPlayer and p.list[1].secret and not anyPet(p), "1.2.122 DPS, " .. tag .. ", in combat: one combined row (you), no Boar row", names(p))
+		-- pet listed as its own source, plain: merged into you
+		breakdowns["P-1"] = nil
+		sessions[1][0] = { totalAmount = 400, maxAmount = 300, combatSources = { src("Boar", "Pet-1", 300, false), src("Darlocklinn", "P-1", 100, true) } }
+		p = M.Collect()
+		me = row(p, "Darlocklinn")
+		ok(p.n == 1 and me and me.value == 400 and not anyPet(p), "1.2.122 DPS, " .. tag .. ": pet listed as its own source is merged into your row (400)", names(p))
+		local good, err = pcall(V.Render, p, "dps")
+		ok(good, "1.2.122 DPS, " .. tag .. ": combined row renders", err)
+	end
+	-- Threat tab still follows the pets button
+	M.SetTab("threat")
+	U.target = { name = "Mob", hostile = true, guid = "C-1" }
+	threat.player, threat.pet = nil, { true, 3, 100, 100, 300 }
+	M.SetPetRows(true)
+	local p = M.Collect()
+	ok(row(p, "Darlocklinn") and row(p, "Boar (Darlocklinn)"), "1.2.122 Threat on: unchanged, your row beside the pet's row", names(p))
+	M.SetPetRows(false)
+	p = M.Collect()
+	ok(row(p, "Boar (Darlocklinn)") == nil and row(p, "Darlocklinn") ~= nil, "1.2.122 Threat off: unchanged, pet threat counts in your row", names(p))
+	M.SetTab("dps")
 end
 
 print(("\n%d passed, %d failed"):format(pass, fail))

@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.122", date = "2026-12-18", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aDPS meter and pets|r: the DPS tab never shows a separate row for a pet or minion, during or after combat, whatever the pets button is set to. Pet damage always counts in its owner's row, so you see your combined DPS. The pets button now only changes the Threat tab, and its tooltip says so.",
+	} },
 	{ version = "1.2.121", date = "2026-12-18", heads = { [1] = "Changed", }, items = {
 		"|cff6e2c0aMeter diagnostic|r: /vmeter diag now also asks for your spell breakdown during combat when the damage source GUID is hidden, using your readable unit GUID, and records whether the call works and whether each spell amount and pet name can be read. Each row in the rows-shown line now lists whether it is you, a pet, and whether its numbers are hidden. Nothing the meter shows changes.",
 	} },

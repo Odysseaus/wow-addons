@@ -474,14 +474,9 @@ function D.CollectDPS(which)
 	-- if the owner has none), so it counts once. Hidden numbers can't be added: such a pet source is left out.
 	-- 1.2.120: pet rows on also while the numbers are hidden (in combat): a pet the game lists as its own source gets
 	-- its own row with its hidden numbers passed through, instead of being folded and possibly dropped
-	if D.petRows then
-		-- 1.2.103: pet rows on, numbers readable: separate pet sources become their own rows, and pet/minion damage the
-		-- game folded into an owner is split out of the owner's breakdown. Anything that can't be split stays with the owner.
-		n = D.PetRows(p, n, st)
-		n = D.EnsureOwnerRows(p, n)
-	else
-		n = D.MergePets(p, n)
-	end
+	-- 1.2.122: the DPS tab never shows a separate pet row, during or after combat, whatever the pets button is set to.
+	-- Pet damage always counts in its owner's row (D.MergePets). The pets button only affects the Threat tab.
+	n = D.MergePets(p, n)
 	plain = not IsSecret(p.total)
 	for i = 1, n do if p.list[i].secret then plain = false end end
 	if plain and n > 1 then table.sort(p.list, ByValue) for i = 1, n do p.list[i].rank = i if p.list[i].isPlayer then p.myRank = i end end end
