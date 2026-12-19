@@ -193,6 +193,14 @@ function M.CheckCombatEnd()
 	M.UpdateShown()
 end
 
+-- 1.2.123: defined before M.Tick, which calls it (a local defined later would be read as the nil global InCombat)
+local function InCombat()
+	local locked = (InCombatLockdown and InCombatLockdown()) and true or false
+	local fighting = (UnitAffectingCombat and UnitAffectingCombat("player")) and true or false
+	return locked or fighting
+end
+M.InCombat = InCombat
+
 -- one tick of the meter's clock (its OnUpdate while shown); returns true when it should refresh
 function M.Tick(dt)
 	dt = dt or 0
@@ -262,13 +270,6 @@ end
 --------------------------------------------------------------------------------
 -- 1.2.98: reset
 --------------------------------------------------------------------------------
-local function InCombat()
-	local locked = (InCombatLockdown and InCombatLockdown()) and true or false
-	local fighting = (UnitAffectingCombat and UnitAffectingCombat("player")) and true or false
-	return locked or fighting
-end
-M.InCombat = InCombat
-
 function M.CanReset()
 	return C_DamageMeter ~= nil and type(C_DamageMeter.ResetAllCombatSessions) == "function"
 end

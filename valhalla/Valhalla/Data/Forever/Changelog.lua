@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.123", date = "2026-12-18", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aThreat & DPS Meter|r: fixed a Lua error (attempt to call a nil value) that could happen when leaving a dungeon with the reset reminder waiting, or with a reset waiting for combat to end. The reminder and the delayed reset now run once combat is over.",
+	} },
 	{ version = "1.2.122", date = "2026-12-18", heads = { [1] = "Changed", }, items = {
 		"|cff6e2c0aDPS meter and pets|r: the DPS tab never shows a separate row for a pet or minion, during or after combat, whatever the pets button is set to. Pet damage always counts in its owner's row, so you see your combined DPS. The pets button now only changes the Threat tab, and its tooltip says so.",
 	} },

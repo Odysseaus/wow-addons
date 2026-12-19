@@ -683,7 +683,7 @@ ok(sect:find("MM.OnChange", 1, true) and sect:find("page.meterLock", 1, true), "
 local themes = M.Themes()
 ok(#themes == 3 and themes[1][1] == "valhalla" and themes[2][1] == "dungeonfire" and themes[3][1] == "emberforge", "three themes: Valhalla first, then Dungeon Fire and Ember Forge")
 local toc = read("Valhalla.toc")
-ok(toc:find("## Version: 1.2.122", 1, true) ~= nil, "TOC: version 1.2.88")
+ok(toc:find("## Version: 1.2.123", 1, true) ~= nil, "TOC: version 1.2.88")
 local a0 = toc:find("Meter\\Layout.lua", 1, true)
 local a1, a2, a3, api = toc:find("Meter\\Data.lua", 1, true), toc:find("Meter\\View.lua", 1, true), toc:find("Meter\\Core.lua", 1, true), toc:find("API.lua", 1, true)
 ok(a0 and a1 and a2 and a3 and a0 < a1 and a1 < a2 and a2 < a3 and api < a1 and a3 < toc:find("Init.lua", 1, true), "TOC: the meter's files load after API.lua and before Init.lua")
@@ -974,7 +974,7 @@ do
 	end
 	local toc2 = read("Valhalla.toc")
 	local maj, min, pat = toc2:match("## Version: (%d+)%.(%d+)%.(%d+)")
-	ok(maj == "1" and min == "2" and pat == "122" and #pat == 3, "TOC version 1.2.121: three-digit patch read whole", toc2:match("## Version: [^\n]*"))
+	ok(maj == "1" and min == "2" and pat == "123" and #pat == 3, "TOC version 1.2.121: three-digit patch read whole", toc2:match("## Version: [^\n]*"))
 	ok(ns.MeterLayout.emberforge.tabs.x >= 40, "Ember Forge: tabs stay moved right, clear of the bigger reset button")
 	-- 1.2.101: the visible reset glyph: Blizzard's refresh arrow (fills its texture), drawn at 78% of the button,
 	-- so its visible height matches the padlock glyph (~72% of its button); the old rotation button's arrow was ~22%
@@ -1830,6 +1830,67 @@ do
 	p = M.Collect()
 	ok(row(p, "Boar (Darlocklinn)") == nil and row(p, "Darlocklinn") ~= nil, "1.2.122 Threat off: unchanged, pet threat counts in your row", names(p))
 	M.SetTab("dps")
+end
+
+--------------------------------------------------------------------------------
+-- 1.2.123: M.Tick calls the local InCombat (was the nil global: "attempt to call a nil value" on a dungeon exit
+-- with a pending reset prompt)
+--------------------------------------------------------------------------------
+do
+	local resets = 0
+	C_DamageMeter.ResetAllCombatSessions = function() resets = resets + 1 end
+	local combatLock = false
+	InCombatLockdown = function() return combatLock end
+	local popups = {}
+	StaticPopupDialogs = StaticPopupDialogs or {}
+	StaticPopup_Show = function(which) popups[#popups + 1] = which end
+	StaticPopup_Hide = function() end
+	local inside, kind = false, "none"
+	IsInInstance = function() return inside, kind end
+	for _, u in pairs(U) do if type(u) == "table" then u.combat = false end end   -- nobody in the group fighting
+	inGroup, inRaid, members = false, false, 1
+	U.party1, U.party2, U.party1pet = nil, nil, nil
+	ok(rawget(_G, "InCombat") == nil, "1.2.123: no global InCombat exists (as in the game)")
+	ok(M.InCombat ~= nil, "1.2.123: M.InCombat is set")
+
+	-- pending dungeon-exit prompt, still in combat: nothing yet, no error
+	inside, kind = true, "party" Fire("PLAYER_ENTERING_WORLD")
+	inside = false combatLock = true U.player.combat = true
+	Fire("PLAYER_ENTERING_WORLD")
+	popups = {}
+	M.pendingPrompt = true
+	local okT, err = pcall(M.Tick, 0.3)
+	ok(okT, "1.2.123: M.Tick with a pending dungeon-exit prompt, in combat: no Lua error", err)
+	ok(#popups == 0 and M.pendingPrompt == true, "1.2.123: still in combat: the prompt keeps waiting", #popups)
+
+	-- out of combat: the prompt shows
+	combatLock = false U.player.combat = false
+	okT, err = pcall(M.Tick, 0.3)
+	ok(okT, "1.2.123: M.Tick with a pending dungeon-exit prompt, out of combat: no Lua error", err)
+	ok(#popups == 1 and popups[1] == "VALHALLA_METER_RESET" and not M.pendingPrompt, "1.2.123: out of combat: the pending dungeon-exit prompt shows", #popups)
+
+	-- delayed reset, in combat then out of combat
+	combatLock = true U.player.combat = true
+	M.ResetData()
+	ok(M.resetAfterCombat == true, "1.2.123: reset in combat waits", tostring(M.resetAfterCombat))
+	resets = 0
+	okT, err = pcall(M.Tick, 0.3)
+	ok(okT and resets == 0 and M.resetAfterCombat == true, "1.2.123: M.Tick in combat: no Lua error, delayed reset still waits", err)
+	combatLock = false U.player.combat = false
+	okT, err = pcall(M.Tick, 0.3)
+	ok(okT, "1.2.123: M.Tick with a delayed reset, out of combat: no Lua error", err)
+	ok(resets == 1 and not M.resetAfterCombat, "1.2.123: out of combat: the delayed reset runs", resets)
+
+	-- both at once, out of combat
+	popups = {}
+	resets = 0
+	sessions[0][0] = { totalAmount = 1000, combatSources = { { name = "You", sourceGUID = "P-1", classFilename = "MAGE", totalAmount = 1000, amountPerSecond = 1, isLocalPlayer = true } } }
+	M.pendingPrompt = true
+	M.resetAfterCombat = true
+	M.instance = nil
+	okT, err = pcall(M.Tick, 0.3)
+	ok(okT, "1.2.123: M.Tick with both pending, out of combat: no Lua error", err)
+	ok(resets == 1 and not M.resetAfterCombat and not M.pendingPrompt, "1.2.123: out of combat: delayed reset runs and pending prompt is handled", resets .. " popups=" .. #popups)
 end
 
 print(("\n%d passed, %d failed"):format(pass, fail))
