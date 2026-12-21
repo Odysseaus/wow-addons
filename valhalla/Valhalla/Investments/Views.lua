@@ -24,7 +24,6 @@ I.Views = V
 V.NAV_W = 150
 V.ROW_H = 22
 V.PAGES = {
-	{ key = "vendor", label = L["Smart Vendor"], icon = "Interface\\Icons\\INV_Misc_Bag_10" },
 	{ key = "list", label = L["Shopping List"], icon = "Interface\\Icons\\INV_Scroll_03" },
 	{ key = "market", label = L["AH Market"], icon = "Interface\\Icons\\INV_Hammer_15" },
 }
@@ -1490,7 +1489,7 @@ end
 -- The tab: its menu down the left and the page
 --------------------------------------------------------------------------------
 
-local BUILD = { vendor = BuildVendor, list = BuildList,
+local BUILD = { list = BuildList,
 	market = function(page) return (V.BuildMarket or BuildMarket)(page) end }   -- (AH Market: Market.lua, v0.4.0; Settings: its own tab, v0.3.5)
 
 function V.BuildInvest(parent)

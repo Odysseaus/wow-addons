@@ -4,6 +4,10 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.124", date = "2026-12-20", heads = { [1] = "Added", [2] = "Changed", }, items = {
+		"|cff6e2c0aCharacter Gear Tracker (Phase 1)|r: replaces the Talents placeholder tab with Gear Tracker, showing the gear slots in the Character window around a 3D character preview, Wowhead Forever BiS lists for all 9 classes and 28 specs (Phase 1 Raid, Pre-raid, and Level 30 gearing), per-character Favorites, live equipped/owned status, a Where to Find / Farm detail card, and /vgear (/vgear diag).",
+		"|cff6e2c0aTabs & Investments|r: removed the unused Smart Vendor placeholder page from Investments (old saved want-list data is kept untouched) and restyled the 5-tab bottom bar in the Norse look.",
+	} },
 	{ version = "1.2.123", date = "2026-12-18", heads = { [1] = "Fixed", }, items = {
 		"|cff6e2c0aThreat & DPS Meter|r: fixed a Lua error (attempt to call a nil value) that could happen when leaving a dungeon with the reset reminder waiting, or with a reset waiting for combat to end. The reminder and the delayed reset now run once combat is over.",
 	} },

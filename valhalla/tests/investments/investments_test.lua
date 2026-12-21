@@ -61,8 +61,8 @@ ok(T.Attached(), "attached to WorldMapFrame")
 ok(#T.Buttons() == 5, "five tabs")
 local labels = {}
 for i, b in ipairs(T.Buttons()) do labels[i] = b.label._text end
-ok(table.concat(labels, "|") == "Map & Quest Log|Investments|Talents|Professions|Settings", "in order", table.concat(labels, "|"))
-ok(T.Buttons()[3].tag and T.Buttons()[3].tag._text == "soon" and T.Buttons()[4].tag._text == "soon" and not T.Buttons()[2].tag, "Talents and Professions marked soon")
+ok(table.concat(labels, "|") == "Map & Quest Log|Investments|Gear Tracker|Professions|Settings", "in order", table.concat(labels, "|"))
+ok(not T.Buttons()[3].tag and T.Buttons()[4].tag and T.Buttons()[4].tag._text == "soon" and not T.Buttons()[2].tag, "Professions marked soon; Gear Tracker active")
 ok(T.Current() == "map" and not T.Host():IsShown(), "starts on Map & Quest Log, the view host hidden")
 ok(T.Host()._strata == "HIGH" and T.Host()._level == 9920 and T.Host()._mouse == true, "host: HIGH strata over the map and quest log, takes the mouse")
 local hp = T.Host()._points
@@ -76,8 +76,8 @@ W.Click(T.Buttons()[2])
 ok(T.Current() == "invest" and T.Host():IsShown() and T.Views().invest:IsShown(), "Investments: the host and its view")
 ok(T.Views().invest.page.current == "market" and T.Views().invest.page.pages.market:IsShown(), "1.2.16: opens on AH Market")
 W.Click(T.Buttons()[3])
-local tal = T.Views().talents
-ok(tal:IsShown() and not T.Views().invest:IsShown() and tal.page.text._text == "Under construction: coming soon", "Talents: under construction, coming soon")
+local gear = T.Views().gear
+ok(gear:IsShown() and not T.Views().invest:IsShown(), "Gear Tracker: shown when tab 3 clicked")
 W.Click(T.Buttons()[4])
 ok(T.Views().professions.page.text._text == "Under construction: coming soon" and T.Views().professions.page.title._text == "Professions", "Professions: under construction")
 W.Click(T.Buttons()[1])
@@ -103,7 +103,7 @@ ok(T.Current() == "map" and not T.Host():IsShown() and not T.Views().invest:IsVi
 ok(T.Buttons()[1].vh.selected and not T.Buttons()[2].vh.selected, "and the Map & Quest Log tab lit")
 W.Click(T.Buttons()[3]) WorldMapFrame:Hide() Tick()
 ToggleWorldMap()
-ok(OnMapTab() and not T.Views().talents:IsVisible(), "M (left on Talents): opens on Map & Quest Log, Talents hidden")
+ok(OnMapTab() and not T.Views().gear:IsVisible(), "M (left on Gear Tracker): opens on Map & Quest Log, Gear Tracker hidden")
 W.Click(T.Buttons()[2]) WorldMapFrame:Hide() WorldMapFrame.QuestLog:Hide() Tick()
 ToggleQuestLog()
 ok(OnMapTab() and not T.Views().invest:IsVisible(), "L (left on Investments): opens on Map & Quest Log, Investments hidden")
@@ -134,10 +134,10 @@ WorldMapFrame:Hide()
 W.calls.toggleMap = 0
 Slash("tab", "invest")
 ok(W.calls.toggleMap == 1 and WorldMapFrame:IsShown() and T.Current() == "invest", "/valhalla tab invest opens the map on Investments")
-Slash("tab", "talents")
-ok(T.Current() == "talents", "/valhalla tab talents")
+Slash("tab", "gear")
+ok(T.Current() == "gear", "/valhalla tab gear")
 Slash("tab", "bogus")
-ok(Printed("tab map|invest|talents|professions|settings"), "a wrong tab: says which there are")
+ok(Printed("tab map|invest|gear|professions|settings"), "a wrong tab: says which there are")
 WorldMapFrame:Hide()
 W.combat = true W.calls.toggleMap = 0
 Slash("tab", "invest")
@@ -408,12 +408,11 @@ for _ = 1, 12 do I.Diag() end
 ok(#ValhallaInvestDB.diag == 10, "keeps the last 10")
 W.Fire("AUCTION_HOUSE_CLOSED")
 
-print("== 13. Smart Vendor (under construction); the Shopping List page's builder")
+print("== 13. Smart Vendor removed; the Shopping List page's builder")
 WorldMapFrame:Show()
-Slash("invest", "vendor")
+Slash("invest", "list")
 local root = T.Views().invest.page
-ok(root.current == "vendor" and root.pages.vendor.title._text == "Under construction: coming soon", "Smart Vendor: under construction, coming soon")
-root:ShowPage("list")
+ok(root.pages.vendor == nil and root.current == "list", "Smart Vendor removed; Shopping List opens cleanly")
 local lp = root.pages.list
 ok(lp:IsShown() and lp.build.text._text == "Build Shopping List" and lp.builderHead._text == "New list" and lp.nameHint._text == "Empty: it's named List 2", "the builder: New list, Build Shopping List; an empty name will be List 2", lp.nameHint._text)
 lp.search:SetText("vial") W.RunTimers()
@@ -941,7 +940,7 @@ local wmod = ns.modules.worldmap
 ok(T.Buttons()[5].label._text == "Settings" and not T.Buttons()[5].tag, "Settings: the fifth tab, right of Professions (not 'soon')")
 local navKeys = {}
 for i, p in ipairs(I.Views.PAGES) do navKeys[i] = p.key end
-ok(table.concat(navKeys, ",") == "vendor,list,market", "Investments' menu: Smart Vendor, Shopping List, AH Market", table.concat(navKeys, ","))
+ok(table.concat(navKeys, ",") == "list,market", "Investments' menu: Shopping List, AH Market (Smart Vendor removed)", table.concat(navKeys, ","))
 Slash("tab", "settings")
 ok(T.Current() == "settings" and T.Views().settings:IsVisible() and not T.Views().invest:IsVisible(), "/valhalla tab settings")
 Slash("tab", "invest")
@@ -4449,10 +4448,10 @@ print("== 1.2.16: Investments opens on AH Market; AH Market's inner tab kept acr
   ok(Page() == "market", "/valhalla tab invest: AH Market")
   Slash("invest", "list")
   ok(Page() == "list", "/valhalla invest list: the Shopping List (an explicit page kept)")
-  Slash("invest", "vendor")
-  ok(Page() == "vendor", "/valhalla invest vendor: Smart Vendor")
+  Slash("invest", "market")
+  ok(Page() == "market", "/valhalla invest market: AH Market")
   T.Refresh()
-  ok(Page() == "vendor", "a resize / layout (T.Refresh): the page kept")
+  ok(Page() == "market", "a resize / layout (T.Refresh): the page kept")
   root:ShowPage("list")
   T.Refresh()
   ok(Page() == "list", "  the Shopping List kept too")
