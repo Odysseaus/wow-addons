@@ -2486,7 +2486,7 @@ function mod:Slash(word, arg)
 			end
 			return
 		end
-		local page = ({ vendor = "vendor", list = "list", shopping = "list", market = "market", ah = "market" })[sub]
+		local page = ({ list = "list", shopping = "list", market = "market", ah = "market" })[sub]
 		if sub == "" then page = "market" end   -- (1.2.16: plain /valhalla invest opens on AH Market)
 		if I.Tabs then I.Tabs.Open("invest", page) end
 		return
@@ -2497,8 +2497,8 @@ function mod:Slash(word, arg)
 		local what = I.Undo()
 		if what then Say(L["Put back: %s."], what) else Say("%s", L["Nothing to undo."]) end
 	elseif word == "tab" then
-		local key = ({ map = "map", invest = "invest", investments = "invest", talents = "talents", professions = "professions", settings = "settings" })[low]
-		if not key then Say(L["/valhalla tab map|invest|talents|professions|settings"]) return end
+		local key = ({ map = "map", invest = "invest", investments = "invest", gear = "gear", professions = "professions", settings = "settings" })[low]
+		if not key then Say(L["/valhalla tab map|invest|gear|professions|settings"]) return end
 		if I.Tabs then I.Tabs.Open(key, key == "invest" and "market" or nil) end   -- (1.2.16)
 	elseif word == "want" then
 		-- into the Shopping List's builder (the draft): the item may be a link (with spaces), then a count

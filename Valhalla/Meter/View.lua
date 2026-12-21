@@ -100,6 +100,8 @@ local function DB()
 	return (mod and mod.db) or {}
 end
 local function M() local mod = ns:GetModule("meter") return mod and mod.M end
+-- 1.2.120: the pets button setting, per character
+local function PetRowsOn() local m = M() if m and m.PetRowsOn then return m.PetRowsOn() end return DB().petRows == true end
 local function Theme()
 	local k = DB().theme
 	if k == "norse" then k = "valhalla" end
@@ -560,17 +562,18 @@ function V.Build()
 	f.pets.edge[3]:SetPoint("TOPLEFT") f.pets.edge[3]:SetPoint("BOTTOMLEFT") f.pets.edge[3]:SetWidth(1)
 	f.pets.edge[4]:SetPoint("TOPRIGHT") f.pets.edge[4]:SetPoint("BOTTOMRIGHT") f.pets.edge[4]:SetWidth(1)
 	f.pets:EnableMouse(true)
-	f.pets:SetScript("OnClick", function() local m = M() if m and m.SetPetRows then m.SetPetRows(DB().petRows ~= true) end end)
+	f.pets:SetScript("OnClick", function() local m = M() if m and m.SetPetRows then m.SetPetRows(PetRowsOn() ~= true) end end)
 	f.pets:SetScript("OnEnter", function(self)
 		self.icon:SetVertexColor(1, 1, 0.8)
 		V.HeaderTipEnter(self, function()
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:AddLine(L["Pets and minions"], 1, 0.82, 0)
-		if DB().petRows == true then
-			GameTooltip:AddLine(L["On: pets and minions get their own row."], 1, 1, 1, true)
+		if PetRowsOn() == true then
+			GameTooltip:AddLine(L["On: pets and minions get their own row on the Threat tab."], 1, 1, 1, true)
 		else
-			GameTooltip:AddLine(L["Off: pets count in their owner's row."], 1, 1, 1, true)
+			GameTooltip:AddLine(L["Off: pets count in their owner's row on the Threat tab."], 1, 1, 1, true)
 		end
+		GameTooltip:AddLine(L["The DPS tab always shows pets in their owner's row."], 1, 1, 1, true)
 		GameTooltip:AddLine(L["Click to switch."], 0.8, 0.8, 0.8, true)
 		GameTooltip:Show()
 		end)
@@ -658,7 +661,7 @@ end
 
 function V.ApplyPets()
 	if not f or not f.pets then return end
-	local on = DB().petRows == true
+	local on = PetRowsOn() == true
 	if f.pets.icon.SetDesaturated then f.pets.icon:SetDesaturated(not on) end
 	-- 1.2.104: off: the button stays fully visible (edge + backdrop); only the icon is desaturated and a little dimmer
 	f.pets:SetAlpha(1)

@@ -42,7 +42,7 @@ local function Options()
 	local invest = ns:GetModule("invest")
 	if invest then
 		args.invest = { type = "toggle", name = ns.L["Window tabs and Investments (Shopping Lists)"], order = 0.3, width = "full",
-			desc = ns.L["Tabs on the map window: Map & Quest Log, Investments, Talents and Professions (coming soon). Off: the map as before. Also /valhalla invest on|off."],
+			desc = ns.L["Tabs on the map window: Map & Quest Log, Investments, Gear Tracker, Professions (coming soon), and Settings. Off: the map as before. Also /valhalla invest on|off."],
 			get = function() return invest.db.enabled end,
 			set = function(_, v) invest.I.SetOn(v) end }
 	end
@@ -72,6 +72,12 @@ local function Slash(msg)
 	if objWord == "objectives" or objWord == "obj" then
 		local objectives = ns:GetModule("objectives")
 		if objectives then objectives:Slash(objArg) end
+		return
+	end
+	-- /valhalla petxp [on|off] (1.2.108): the pet experience bar under the game's experience bar (PetXP/PetXP.lua)
+	if objWord == "petxp" then
+		local petxp = ns:GetModule("petxp")
+		if petxp then petxp.P.Slash(objArg) end
 		return
 	end
 	-- /valhalla flighttimes [export] (1.2.60): the known flight times; export: the learned ones, by flight

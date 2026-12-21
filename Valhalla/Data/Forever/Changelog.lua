@@ -4,6 +4,78 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.127", date = "2026-12-20", heads = { [1] = "Added", [2] = "Fixed", }, items = {
+		"|cff6e2c0aGear Tracker Tier 0 / Tier 0.5|r: added Tier 0 (Dungeon Set 1) and Tier 0.5 (Dungeon Set 2) to the BiS list dropdown on Character Gear and Where to Farm, from Wowhead Forever data for all 9 classes and 28 specs. Tier 0.5 shows the spec-matched set pieces first, with the class's other spec variants listed under them. Set views say set pieces equipped and Set Items Still Missing.",
+		"|cff6e2c0aMissing items list|r: the list under the gear slots in the Character window now scrolls with the mouse wheel and shows every missing item, so slots past the sixth row (such as Hands) are no longer hidden. On BiS lists the heading now reads BiS Items Still Missing.",
+	} },
+	{ version = "1.2.126", date = "2026-12-20", heads = { [1] = "Added", [2] = "Changed", }, items = {
+		"|cff6e2c0aCharacter Gear Tracker (Phase 2)|r: added the Mockup Builder sub-tab (try on Wowhead Forever items on your 3D character preview, compare raw item stats vs equipped via GetItemStats, search slot candidates, and save/load/rename/delete per-character loadouts in ValhallaCharDB.gear.loadouts) and the Where to Farm grouped checklist (Dungeon & Raid Runs, Vendors/Currency/Reputation, Crafted, and Quests/World Drops with BiS/Favorites filter and Hide owned toggle). Added a Try on in Mockup button to Character Gear.",
+		"|cff6e2c0aGear Tracker layout polish|r: increased spacing and frame levels on sub-tabs and action buttons so panel borders never overlap buttons, and opened up padding and wrapping in the bottom-right Equipped / Legend card.",
+	} },
+	{ version = "1.2.125", date = "2026-12-20", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aGear Tracker|r: fixed a Lua error on /reload (attempt to call a nil value in Gear/Core.lua) that stopped the Gear Tracker module from starting, and the follow-on error when clicking the Gear Tracker tab. Gear Tracker now opens with its character preview, gear slots, BiS lists and Where to Find / Farm card. Switching to Gear Tracker now hides the Investments view first, and a view that fails to build can no longer stay shown over another tab.",
+	} },
+	{ version = "1.2.124", date = "2026-12-20", heads = { [1] = "Added", [2] = "Changed", }, items = {
+		"|cff6e2c0aCharacter Gear Tracker (Phase 1)|r: replaces the Talents placeholder tab with Gear Tracker, showing the gear slots in the Character window around a 3D character preview, Wowhead Forever BiS lists for all 9 classes and 28 specs (Phase 1 Raid, Pre-raid, and Level 30 gearing), per-character Favorites, live equipped/owned status, a Where to Find / Farm detail card, and /vgear (/vgear diag).",
+		"|cff6e2c0aTabs & Investments|r: removed the unused Smart Vendor placeholder page from Investments (old saved want-list data is kept untouched) and restyled the 5-tab bottom bar in the Norse look.",
+	} },
+	{ version = "1.2.123", date = "2026-12-18", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aThreat & DPS Meter|r: fixed a Lua error (attempt to call a nil value) that could happen when leaving a dungeon with the reset reminder waiting, or with a reset waiting for combat to end. The reminder and the delayed reset now run once combat is over.",
+	} },
+	{ version = "1.2.122", date = "2026-12-18", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aDPS meter and pets|r: the DPS tab never shows a separate row for a pet or minion, during or after combat, whatever the pets button is set to. Pet damage always counts in its owner's row, so you see your combined DPS. The pets button now only changes the Threat tab, and its tooltip says so.",
+	} },
+	{ version = "1.2.121", date = "2026-12-18", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aMeter diagnostic|r: /vmeter diag now also asks for your spell breakdown during combat when the damage source GUID is hidden, using your readable unit GUID, and records whether the call works and whether each spell amount and pet name can be read. Each row in the rows-shown line now lists whether it is you, a pet, and whether its numbers are hidden. Nothing the meter shows changes.",
+	} },
+	{ version = "1.2.120", date = "2026-12-18", heads = { [1] = "Fixed", [2] = "Changed", }, items = {
+		"|cff6e2c0aDPS meter and pets|r: with the pets button on, your own row now shows on the DPS tab beside your pet's or minion's row during combat. Before, during combat the pet could be folded away or only the pet's row showed, and your row appeared only after combat was over. Your row shows 0 until the game lists damage for you. With the pets button off, the pet still counts in its owner's row, as before. The Threat tab is unchanged.",
+		"|cff6e2c0aPets button per character|r: the meter's pets button is now saved for each character. The first time a character loads 1.2.120, it takes the setting it had before, so nothing flips on its own.",
+	} },
+	{ version = "1.2.120", date = "2026-12-18", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aThreat meter and pets|r: with the pets button on, your own row now shows on the Threat tab beside your pet's or minion's row during combat. Before, if the game gave no threat for you, only the pet's row showed until combat was over. Your row shows 0 until the game gives threat for you, and then your own threat. Nothing from the pet is added to your row. With the pets button off, nothing changes from 1.2.118.",
+	} },
+	{ version = "1.2.118", date = "2026-12-17", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aThreat meter and pets|r: when your pet or minion attacks before you do, the Threat tab now shows its threat. With the pets button off, a pet's or minion's threat counts in its owner's row, as its damage does on the DPS tab; if the owner has no threat yet, a row under the owner's name shows the pet's threat. With the pets button on, the pet keeps its own row and nothing is added to the owner, so nothing is counted twice. The meter also comes up when only your pet or minion, or a group member's pet, is fighting.",
+	} },
+	{ version = "1.2.117", date = "2026-12-17", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aPet experience bar background|r: the empty part of the pet bar is see-through again, like the empty part of the player experience bar, and as dark. The player bar draws its background art, which is black at about 60% opacity, so the world shows through darkened. The pet bar drew a lighter background art, black at about 26% opacity, which looked pale on bright scenes, and in 1.2.116 a solid backing that blocked the world. The solid backing is no longer drawn, and the pet bar now draws the same background art as the player bar. That art has rounded ends, so nothing shows outside the rounded border.",
+	} },
+	{ version = "1.2.116", date = "2026-12-17", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aPet experience bar background|r: the empty part of the pet bar is dark again, matching the empty part of the player experience bar, about (110, 82, 59) in the latest screenshot. In 1.2.115 the dark backing was not drawn, so on a bright scene the world showed through the see-through background art and the empty pet bar looked pale. The opaque backing is drawn again, cut to the rounded shape with the opaque rounded mask, so it stays inside the rounded border.",
+	} },
+	{ version = "1.2.115", date = "2026-12-17", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aPet experience bar background|r: the empty part of the pet bar now matches the empty part of the player experience bar. The player bar draws only its see-through background art over the world, so its empty part changes with the scene behind it. The pet bar had a fixed dark backing, which looked lighter and browner. The backing is no longer drawn, so the pet bar shows the same background art over the world.",
+		"|cff6e2c0aPet experience bar border|r: the border now matches the colour of the player bar border. The same frame art is used, tinted to the darker, browner colour of the player border. The art also has a lighter band in its middle, which showed on the short pet bar because the whole art was stretched over it; the middle of the pet border now uses the same part of the art as the player bar directly above it.",
+	} },
+	{ version = "1.2.114", date = "2026-12-17", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aPet experience bar background|r: the empty part of the pet bar is dark again, like the empty part of the player experience bar. In 1.2.113 the dark backing was cut to the rounded shape with the background art, which is only partly opaque, so the backing became see-through and the empty bar looked lighter. It is now cut with an opaque copy of the same rounded shape.",
+		"|cff6e2c0aPet experience bar numbers|r: the numbers shown when hovering the pet bar are drawn on top of the green fill and its shading, so all of them can be read, like on the player bar. Before, they were drawn behind the fill and only the part past the green showed.",
+		"|cff6e2c0aPet experience bar fill|r: the green fill and its shading now stay inside the border, including at the rounded ends. They are placed inside the border the same way as the player bar fill, and cut to the rounded shape.",
+	} },
+	{ version = "1.2.113", date = "2026-12-17", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aPet experience bar edging|r: the gray boxed edging outside the pet bar's rounded border is gone. It came from the dark backing added in 1.2.112, which was a rectangle and showed past the rounded ends of the frame. The backing is now cut to the rounded shape of the player's background art, so the dark background stays inside the border.",
+		"|cff6e2c0aPet experience bar dividers|r: the lines between the five sections now have the same thickness as the lines on the player's experience bar. They use the same divider art at the player's divider size, 3 by 10, scaled with the bar height.",
+		"|cff6e2c0aPet experience bar shading|r: the green fill is now lighter at the top and darker at the bottom, like the purple fill of the player's experience bar. The shading is taken from the player's own fill art and laid over the filled part only, so the top stays the pet menu's green.",
+	} },
+	{ version = "1.2.112", date = "2026-12-17", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aLua warning on reload|r: the 1.2.111 changelog entry had plain quote marks around 'XP: 10/2525' inside its text, which broke the changelog file. The quotes are now single quotes.",
+		"|cff6e2c0aPet experience bar numbers|r: the numbers shown when hovering the pet bar now use the same font, size and style as the player's experience bar text. Before, the font was copied from the first text found on the player bar, which could be a bigger one.",
+		"|cff6e2c0aPet experience bar background|r: the empty part of the pet bar is now dark like the empty part of the player's bar. The background art used before is only a light shade, so the world showed through and the empty bar looked brown.",
+	} },
+	{ version = "1.2.111", date = "2026-12-17", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aPet experience bar|r: looks and acts like the player's experience bar, except it is green and has five sections. It no longer copies pieces from the live player bar, which had also copied the tan fill of the hidden artifact power bar over the pet bar; it now draws the player's own bar background, frame with rounded ends and divider art, and the fill is the pet menu's green bar art. Four dividers at 20, 40, 60 and 80 percent make five equal sections. The toggle button sits 5 px further left, so it no longer touches the bar. Hovering the pet bar no longer shows a tooltip; instead the numbers show on the bar as 'XP: 10/2525', like the player's bar, and go away when the mouse leaves.",
+	} },
+	{ version = "1.2.110", date = "2026-12-17", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aPet experience bar|r: the fill is now the green bar art of the Character window's pet menu, instead of the brown-gold it showed. The player bar's segment marks are no longer copied, so no marks run past the pet bar; the pet bar has three dividers at a quarter, a half and three quarters, making four equal sections. The pet bar cuts off anything that would draw past its ends. The white outline around the pet bar and the toggle button is gone: copied pieces with no art, which drew as white rectangles, are left out, and the toggle button's edge and backdrop get their colours directly.",
+	} },
+	{ version = "1.2.109", date = "2026-12-17", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aPet experience bar: border and bar style|r: the pet experience bar now uses the border and bar style of your own experience bar, copied from the bar the game draws, and differs only in its length (the length of the pet menu's bar) and its fill colour (the pet menu's green). The text uses the same font as your experience bar's text.",
+		"|cff6e2c0aPet experience bar: toggle button|r: the minimize button left of the bar is now a toggle button like the Threat & DPS Meter's pets and minions button, with the same pet icon, edge, dark backdrop and glow. While the bar is expanded the button shows the colour icon, a gold edge and a glow; while it is minimized the icon is grey, the edge bronze and there is no glow. Clicking it minimizes or expands the bar, and that is remembered. Its tooltip waits 2 seconds, like the meter's buttons, and says whether the bar is expanded or minimized.",
+	} },
+	{ version = "1.2.108", date = "2026-12-17", heads = { [1] = "Added", }, items = {
+		"|cff6e2c0aPet experience bar|r: a new option, Pet experience bar, shows your hunter pet's experience in a bar locked directly under your experience bar, which follows it if you move it. It is off at first and saved per character. It is in the Valhalla menu under Pet, and /valhalla petxp on|off switches it too. The bar is as long as the experience bar in the Character window's pet menu, and its left edge lines up with the left edge of your experience bar. It looks like your experience bar, with the green fill of the pet menu's bar. A small button just left of it minimizes the bar, and the button stays so you can expand it again; that is remembered too. The bar shows only while a hunter pet that still earns experience is out.",
+	} },
 	{ version = "1.2.107", date = "2026-12-16", heads = { [1] = "Changed", }, items = {
 		"|cff6e2c0aDPS Meter: Valhalla look buttons|r: the reset button moves from the top left of the header to the right side, between the pets button and the padlock, so the order reads pets, reset, padlock, with 8 px between them, the same as Dungeon Fire and Ember Forge. The padlock, the title, the tabs and Current/Overall stay where they were.",
 	} },

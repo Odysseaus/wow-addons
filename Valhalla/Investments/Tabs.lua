@@ -31,7 +31,7 @@ I.Tabs = T
 T.LIST = {
 	{ key = "map", label = L["Map & Quest Log"], icon = "Interface\\Icons\\INV_Misc_Map_01" },
 	{ key = "invest", label = L["Investments"], icon = "Interface\\Icons\\INV_Misc_Coin_01" },
-	{ key = "talents", label = L["Talents"], icon = "Interface\\Icons\\Ability_Marksmanship", soon = true },
+	{ key = "gear", label = L["Gear Tracker"], icon = "Interface\\Icons\\INV_Helmet_06" },
 	{ key = "professions", label = L["Professions"], icon = "Interface\\Icons\\Trade_BlackSmithing", soon = true },
 	{ key = "settings", label = L["Settings"], icon = "Interface\\Icons\\Trade_Engineering" },
 }
@@ -168,15 +168,25 @@ local function View(key)
 	local inner = CreateFrame("Frame", nil, host)
 	inner:SetPoint("TOPLEFT", 0, (I.S.tabPos == "top") and -(T.TAB_H + 6) or 0)
 	inner:SetPoint("BOTTOMRIGHT")
-	if key == "invest" and I.Views then
-		inner.page = I.Views.BuildInvest(inner)
-	elseif key == "settings" and I.Views then
-		inner.page = I.Views.BuildSettings(inner)
+	inner:Hide()
+	views[key] = inner   -- (1.2.125) kept before it is built, so a build error never leaves a stray view shown over another tab
+	local ok, page = pcall(function()
+		if key == "invest" and I.Views then
+			return I.Views.BuildInvest(inner)
+		elseif key == "gear" and ns.GearView then
+			return ns.GearView.Build(inner)
+		elseif key == "settings" and I.Views then
+			return I.Views.BuildSettings(inner)
+		end
+		return Placeholder(inner, entry)
+	end)
+	if ok then
+		inner.page = page
 	else
-		inner.page = Placeholder(inner, entry)
+		inner.buildError = page
+		geterrorhandler()(page)
 	end
 	inner:Hide()
-	views[key] = inner
 	return inner
 end
 
@@ -231,6 +241,18 @@ function T.Layout()
 	local pos = I.S.tabPos
 	local n = #buttons
 	local width = (map.GetWidth and map:GetWidth()) or 800
+	local norseBottom = (pos ~= "side" and pos ~= "top") and ns.Style and ns.Style.Look() == "norse"
+	if strip.bar then
+		if norseBottom then
+			strip.bar:ClearAllPoints()
+			strip.bar:SetPoint("TOPLEFT", map, "BOTTOMLEFT", 2, 1)
+			strip.bar:SetPoint("TOPRIGHT", map, "BOTTOMRIGHT", -2, 1)
+			strip.bar:SetHeight(T.TAB_H + 10)
+			strip.bar:Show()
+		else
+			strip.bar:Hide()
+		end
+	end
 	for i, b in ipairs(buttons) do
 		b:ClearAllPoints()
 		b.label:ClearAllPoints()
@@ -246,12 +268,18 @@ function T.Layout()
 			b.label:Hide()
 			if b.tag then b.tag:SetPoint("BOTTOM", b, "BOTTOM", 0, 1) end
 		else
-			local w = math.max(80, math.min(T.TAB_W, math.floor((width - 2 * T.EDGE - (n - 1) * T.GAP) / n)))
-			b:SetSize(w, T.TAB_H)
-			if ns.Style then ns.Style.Tab(b, pos == "top" and "top" or "bottom", w, T.TAB_H) end
-			local x = T.EDGE + (i - 1) * (w + T.GAP)
+			local pad = norseBottom and 10 or T.EDGE
+			local h = norseBottom and (T.TAB_H + 2) or T.TAB_H
+			local w = norseBottom
+				and math.max(76, math.floor((width - 2 * pad - (n - 1) * T.GAP) / n))
+				or math.max(80, math.min(T.TAB_W, math.floor((width - 2 * T.EDGE - (n - 1) * T.GAP) / n)))
+			b:SetSize(w, h)
+			if ns.Style then ns.Style.Tab(b, pos == "top" and "top" or "bottom", w, h) end
+			local x = pad + (i - 1) * (w + T.GAP)
 			if pos == "top" then
 				b:SetPoint("TOPLEFT", host, "TOPLEFT", x, -3)
+			elseif norseBottom then
+				b:SetPoint("TOPLEFT", map, "BOTTOMLEFT", x, -4)
 			else
 				b:SetPoint("TOPLEFT", map, "BOTTOMLEFT", x, 1)
 			end
@@ -275,6 +303,15 @@ local function BuildStrip()
 	strip:SetFrameStrata("HIGH")
 	strip:SetFrameLevel(T.LEVEL + 40)
 	strip:SetAllPoints(map)
+	local bar = CreateFrame("Frame", nil, strip, "BackdropTemplate")
+	bar:SetFrameLevel(T.LEVEL + 35)
+	if bar.SetBackdrop then
+		bar:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+		bar:SetBackdropColor(0.06, 0.05, 0.04, 0.96)
+		bar:SetBackdropBorderColor(0.45, 0.33, 0.16, 1)
+	end
+	bar:Hide()
+	strip.bar = bar
 	for _, entry in ipairs(T.LIST) do buttons[#buttons + 1] = MakeButton(entry) end
 end
 
@@ -289,12 +326,13 @@ function T.Select(key, page)
 	if key == "map" then
 		host:Hide()
 	else
+		for k, other in pairs(views) do if k ~= key then other:Hide() end end   -- (1.2.125) the other tabs hidden before the new one is built
 		local v = View(key)
 		for k, other in pairs(views) do if k ~= key then other:Hide() end end
 		host:Show()
-		if v then v:Show() end
+		if v and not v.buildError then v:Show() end   -- (1.2.125) a view that failed to build stays hidden
 		if key == "invest" and v and v.page and v.page.ShowPage then v.page:ShowPage(page) end
-		if key == "settings" and v and v.page and v.page.Refresh then v.page:Refresh() end
+		if (key == "settings" or key == "gear") and v and v.page and v.page.Refresh then v.page:Refresh() end
 	end
 	local wm = ns:GetModule("worldmap")
 	if wm and wm.TabAway then pcall(wm.TabAway, key ~= "map") end   -- (Valhalla's own map menu: away on the other tabs)
@@ -423,12 +461,12 @@ end
 function T.Attached() return attached end
 
 -- another look (Settings > Look): the tabs' labels coloured again (their art: Style.Reskin)
-if ns.Style then ns.Style.OnLook(function() for _, b in ipairs(buttons) do Paint(b) end end) end
+if ns.Style then ns.Style.OnLook(function() if attached then T.Layout() else for _, b in ipairs(buttons) do Paint(b) end end end) end
 
 -- the map's menu: Investments (Map/Panel.lua)
 function ns.InvestAction(Icon)
 	return { L["Investments"], id = "invest", icon = Icon and Icon("INV_Misc_Coin_01") or { texture = "Interface\\Icons\\INV_Misc_Coin_01" },
-		tip = L["Your shopping lists (and soon Smart Vendor and the Auction House market): the Investments tab."],
+		tip = L["Your shopping lists and the Auction House market: the Investments tab."],
 		run = function()
 			if not mod.enabled then ns:Print(L["Investments is off. /valhalla invest on"]) return end
 			T.Open("invest", "market")   -- (1.2.16)
