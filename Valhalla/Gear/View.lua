@@ -369,6 +369,13 @@ function V.Build(parent)
 		root.subButtons[i] = b
 	end
 
+	-- (1.2.128) Tooltip Settings: jumps to Settings > Item Tooltips - BiS & Tier Sets. Right of Where to Farm.
+	local tipBtn = MakeButton(subBar, L["Tooltip Settings"], 124, 26, function()
+		if ns.GearTooltip and ns.GearTooltip.OpenSettings then ns.GearTooltip.OpenSettings() end
+	end, "button")
+	tipBtn:SetPoint("LEFT", 3 * 140 + 12, 0)
+	root.tooltipSettingsBtn = tipBtn
+
 	----------------------------------------------------------------------------
 	-- Left column: Character Gear panel (3D preview + 19 gear slots + missing list)
 	----------------------------------------------------------------------------

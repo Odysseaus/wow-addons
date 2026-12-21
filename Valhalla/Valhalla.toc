@@ -16,7 +16,7 @@
 ## AddonCompartmentFunc: Valhalla_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: Valhalla_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: Valhalla_OnAddonCompartmentLeave
-## Version: 1.2.127
+## Version: 1.2.128
 ## SavedVariables: ValhallaDB, ValhallaInvestDB
 ## SavedVariablesPerCharacter: ValhallaCharDB
 ## OptionalDeps: Questie, Leatrix_Maps, BetterMaps, HighFidelityWorldMap, HiddenMaps, Mapster, Magnify
@@ -168,6 +168,7 @@ Data\Forever\GearBiS.lua
 Data\Forever\GearSets.lua
 Gear\Data.lua
 Gear\Core.lua
+Gear\Tooltip.lua
 Gear\View.lua
 Gear\Phase2Views.lua
 
