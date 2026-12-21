@@ -29,7 +29,7 @@ end
 print("== 1. TOC registration, syntax, and guardrails")
 local toc = ReadFile("Valhalla/Valhalla.toc")
 ok(toc ~= nil, "Valhalla.toc readable")
-ok(toc:find("## Version: 1.2.129", 1, true) ~= nil, "TOC version is 1.2.129")
+ok(toc:find("## Version: 1.2.130", 1, true) ~= nil, "TOC version is 1.2.130")
 local pBis = toc:find("Data\\Forever\\GearBiS.lua", 1, true)
 local pData = toc:find("Gear\\Data.lua", 1, true)
 local pCore = toc:find("Gear\\Core.lua", 1, true)
@@ -1032,7 +1032,7 @@ do
 	local tocSrc = ReadFile("Valhalla/Valhalla.toc")
 	local pC, pT, pV = tocSrc:find("Gear\\Core.lua", 1, true), tocSrc:find("Gear\\Tooltip.lua", 1, true), tocSrc:find("Gear\\View.lua", 1, true)
 	ok(pC and pT and pV and pC < pT and pT < pV, "TOC loads Gear\\Tooltip.lua right after Gear\\Core.lua")
-	ok(tocSrc:find("## Version: 1.2.129", 1, true) ~= nil, "TOC version is 1.2.129")
+	ok(tocSrc:find("## Version: 1.2.130", 1, true) ~= nil, "TOC version is 1.2.130")
 	ok(ReadFile("Valhalla/Data/Forever/Changelog.lua"):find('version = "1.2.128"', 1, true) ~= nil, "changelog has 1.2.128")
 	pcall(rns.InitDB, rns)
 	pcall(rns.EnableModules, rns)
@@ -1388,7 +1388,7 @@ print("== 10. (1.2.129) Shift-click item linking into chat across Gear Tracker")
 do
 	local chunk = assert(loadfile("tests/investments/stubs.lua"))
 	chunk()
-	C_AddOns = C_AddOns or { GetAddOnMetadata = function() return "1.2.129" end }
+	C_AddOns = C_AddOns or { GetAddOnMetadata = function() return "1.2.130" end }
 	debugprofilestop = debugprofilestop or function() return 0 end
 	SlashCmdList = SlashCmdList or {}
 	DEFAULT_CHAT_FRAME = DEFAULT_CHAT_FRAME or { AddMessage = function() end }
@@ -1439,7 +1439,7 @@ do
 		else local good, err = pcall(c, "Valhalla", rns); if not good then errs[#errs + 1] = f .. ": " .. tostring(err) end end
 	end
 	ok(#errs == 0, "full TOC load order runs without error", table.concat(errs, " | "))
-	ok(ReadFile("Valhalla/Valhalla.toc"):find("## Version: 1.2.129", 1, true) ~= nil, "TOC version is 1.2.129")
+	ok(ReadFile("Valhalla/Valhalla.toc"):find("## Version: 1.2.130", 1, true) ~= nil, "TOC version is 1.2.130")
 	ok(ReadFile("Valhalla/Data/Forever/Changelog.lua"):find('version = "1.2.129"', 1, true) ~= nil, "changelog has 1.2.129")
 	pcall(rns.InitDB, rns)
 	pcall(rns.EnableModules, rns)
@@ -1633,6 +1633,174 @@ do
 		local src = ReadFile("Valhalla/" .. f)
 		ok(src and not src:lower():find("paper doll", 1, true) and not src:find("SetSelectedQuest", 1, true) and not src:find("SelectQuestLogEntry", 1, true),
 			f .. ": no forbidden phrase or quest selection call")
+	end
+end
+
+
+--------------------------------------------------------------------------------
+-- 11. (1.2.130) BiS Slot Completeness Guard
+-- 1.2.129 and earlier dropped whole guide sections because the importer did not
+-- recognise headings such as "Offhands", "Off-Hands", "Main-Hand Weapons" and
+-- "Ranged Weapons". Frost Mage lost its off-hand options. This guard fails if any
+-- spec loses a slot again, or if weapons land in the wrong slot.
+--------------------------------------------------------------------------------
+print("== 11. (1.2.130) BiS Slot Completeness Guard")
+do
+	local nsG = LoadAddon and nil
+	local G = nil
+	do
+		local env = setmetatable({}, { __index = _G })
+		local ns2 = {}
+		local chunk = assert(loadfile("Valhalla/Data/Forever/GearBiS.lua"))
+		setfenv(chunk, env)
+		chunk("Valhalla", ns2)
+		G = ns2.GearBiS
+	end
+	ok(G and G.SPECS and G.ITEMS, "GearBiS data loads for the completeness guard")
+
+	local CORE = { "head", "neck", "shoulder", "back", "chest", "wrist", "hands", "waist", "legs", "feet", "finger1", "trinket1", "mainhand" }
+	-- Specs whose Wowhead Forever guide lists only two-handed weapons and has no off-hand section.
+	local TWO_HAND_ONLY = {
+		["DRUID/feral-dps"] = "Feral DPS uses two-handed weapons only",
+		["DRUID/feral-tank"] = "Feral tank uses two-handed weapons only",
+		["PALADIN/retribution"] = "Retribution uses two-handed weapons only",
+		["WARRIOR/arms"] = "Arms uses two-handed weapons only",
+		["SHAMAN/enhancement"] = "Enhancement guide lists two-handed weapons only",
+		["HUNTER/beast-mastery"] = "Hunter guide lists no off-hand",
+		["HUNTER/marksmanship"] = "Hunter guide lists no off-hand",
+		["HUNTER/survival"] = "Hunter guide lists no off-hand",
+	}
+	local specCount = 0
+	local coreMiss, ohMiss, rgMiss = {}, {}, {}
+	for _, c in ipairs(G.CLASS_ORDER) do
+		local keys = {}
+		for k in pairs(G.SPECS[c]) do keys[#keys + 1] = k end
+		table.sort(keys)
+		for _, sk in ipairs(keys) do
+			specCount = specCount + 1
+			local id = c .. "/" .. sk
+			for _, b in ipairs({ "preraid", "phase1" }) do
+				local br = G.SPECS[c][sk].brackets[b]
+				for _, s in ipairs(CORE) do
+					if not (br and br[s] and #br[s] > 0) then coreMiss[#coreMiss + 1] = id .. " " .. b .. " " .. s end
+				end
+				-- ring 2 / trinket 2 are covered by the paired-slot fallback to ring 1 / trinket 1
+				if not TWO_HAND_ONLY[id] and not (br and br.offhand and #br.offhand > 0) then
+					ohMiss[#ohMiss + 1] = id .. " " .. b
+				end
+				if not (br and br.ranged and #br.ranged > 0) then rgMiss[#rgMiss + 1] = id .. " " .. b end
+			end
+		end
+	end
+	ok(specCount == 28, "guard covers all 28 specs", specCount)
+	ok(#coreMiss == 0, "every spec has the core armor, jewelry, trinket and main-hand slots in Pre-raid and Phase 1 BiS", table.concat(coreMiss, ", "))
+	ok(#ohMiss == 0, "every spec that can use an off-hand has off-hand options in Pre-raid and Phase 1 BiS", table.concat(ohMiss, ", "))
+	ok(#rgMiss == 0, "every spec has ranged / wand / relic options in Pre-raid and Phase 1 BiS", table.concat(rgMiss, ", "))
+
+	-- Frost Mage specifically (the reported bug)
+	local frost = G.SPECS.MAGE.frost.brackets
+	local function ids(l) local t = {} for _, e in ipairs(l or {}) do t[e.id] = true end return t end
+	local fp, f1 = ids(frost.preraid.offhand), ids(frost.phase1.offhand)
+	ok(fp[19310] and fp[19315] and fp[18316] and fp[22253] and fp[221344], "Frost Mage Pre-raid off-hand lists Tome of the Ice Lord and its alternatives")
+	ok(f1[17067] and f1[19310] and f1[22253], "Frost Mage Phase 1 off-hand lists Ancient Cornerstone Grimoire, Tome of the Ice Lord and Tome of the Lost")
+	ok(frost.phase1.offhand[1] and frost.phase1.offhand[1].id == 17067, "Frost Mage Phase 1 off-hand starts with the raid BiS Ancient Cornerstone Grimoire")
+
+	-- Every referenced item has metadata
+	local badMeta, noSource, refs = {}, {}, 0
+	local seen = {}
+	for _, c in ipairs(G.CLASS_ORDER) do
+		for sk, sp in pairs(G.SPECS[c]) do
+			for b, br in pairs(sp.brackets) do
+				for s, l in pairs(br) do
+					for _, e in ipairs(l) do
+						refs = refs + 1
+						local m = G.ITEMS[e.id]
+						if not m or type(m.n) ~= "string" or m.n == "" or type(m.q) ~= "number" or m.q < 0 or m.q > 5 or type(m.ic) ~= "string" then
+							if not seen[e.id] then badMeta[#badMeta + 1] = tostring(e.id) end
+							seen[e.id] = true
+						end
+						if b ~= "level30" and (s == "offhand" or s == "ranged") and (type(e.s) ~= "string" or e.s == "") then
+							noSource[#noSource + 1] = c .. "/" .. sk .. " " .. b .. " " .. s .. " " .. tostring(e.id)
+						end
+					end
+				end
+			end
+		end
+	end
+	ok(refs > 5000, "guard scanned all BiS entries", refs)
+	ok(#badMeta == 0, "every BiS item ID has a name, quality and icon in GearBiS.ITEMS", table.concat(badMeta, ", "))
+	-- Entries with no source text fall back to the item's Wowhead drop info; require that fallback to exist.
+	local noFallback = {}
+	for _, x in ipairs(noSource) do
+		local id = tonumber(x:match("(%d+)$"))
+		local m = id and G.ITEMS[id]
+		if not (m and (m.b or m.d)) then noFallback[#noFallback + 1] = x end
+	end
+	ok(#noFallback == 0, "every Pre-raid and Phase 1 off-hand and ranged entry has a source, or item drop info to show instead", table.concat(noFallback, ", "))
+
+	-- Weapons must not sit in the wrong slot
+	local rangedIds, weaponIds = {}, {}
+	for _, c in ipairs(G.CLASS_ORDER) do
+		for sk, sp in pairs(G.SPECS[c]) do
+			for b, br in pairs(sp.brackets) do
+				if b ~= "level30" then
+					for _, e in ipairs(br.ranged or {}) do rangedIds[e.id] = true end
+					for _, s in ipairs({ "mainhand", "offhand" }) do
+						for _, e in ipairs(br[s] or {}) do weaponIds[e.id] = true end
+					end
+				end
+			end
+		end
+	end
+	local mhBad, handsBad = {}, {}
+	for _, c in ipairs(G.CLASS_ORDER) do
+		for sk, sp in pairs(G.SPECS[c]) do
+			for b, br in pairs(sp.brackets) do
+				if b ~= "level30" then
+					for _, e in ipairs(br.mainhand or {}) do
+						if rangedIds[e.id] and not weaponIds[e.id] then mhBad[#mhBad + 1] = c .. "/" .. sk .. " " .. b .. " " .. e.id end
+					end
+					for _, e in ipairs(br.hands or {}) do
+						if weaponIds[e.id] or rangedIds[e.id] then handsBad[#handsBad + 1] = c .. "/" .. sk .. " " .. b .. " " .. e.id end
+					end
+				end
+			end
+		end
+	end
+	ok(#mhBad == 0, "no ranged weapon is listed under Main Hand", table.concat(mhBad, ", "))
+	ok(#handsBad == 0, "no weapon or off-hand is listed under Hands", table.concat(handsBad, ", "))
+
+	-- Tooltip index picks up the restored off-hand and ranged items automatically
+	local tns = {}
+	for line in io.lines("Valhalla/Valhalla.toc") do
+		local f = line:gsub("%s+$", "")
+		if f ~= "" and not f:match("^#") and not f:find("AllowLoadTextLocale") and not f:find("%.xml$") then
+			local c = loadfile("Valhalla/" .. (f:gsub("\\", "/")))
+			if c then pcall(c, "Valhalla", tns) end
+		end
+	end
+	local TT = tns.GearTooltip
+	local idx = TT and TT.BuildIndex and TT.BuildIndex()
+	ok(type(idx) == "table", "tooltip index builds")
+	if idx then
+		local missing = {}
+		for _, c in ipairs(G.CLASS_ORDER) do
+			for sk, sp in pairs(G.SPECS[c]) do
+				for _, b in ipairs({ "preraid", "phase1" }) do
+					local br = sp.brackets[b]
+					for _, s in ipairs({ "offhand", "ranged" }) do
+						for _, e in ipairs((br and br[s]) or {}) do
+							if not (idx[e.id] and idx[e.id].bis) then missing[#missing + 1] = tostring(e.id) end
+						end
+					end
+				end
+			end
+		end
+		ok(#missing == 0, "tooltip index includes every off-hand and ranged BiS item", table.concat(missing, ", "))
+		local frostTip = idx[19310] and idx[19310].bis
+		local found = false
+		for _, x in ipairs(frostTip or {}) do if x.cls == "MAGE" and x.spec == "frost" then found = true end end
+		ok(found, "tooltip index lists Tome of the Ice Lord as a Frost Mage BiS item")
 	end
 end
 

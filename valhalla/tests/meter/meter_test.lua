@@ -683,7 +683,7 @@ ok(sect:find("MM.OnChange", 1, true) and sect:find("page.meterLock", 1, true), "
 local themes = M.Themes()
 ok(#themes == 3 and themes[1][1] == "valhalla" and themes[2][1] == "dungeonfire" and themes[3][1] == "emberforge", "three themes: Valhalla first, then Dungeon Fire and Ember Forge")
 local toc = read("Valhalla.toc")
-ok(toc:find("## Version: 1.2.129", 1, true) ~= nil, "TOC: version 1.2.88")
+ok(toc:find("## Version: 1.2.130", 1, true) ~= nil, "TOC: version 1.2.88")
 local a0 = toc:find("Meter\\Layout.lua", 1, true)
 local a1, a2, a3, api = toc:find("Meter\\Data.lua", 1, true), toc:find("Meter\\View.lua", 1, true), toc:find("Meter\\Core.lua", 1, true), toc:find("API.lua", 1, true)
 ok(a0 and a1 and a2 and a3 and a0 < a1 and a1 < a2 and a2 < a3 and api < a1 and a3 < toc:find("Init.lua", 1, true), "TOC: the meter's files load after API.lua and before Init.lua")
@@ -974,7 +974,7 @@ do
 	end
 	local toc2 = read("Valhalla.toc")
 	local maj, min, pat = toc2:match("## Version: (%d+)%.(%d+)%.(%d+)")
-	ok(maj == "1" and min == "2" and pat == "129" and #pat == 3, "TOC version 1.2.121: three-digit patch read whole", toc2:match("## Version: [^\n]*"))
+	ok(maj == "1" and min == "2" and pat == "130" and #pat == 3, "TOC version 1.2.121: three-digit patch read whole", toc2:match("## Version: [^\n]*"))
 	ok(ns.MeterLayout.emberforge.tabs.x >= 40, "Ember Forge: tabs stay moved right, clear of the bigger reset button")
 	-- 1.2.101: the visible reset glyph: Blizzard's refresh arrow (fills its texture), drawn at 78% of the button,
 	-- so its visible height matches the padlock glyph (~72% of its button); the old rotation button's arrow was ~22%

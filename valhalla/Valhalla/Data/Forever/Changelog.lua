@@ -4,6 +4,10 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.130", date = "2026-12-21", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aGear Tracker off-hand and ranged lists|r: Frost Mage and many other specs were missing their off-hand options, and Hunters, Rogues, Fury and Arms Warriors were missing ranged options, because the Wowhead Forever guide import did not recognise some section headings. The missing off-hand, shield and dual-wield off-hand options and the missing ranged options are now filled in from the Wowhead Forever guides. Rogue main-hand and off-hand weapons that had landed in the Hands list, and Hunter, Rogue and Fury ranged weapons that had landed in the Main Hand list, now show in the right slot.",
+		"|cff6e2c0aBiS slot completeness check|r: an automated check now fails the build if any spec loses a BiS slot, so a gap like this cannot slip through again.",
+	} },
 	{ version = "1.2.129", date = "2026-12-21", heads = { [1] = "Added", }, items = {
 		"|cff6e2c0aGear Tracker Shift-click links|r: Shift-click an item in Gear Tracker to put its link in the open chat line, the way Shift-click works in your bags. This works on the BiS or set list rows, the missing items list, the equipped gear slots, the Mockup Builder search results and gear slots, and the Where to Farm checklist. A Shift-click only links: it does not select, slot or jump to an item. Items the game has not loaded yet are linked from Valhalla's bundled item data.",
 	} },
