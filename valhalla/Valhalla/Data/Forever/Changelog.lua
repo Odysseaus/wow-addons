@@ -4,6 +4,10 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.128", date = "2026-12-21", heads = { [1] = "Added", }, items = {
+		"|cff6e2c0aGear Tracker item tooltips|r: item tooltips can show which BiS lists and Tier sets an item belongs to, at the bottom of the tooltip and in the class color, for example 'BiS item: Hunter Beast Mastery (Phase 1)', 'Alt BiS item: ...', 'T0 item: Druid (Wildheart)', 'T0.5 item: Druid Feral DPS' and 'T1.0 item: Druid Balance'. By default it shows BiS and Alt BiS from the Phase 1 Raid and Pre-raid lists, the Dungeon T0, Dungeon T0.5 and Raid T1.0 sets, and only your current Gear Tracker spec.",
+		"|cff6e2c0aItem Tooltips settings|r: a new section in the Settings tab turns the tooltip lines on or off, chooses BiS & Alt BiS only or all listed ranks, picks the BiS lists and Tier sets, picks one or more specs of your class, and can add other classes with All / None. A Tooltip Settings button right of Where to Farm in Gear Tracker jumps to that section. Saved for each character.",
+	} },
 	{ version = "1.2.127", date = "2026-12-20", heads = { [1] = "Added", [2] = "Fixed", }, items = {
 		"|cff6e2c0aGear Tracker Tier 0 / Tier 0.5|r: added Tier 0 (Dungeon Set 1) and Tier 0.5 (Dungeon Set 2) to the BiS list dropdown on Character Gear and Where to Farm, from Wowhead Forever data for all 9 classes and 28 specs. Tier 0.5 shows the spec-matched set pieces first, with the class's other spec variants listed under them. Set views say set pieces equipped and Set Items Still Missing.",
 		"|cff6e2c0aMissing items list|r: the list under the gear slots in the Character window now scrolls with the mouse wheel and shows every missing item, so slots past the sixth row (such as Hands) are no longer hidden. On BiS lists the heading now reads BiS Items Still Missing.",

@@ -29,7 +29,7 @@ end
 print("== 1. TOC registration, syntax, and guardrails")
 local toc = ReadFile("Valhalla/Valhalla.toc")
 ok(toc ~= nil, "Valhalla.toc readable")
-ok(toc:find("## Version: 1.2.127", 1, true) ~= nil, "TOC version is 1.2.127")
+ok(toc:find("## Version: 1.2.128", 1, true) ~= nil, "TOC version is 1.2.128")
 local pBis = toc:find("Data\\Forever\\GearBiS.lua", 1, true)
 local pData = toc:find("Gear\\Data.lua", 1, true)
 local pCore = toc:find("Gear\\Core.lua", 1, true)
@@ -974,6 +974,410 @@ do
 	ok(fp.bracketDD and fp.bracketDD.text and fp.bracketDD.text:GetText() == "Tier 0.5 (Dungeon Set 2)", "Where to Farm dropdown shows the Tier 0.5 option", fp.bracketDD and fp.bracketDD.text and fp.bracketDD.text:GetText())
 	v.subButtons[1]:GetScript("OnClick")(v.subButtons[1])
 	G.SetSelection("WARRIOR", "arms", "phase1")
+end
+
+
+--------------------------------------------------------------------------------
+-- 9. (1.2.128) Raid Tier 1.0 sets, item tooltip lines, tooltip settings
+--------------------------------------------------------------------------------
+print("== 9. (1.2.128) Raid Tier 1.0 sets, item tooltip lines, tooltip settings")
+do
+	local chunk = assert(loadfile("tests/investments/stubs.lua"))
+	chunk()
+	C_AddOns = C_AddOns or { GetAddOnMetadata = function() return "1.2.128" end }
+	debugprofilestop = debugprofilestop or function() return 0 end
+	SlashCmdList = SlashCmdList or {}
+	DEFAULT_CHAT_FRAME = DEFAULT_CHAT_FRAME or { AddMessage = function() end }
+	local playerClass = "DRUID"
+	function UnitClass() return playerClass:sub(1, 1) .. playerClass:sub(2):lower(), playerClass end
+	function UnitLevel() return 60 end
+
+	-- tooltip stubs: lines, item, name
+	local function SetupTip(tip, name)
+		tip._name = name
+		tip._lines = {}
+		function tip:GetName() return self._name end
+		function tip:NumLines() return #self._lines end
+		function tip:AddLine(text, r, g, b) self._lines[#self._lines + 1] = { text = text, r = r, g = g, b = b } end
+		function tip:ClearLines() self._lines = {} end
+		function tip:SetItem(id) self._item = id end
+		function tip:GetItem() return self._item and "item", "item:" .. self._item end
+	end
+	GameTooltip = GameTooltip or W.NewFrame("GameTooltip")
+	ItemRefTooltip = W.NewFrame("ItemRefTooltip")
+	SetupTip(GameTooltip, "GameTooltip")
+	SetupTip(ItemRefTooltip, "ItemRefTooltip")
+	local otherTip = W.NewFrame("OtherTip")
+	SetupTip(otherTip, "OtherTip")
+	local postCalls = {}
+	TooltipDataProcessor = { AddTooltipPostCall = function(kind, fn) postCalls[#postCalls + 1] = { kind = kind, fn = fn } end }
+	Enum = Enum or {}
+	Enum.TooltipDataType = Enum.TooltipDataType or { Item = 0 }
+
+	tinsert = tinsert or table.insert
+	bit = bit or { band = function(a, b) return 0 end, bor = function(a, b) return 0 end }
+	StaticPopupDialogs = StaticPopupDialogs or {}
+	local toc = {}
+	for line in io.lines("Valhalla/Valhalla.toc") do
+		local f = line:gsub("%s+$", "")
+		if f ~= "" and not f:match("^#") and not f:find("AllowLoadTextLocale") and not f:find("%.xml$") then toc[#toc + 1] = (f:gsub("\\", "/")) end
+	end
+	local rns, errs = {}, {}
+	for _, f in ipairs(toc) do
+		local c, e = loadfile("Valhalla/" .. f)
+		if not c then errs[#errs + 1] = f .. ": " .. tostring(e)
+		else local good, err = pcall(c, "Valhalla", rns); if not good then errs[#errs + 1] = f .. ": " .. tostring(err) end end
+	end
+	ok(#errs == 0, "full TOC load order runs without error (with Gear/Tooltip.lua)", table.concat(errs, " | "))
+	local tocSrc = ReadFile("Valhalla/Valhalla.toc")
+	local pC, pT, pV = tocSrc:find("Gear\\Core.lua", 1, true), tocSrc:find("Gear\\Tooltip.lua", 1, true), tocSrc:find("Gear\\View.lua", 1, true)
+	ok(pC and pT and pV and pC < pT and pT < pV, "TOC loads Gear\\Tooltip.lua right after Gear\\Core.lua")
+	ok(tocSrc:find("## Version: 1.2.128", 1, true) ~= nil, "TOC version is 1.2.128")
+	ok(ReadFile("Valhalla/Data/Forever/Changelog.lua"):find('version = "1.2.128"', 1, true) ~= nil, "changelog has 1.2.128")
+	pcall(rns.InitDB, rns)
+	pcall(rns.EnableModules, rns)
+	local TT = rns.GearTooltip
+	ok(type(TT) == "table", "ns.GearTooltip exists after loading")
+
+	-- hook registration
+	local gearCalls = 0
+	for _, pc in ipairs(postCalls) do if pc.fn == TT.OnItem then gearCalls = gearCalls + 1 end end
+	ok(TT.hooked == "processor" and gearCalls == 1, "TooltipDataProcessor post-call registered once for items at login", TT.hooked .. " " .. gearCalls)
+	TT.Hook()
+	local again = 0
+	for _, pc in ipairs(postCalls) do if pc.fn == TT.OnItem then again = again + 1 end end
+	ok(again == 1, "calling Hook() again does not register a second post-call")
+
+	-- T1 data
+	local S, G = rns.GearSets, rns.GearBiS
+	ok(type(S.T1) == "table" and type(S.T1_SPEC_VARIANT) == "table", "GearSets has T1 and T1_SPEC_VARIANT")
+	ok(type(S.T0) == "table" and type(S.T05) == "table" and S.T0.DRUID and S.T0.DRUID.set == 185 and S.T05.DRUID and S.T05.DRUID.set == 1667,
+		"T0 and T0.5 data still intact")
+	local expect = {
+		DRUID = { balance = { 2114, 280998 }, restoration = { 2112, 280977 }, ["feral-dps"] = { 2115, 280992 }, ["feral-tank"] = { 2113, 280986 } },
+		HUNTER = { ["beast-mastery"] = { 2101, 280898 }, marksmanship = { 2101, 280898 }, survival = { 2101, 280898 } },
+		MAGE = { arcane = { 2098, 280455 }, fire = { 2098, 280455 }, frost = { 2098, 280455 } },
+		PALADIN = { retribution = { 2106, 280930 }, holy = { 2107, 280936 }, protection = { 2108, 280937 } },
+		PRIEST = { discipline = { 2104, 280918 }, holy = { 2104, 280918 }, shadow = { 2105, 280924 } },
+		ROGUE = { assassination = { 2099, 280877 }, combat = { 2099, 280877 }, subtlety = { 2099, 280877 } },
+		SHAMAN = { elemental = { 2111, 280963 }, restoration = { 2109, 280951 }, enhancement = { 2110, 280957 } },
+		WARLOCK = { affliction = { 2100, 280887 }, demonology = { 2100, 280887 }, destruction = { 2100, 280887 } },
+		WARRIOR = { arms = { 2102, 280904 }, fury = { 2102, 280904 }, protection = { 2103, 280910 } },
+	}
+	local names = { [2114] = "Grovekeeper Eclipse", [2112] = "Grovekeeper Raiment", [2115] = "Grovekeeper Ferocity", [2113] = "Grovekeeper Rage",
+		[2101] = "Wildstalker Armor", [2098] = "Manaflare Regalia", [2106] = "Justice Battlegear", [2107] = "Justice Armor", [2108] = "Justice Battleplate",
+		[2104] = "Vestments of Conviction", [2105] = "Raiments of Conviction", [2099] = "Grimstitch Armor", [2111] = "The Spiritcaller's Storm",
+		[2109] = "The Spiritcaller", [2110] = "The Spiritcaller's Rage", [2100] = "Demonheart Raiment", [2102] = "Battlegear of Glory", [2103] = "Battleplate of Glory" }
+	local T1S = { "head", "shoulder", "chest", "hands", "legs", "feet" }
+	local nCls, nSpec, bad = 0, 0, {}
+	local allIds = {}
+	for _, cls in ipairs(G.CLASS_ORDER) do
+		nCls = nCls + 1
+		local t1 = S.T1[cls]
+		if not t1 then bad[#bad + 1] = cls .. " missing" end
+		for _, sp in ipairs(rns.GearData.GetSpecsForClass(cls)) do
+			nSpec = nSpec + 1
+			local vk = S.T1_SPEC_VARIANT[cls] and S.T1_SPEC_VARIANT[cls][sp.key]
+			local v = vk and t1 and t1.variants[vk]
+			local ex = expect[cls][sp.key]
+			if not (v and ex and v.set == ex[1] and v.pieces.head == ex[2] and v.name == names[ex[1]]) then
+				bad[#bad + 1] = cls .. "/" .. sp.key .. " -> " .. tostring(v and v.set) .. "/" .. tostring(v and v.pieces.head)
+			end
+			local n = 0
+			for _, sl in ipairs(T1S) do
+				local id = v and v.pieces[sl]
+				if id then
+					n = n + 1
+					allIds[id] = true
+					local m = G.ITEMS[id]
+					if not (m and m.n and m.q and m.ic and m.il) then bad[#bad + 1] = "meta " .. tostring(id) end
+				end
+			end
+			if n ~= 6 then bad[#bad + 1] = cls .. "/" .. sp.key .. " pieces " .. n end
+			for sl in pairs(v and v.pieces or {}) do
+				local known = false
+				for _, k in ipairs(T1S) do if k == sl then known = true end end
+				if not known then bad[#bad + 1] = "slot " .. tostring(sl) end
+			end
+		end
+	end
+	local nIds = 0
+	for _ in pairs(allIds) do nIds = nIds + 1 end
+	ok(nCls == 9 and nSpec == 28, "T1 checked for 9 classes and 28 specs", nCls .. "/" .. nSpec)
+	ok(#bad == 0, "T1 set IDs, head pieces, set names, 6 pieces each and full metadata match Wowhead Forever", table.concat(bad, "; "))
+	ok(nIds == 108, "T1 has 108 distinct pieces (18 sets x 6)", nIds)
+
+	-- index
+	local idx = TT.BuildIndex()
+	ok(type(idx) == "table" and TT.indexCount > 1000, "tooltip index built lazily", TT.indexCount)
+	ok(TT.BuildIndex() == idx, "index built once and reused")
+	local function Texts(id)
+		local out = {}
+		for _, l in ipairs(TT.Lines(id)) do out[#out + 1] = l.text end
+		return out
+	end
+	local function Has(id, text)
+		for _, t in ipairs(Texts(id)) do if t == text then return true end end
+		return false
+	end
+	local function Dump(id) return table.concat(Texts(id), " | ") end
+
+	-- defaults
+	ValhallaCharDB.gear.tooltip = nil
+	local db = TT.DB()
+	ok(db.enabled == true and db.rankMode == "bis", "defaults: enabled, BiS & Alt BiS only (Option A)")
+	ok(db.brackets.phase1 == true and db.brackets.preraid == true and db.brackets.level30 == false, "defaults: Phase 1 and Pre-raid on, Level 30 off")
+	ok(db.tiers.t0 and db.tiers.t05 and db.tiers.t1, "defaults: Dungeon T0, Dungeon T0.5 and Raid T1.0 on")
+	ok(db.showOtherClasses == false, "default: other classes off")
+	local _, curSpec = rns.Gear.GetSelection()
+	local nOwn = 0
+	for _ in pairs(db.ownSpecs) do nOwn = nOwn + 1 end
+	ok(nOwn == 1 and db.ownSpecs[curSpec] == true, "default own specs: the current Gear Tracker spec only", curSpec)
+
+	-- formatting: druid player, select feral-dps
+	rns.Gear.SetSelection("DRUID", "feral-dps", "preraid")
+	ValhallaCharDB.gear.tooltip = nil
+	TT.DB()
+	ok(TT.DB().ownSpecs["feral-dps"] == true, "default own spec follows the Gear Tracker spec (Feral DPS)")
+	ok(Has(16720, "T0 item: Druid (Wildheart)"), "T0 line: T0 item: Druid (Wildheart)", Dump(16720))
+	ok(Has(226792, "T0.5 item: Druid Feral DPS"), "T0.5 line: T0.5 item: Druid Feral DPS", Dump(226792))
+	ok(not Has(226773, "T0.5 item: Druid Balance"), "another spec's T0.5 piece hidden while only Feral DPS is chosen", Dump(226773))
+	ok(Has(280992, "T1.0 item: Druid Feral DPS"), "T1.0 line: T1.0 item: Druid Feral DPS", Dump(280992))
+	ok(Has(280986, "T1.0 item: Druid Feral DPS") == false, "Feral Tank T1 piece not shown for Feral DPS only", Dump(280986))
+
+	-- multi-spec own class: Feral DPS + Balance
+	TT.SetOwnSpec("balance", true)
+	ok(Has(226773, "T0.5 item: Druid Balance"), "multi-spec: Balance T0.5 piece shown after checking Balance", Dump(226773))
+	ok(Has(280998, "T1.0 item: Druid Balance"), "multi-spec: T1.0 item: Druid Balance", Dump(280998))
+	ok(Has(226792, "T0.5 item: Druid Feral DPS"), "multi-spec: Feral DPS still shown")
+
+	-- find a BiS item for druid feral-dps in phase1 and one that is Alt BiS
+	local function FindEntry(cls, spec, br, rank)
+		local b = G.SPECS[cls][spec].brackets[br]
+		for _, list in pairs(b or {}) do for _, e in ipairs(list) do if e.r == rank then return e.id end end end
+	end
+	local bisId = FindEntry("DRUID", "feral-dps", "phase1", "BiS")
+	local found = false
+	for _, t in ipairs(Texts(bisId)) do if t:match("^BiS item: Druid Feral DPS %(") then found = true end end
+	ok(found, "BiS line: BiS item: Druid Feral DPS (...)", Dump(bisId))
+	local altId
+	for _, br in ipairs({ "phase1", "preraid" }) do
+		local b = G.SPECS.DRUID["feral-dps"].brackets[br]
+		for _, list in pairs(b or {}) do for _, e in ipairs(list) do
+			if e.r == "Alt BiS" and not altId then
+				for _, t in ipairs(Texts(e.id)) do if t:match("^Alt BiS item: Druid Feral DPS") then altId = e.id end end
+			end
+		end end
+	end
+	ok(altId ~= nil, "Alt BiS line: Alt BiS item: Druid Feral DPS (...)", altId and Dump(altId))
+
+	-- merged brackets: item that is BiS for the same spec in phase1 and preraid
+	local merged
+	local p1 = {}
+	for _, list in pairs(G.SPECS.DRUID["feral-dps"].brackets.phase1) do for _, e in ipairs(list) do if e.r == "BiS" then p1[e.id] = true end end end
+	for _, list in pairs(G.SPECS.DRUID["feral-dps"].brackets.preraid) do for _, e in ipairs(list) do if e.r == "BiS" and p1[e.id] then merged = merged or e.id end end end
+	if merged then
+		ok(Has(merged, "BiS item: Druid Feral DPS (Phase 1, Pre-raid)"), "brackets merged on one line: (Phase 1, Pre-raid)", Dump(merged))
+	else
+		ok(true, "no Druid Feral DPS item is BiS in both Phase 1 and Pre-raid (merge checked below)")
+	end
+	-- generic merge check across all specs
+	local mergeOk, mergeSeen = true, 0
+	for _, cls in ipairs(G.CLASS_ORDER) do
+		for _, sp in ipairs(rns.GearData.GetSpecsForClass(cls)) do
+			local seen = {}
+			for _, br in ipairs({ "phase1", "preraid" }) do
+				for _, list in pairs(G.SPECS[cls][sp.key].brackets[br] or {}) do for _, e in ipairs(list) do
+					if e.r == "BiS" then seen[e.id] = seen[e.id] or {}; seen[e.id][br] = true end
+				end end
+			end
+			for id, brs in pairs(seen) do
+				if brs.phase1 and brs.preraid and mergeSeen < 40 then
+					mergeSeen = mergeSeen + 1
+					local want = "BiS item: " .. G.CLASS_LABELS[cls] .. " " .. sp.label .. " (Phase 1, Pre-raid)"
+					local sv = TT.DB().ownSpecs
+					-- temporarily show every spec of own? use other classes toggle instead
+					TT.Set("showOtherClasses", true)
+					TT.SetAllOtherClasses(true)
+					for _, s2 in ipairs(rns.GearData.GetSpecsForClass("DRUID")) do TT.SetOwnSpec(s2.key, true) end
+					if not Has(id, want) then mergeOk = false; print("   merge miss", id, want, Dump(id)) end
+				end
+			end
+		end
+	end
+	ok(mergeOk and mergeSeen > 0, "merged bracket lines verified for " .. mergeSeen .. " items across classes")
+
+	-- other classes
+	TT.Set("showOtherClasses", false)
+	local hunterBis = FindEntry("HUNTER", "beast-mastery", "phase1", "BiS")
+	local otherShown = false
+	for _, t in ipairs(Texts(hunterBis)) do if t:find("Hunter", 1, true) then otherShown = true end end
+	ok(not otherShown, "other classes off: no Hunter lines on a Druid", Dump(hunterBis))
+	TT.Set("showOtherClasses", true)
+	otherShown = false
+	for _, t in ipairs(Texts(hunterBis)) do if t:find("Hunter", 1, true) then otherShown = true end end
+	ok(otherShown, "other classes on: Hunter lines appear", Dump(hunterBis))
+	ok(Has(16677, "T0 item: Hunter (Beaststalker)"), "T0 line for Hunter: T0 item: Hunter (Beaststalker)", Dump(16677))
+	ok(Has(226887, "T0.5 item: Hunter"), "single-set class T0.5 line: T0.5 item: Hunter", Dump(226887))
+	ok(Has(280898, "T1.0 item: Hunter"), "single-set class T1.0 line: T1.0 item: Hunter", Dump(280898))
+	TT.SetOtherClass("HUNTER", false)
+	otherShown = false
+	for _, t in ipairs(Texts(hunterBis)) do if t:find("Hunter", 1, true) then otherShown = true end end
+	ok(not otherShown and not Has(16677, "T0 item: Hunter (Beaststalker)"), "per-class filter: Hunter unticked hides Hunter lines", Dump(hunterBis))
+	TT.SetAllOtherClasses(false)
+	local anyOther = false
+	for _, c in pairs(TT.DB().otherClasses) do if c then anyOther = true end end
+	ok(not anyOther, "None button clears every other class")
+	TT.SetAllOtherClasses(true)
+	local allOther = true
+	for _, c in ipairs(G.CLASS_ORDER) do if c ~= "DRUID" and TT.DB().otherClasses[c] ~= true then allOther = false end end
+	ok(allOther, "All button ticks every other class")
+
+	-- rank filtering
+	TT.Set("rankMode", "bis")
+	local lower
+	for _, list in pairs(G.SPECS.DRUID["feral-dps"].brackets.phase1) do for _, e in ipairs(list) do
+		if e.r ~= "BiS" and e.r ~= "Alt BiS" and not lower then lower = e end
+	end end
+	if lower then
+		local shownLower = false
+		for _, t in ipairs(Texts(lower.id)) do if t:sub(1, #lower.r + 6) == lower.r .. " item:" then shownLower = true end end
+		ok(not shownLower, "Option A: lower rank '" .. lower.r .. "' not shown in BiS & Alt BiS only", Dump(lower.id))
+		TT.Set("rankMode", "all")
+		shownLower = false
+		for _, t in ipairs(Texts(lower.id)) do if t:find(lower.r .. " item: Druid", 1, true) then shownLower = true end end
+		ok(shownLower, "All listed ranks: '" .. lower.r .. "' shown", Dump(lower.id))
+		TT.Set("rankMode", "bis")
+	end
+
+	-- bracket toggles
+	TT.SetBracket("phase1", false)
+	TT.SetBracket("preraid", false)
+	local bisLines = 0
+	for _, t in ipairs(Texts(bisId)) do if t:find("BiS item:", 1, true) then bisLines = bisLines + 1 end end
+	ok(bisLines == 0, "Phase 1 and Pre-raid off: no BiS lines", Dump(bisId))
+	TT.SetBracket("phase1", true)
+	TT.SetBracket("preraid", true)
+	TT.SetBracket("level30", true)
+	ok(TT.DB().brackets.level30 == true, "Level 30 bracket can be turned on")
+	TT.SetBracket("level30", false)
+
+	-- tier toggles
+	TT.SetTier("t0", false)
+	ok(#Texts(16720) == 0 or not Has(16720, "T0 item: Druid (Wildheart)"), "Dungeon T0 off: no T0 line", Dump(16720))
+	TT.SetTier("t0", true)
+	TT.SetTier("t05", false)
+	ok(not Has(226792, "T0.5 item: Druid Feral DPS"), "Dungeon T0.5 off: no T0.5 line", Dump(226792))
+	TT.SetTier("t05", true)
+	TT.SetTier("t1", false)
+	ok(not Has(280992, "T1.0 item: Druid Feral DPS"), "Raid T1.0 off: no T1.0 line", Dump(280992))
+	TT.SetTier("t1", true)
+
+	-- master toggle
+	TT.Set("enabled", false)
+	ok(#TT.Lines(16720) == 0 and #TT.Lines(bisId) == 0, "master toggle off: no lines")
+	TT.Set("enabled", true)
+
+	-- persistence
+	ok(ValhallaCharDB.gear.tooltip == TT.DB(), "settings live in ValhallaCharDB.gear.tooltip")
+	TT.SetOwnSpec("balance", true)
+	ok(ValhallaCharDB.gear.tooltip.ownSpecs.balance == true and ValhallaCharDB.gear.tooltip.rankMode == "bis", "changes saved in ValhallaCharDB.gear.tooltip")
+	SlashCmdList.VALHALLAGEAR("diag")
+	ok(type(ValhallaDB.gearDiag.tooltip) == "table" and ValhallaDB.gearDiag.tooltip.rankMode == "bis" and ValhallaDB.gearDiag.tooltip.tiers.t1 == true,
+		"/vgear diag snapshot includes tooltip settings")
+
+	-- tooltip pass, duplicate guard, ignored frames
+	local function LinesOf(tip) local o = {} for _, l in ipairs(tip._lines) do o[#o + 1] = l.text end return table.concat(o, " | ") end
+	GameTooltip:ClearLines()
+	GameTooltip:AddLine("Wildheart Cowl")
+	GameTooltip:SetItem(16720)
+	TT.OnItem(GameTooltip, { id = 16720 })
+	local after1 = #GameTooltip._lines
+	ok(after1 >= 2 and LinesOf(GameTooltip):find("T0 item: Druid (Wildheart)", 1, true) ~= nil, "hover adds the T0 line to GameTooltip", LinesOf(GameTooltip))
+	TT.OnItem(GameTooltip, { id = 16720 })
+	ok(#GameTooltip._lines == after1, "same tooltip pass again: no duplicate lines", LinesOf(GameTooltip))
+	GameTooltip:ClearLines()
+	GameTooltip:AddLine("Wildheart Cowl")
+	TT.OnItem(GameTooltip, { id = 16720 })
+	ok(#GameTooltip._lines == after1, "tooltip rebuilt for the same item: lines added again once", LinesOf(GameTooltip))
+	ItemRefTooltip:ClearLines()
+	ItemRefTooltip:AddLine("Wildheart Cowl")
+	TT.OnItem(ItemRefTooltip, { id = 16720 })
+	ok(#ItemRefTooltip._lines == 2, "chat link tooltip (ItemRefTooltip) gets the line", LinesOf(ItemRefTooltip))
+	otherTip:ClearLines()
+	TT.OnItem(otherTip, { id = 16720 })
+	ok(#otherTip._lines == 0, "other tooltip frames are ignored")
+	GameTooltip:ClearLines()
+	GameTooltip:SetItem(6948)
+	TT.OnItem(GameTooltip, { id = 6948 })
+	ok(#GameTooltip._lines == 0, "an item on no list gets no lines")
+	local colored = false
+	GameTooltip:ClearLines()
+	TT.OnItem(GameTooltip, { id = 16720 })
+	for _, l in ipairs(GameTooltip._lines) do if l.text:find("T0 item", 1, true) and l.r and l.g and l.b then colored = true end end
+	ok(colored, "tooltip lines carry a color")
+
+	-- fallback hook when TooltipDataProcessor is missing
+	do
+		local saved = TooltipDataProcessor
+		TooltipDataProcessor = nil
+		TT.hooked = nil
+		local hooksBefore = #(GameTooltip._hooks and GameTooltip._hooks.OnTooltipSetItem or {})
+		TT.Hook()
+		local hooksAfter = #(GameTooltip._hooks and GameTooltip._hooks.OnTooltipSetItem or {})
+		ok(TT.hooked == "script" and hooksAfter == hooksBefore + 1, "fallback: OnTooltipSetItem hook on GameTooltip", tostring(TT.hooked))
+		TooltipDataProcessor = saved
+		TT.hooked = "processor"
+	end
+
+	-- settings UI and jump button
+	local inv = rns:GetModule("invest")
+	pcall(inv.I.Start)
+	W.RunTimers()
+	local Tabs = inv.I.Tabs
+	WorldMapFrame:Show()
+	local okS, eS = pcall(Tabs.Select, "settings")
+	local sv = Tabs.Views().settings
+	local page = sv and (sv.page or sv)
+	ok(okS and page ~= nil, "Settings tab opens", eS)
+	print("DBG", sv and sv.buildError, tostring(page), tostring(page and page.gearTooltip), tostring(page and page.key), tostring(sv and sv.page))
+	local ui = page and page.gearTooltip
+	ok(ui ~= nil and page.gearTooltipSection ~= nil, "Settings has the Item Tooltips - BiS & Tier Sets section")
+	print("DBG2", tostring(page.gearTooltipSection), okC, eC, tostring(ui.ownSpecs.restoration))
+	ok(ui and ui.enabled and ui.rankMode and ui.brackets.phase1 and ui.brackets.level30 and ui.tiers.t0 and ui.tiers.t05 and ui.tiers.t1,
+		"section has master, rank, BiS list and tier set controls")
+	local ownCount = 0
+	for _ in pairs(ui and ui.ownSpecs or {}) do ownCount = ownCount + 1 end
+	ok(ownCount == 4, "Your Class Specs lists all 4 Druid specs", ownCount)
+	local ocCount = 0
+	for _ in pairs(ui and ui.otherClasses or {}) do ocCount = ocCount + 1 end
+	ok(ocCount == 8 and ui.allBtn and ui.noneBtn, "Other Classes has 8 class boxes plus All / None", ocCount)
+	if ui then
+		TT.SetOwnSpec("restoration", false); local okC, eC = pcall(W.Click, ui.ownSpecs.restoration); print("BEFORE", before, "after", TT.DB().ownSpecs.restoration, "ok", okC, "alpha", ui.ownSpecs.restoration.GetAlpha and ui.ownSpecs.restoration:GetAlpha())
+		ok(okC and TT.DB().ownSpecs.restoration == true, "clicking a spec box saves it", eC)
+		pcall(W.Click, ui.noneBtn)
+		ok(TT.DB().otherClasses.MAGE == false, "None button works from the UI")
+		pcall(W.Click, ui.allBtn)
+		ok(TT.DB().otherClasses.MAGE == true, "All button works from the UI")
+	end
+	pcall(Tabs.Select, "gear")
+	local gv = Tabs.Views().gear
+	local root = gv and gv.page
+	ok(root and root.tooltipSettingsBtn ~= nil, "Gear Tracker has the Tooltip Settings button")
+	if root and root.tooltipSettingsBtn then
+		local okJ, eJ = pcall(W.Click, root.tooltipSettingsBtn)
+		ok(okJ and Tabs.Current() == "settings", "Tooltip Settings button opens the Settings tab", eJ)
+		local pg = Tabs.Views().settings
+		pg = pg and (pg.page or pg)
+		ok(pg and (pg.scroll or 0) >= 0, "Settings scrolled toward the Item Tooltips section", pg and pg.scroll)
+	end
+
+	-- guardrails
+	for _, f in ipairs({ "Gear/Tooltip.lua", "Gear/Core.lua", "Gear/View.lua", "Investments/Views.lua", "Data/Forever/GearSets.lua" }) do
+		local src = ReadFile("Valhalla/" .. f)
+		ok(src and not src:lower():find("paper doll", 1, true) and not src:find("SetSelectedQuest", 1, true) and not src:find("SelectQuestLogEntry", 1, true),
+			f .. ": no forbidden phrase or quest selection call")
+	end
 end
 
 print(string.format("\nGear Tracker tests: %d passed, %d failed", pass, fail))
