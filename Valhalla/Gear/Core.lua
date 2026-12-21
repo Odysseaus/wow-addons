@@ -294,6 +294,7 @@ function G.BuildDiag()
 		favoriteCount = favCount,
 		progress = { equippedBiS = prog.equippedBiS, totalSlots = prog.totalSlots, missingCount = prog.missingCount },
 		bundled = ns.GearBiS and ns.GearBiS.META or nil,
+		tooltip = ns.GearTooltip and ns.GearTooltip.Snapshot and ns.GearTooltip.Snapshot() or nil,
 	}
 end
 

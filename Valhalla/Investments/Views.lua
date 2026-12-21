@@ -1237,6 +1237,7 @@ local function BuildSettings(page)
 		local h = Text(body, 13, GOLD)
 		h:SetText(text)
 		Row(h, 16, 22)
+		return h
 	end
 	local function Place(w, h)
 		items[#items + 1] = w
@@ -1453,9 +1454,15 @@ local function BuildSettings(page)
 	view:SetScript("OnSizeChanged", Reflow)
 	Scroll(0)
 	Wheel(page, function(delta) Scroll(page.scroll - delta * 40) end)
+	-- (1.2.128) Gear Tracker: Item Tooltips - BiS & Tier Sets (Gear/Tooltip.lua), saved per character
+	if ns.GearTooltip and ns.GearTooltip.BuildSettingsSection then
+		page.ScrollTo = Scroll
+		ns.GearTooltip.BuildSettingsSection({ page = page, body = body, Section = Section, Place = Place, Note = Note, V = V, Reflow = Reflow })
+	end
 	page.items = items
 	function page:Refresh()
 		for _, w in ipairs(items) do if w.Update then w.Update() end end
+		if page.gearTooltip and page.gearTooltip.Update then page.gearTooltip.Update() end
 		GreyText()
 		local d = I.LastDiag()
 		local check = I.AHCheck and I.AHCheck.run
