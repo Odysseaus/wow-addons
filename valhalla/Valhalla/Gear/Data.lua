@@ -229,13 +229,74 @@ function D.GetSpecsForClass(classToken)
 	return out
 end
 
+function D.IsSetBracket(bracket)
+	local G = ns.GearBiS
+	return (G and G.SET_BRACKETS and G.SET_BRACKETS[bracket]) == true
+end
+
+-- Tier 0 / Tier 0.5 set lists for a class + spec (1.2.127). Returns { setName, slots = { [slot] = { entries } } } or nil.
+local setCache = {}
+local function Tier05Source(slotKey)
+	local S = ns.GearSets
+	local st = S and S.STAGE and S.STAGE[slotKey]
+	local part = st and string.format("Part %d: %s", st.n, st.name) or "quest chain"
+	return "Tier 0.5 quest chain, " .. part .. " - Deliana (Ironforge) or Mokvar (Orgrimmar); other variants sold by the vendor after the chain"
+end
+
+function D.GetSetBracket(classToken, specKey, bracket)
+	if not D.IsSetBracket(bracket) then return nil end
+	local S = ns.GearSets
+	if not S then return nil end
+	local ck = tostring(classToken) .. "/" .. tostring(specKey) .. "/" .. bracket
+	if setCache[ck] then return setCache[ck] end
+	local out
+	if bracket == "tier0" then
+		local t = S.T0 and S.T0[classToken]
+		if t then
+			out = { setName = t.name, slots = {} }
+			for slot, p in pairs(t.pieces) do
+				out.slots[slot] = { { id = p.id, r = "Tier 0", c = "dungeon", s = p.s, npc = p.npc, z = p.z, bind = p.bind, set = t.name } }
+			end
+		end
+	elseif bracket == "tier05" then
+		local t = S.T05 and S.T05[classToken]
+		local vk = t and S.SPEC_VARIANT and S.SPEC_VARIANT[classToken] and S.SPEC_VARIANT[classToken][specKey]
+		local v = vk and t.variants[vk]
+		if v then
+			out = { setName = t.name, variant = vk, variantLabel = v.label, slots = {} }
+			for slot, id in pairs(v.pieces) do
+				local list = { { id = id, r = "Tier 0.5", c = "quest", s = Tier05Source(slot), npc = "Deliana / Mokvar", z = "Ironforge / Orgrimmar", set = t.name, variant = v.label } }
+				-- Option A: the spec-matched piece first, then this class's other spec variants for the same slot
+				for ok2, ov in pairs(t.variants) do
+					if ok2 ~= vk and ov.pieces[slot] and ov.pieces[slot] ~= id then
+						list[#list + 1] = { id = ov.pieces[slot], r = "Other spec", c = "quest", s = Tier05Source(slot), npc = "Deliana / Mokvar", z = "Ironforge / Orgrimmar", set = t.name, variant = ov.label }
+					end
+				end
+				if #list > 2 then
+					table.sort(list, function(a, b)
+						if a.r ~= b.r then return a.r == "Tier 0.5" end
+						return tostring(a.variant) < tostring(b.variant)
+					end)
+				end
+				out.slots[slot] = list
+			end
+		end
+	end
+	if out then setCache[ck] = out end
+	return out
+end
+
 function D.GetBracketsForSpec(classToken, specKey)
 	local G = ns.GearBiS
 	local sd = G and G.SPECS and G.SPECS[classToken] and G.SPECS[classToken][specKey]
 	if not sd or not sd.brackets then return {} end
 	local out = {}
 	for _, br in ipairs(G.BRACKET_ORDER or { "phase1", "preraid", "level30" }) do
-		if sd.brackets[br] and next(sd.brackets[br]) ~= nil then
+		if D.IsSetBracket(br) then
+			if D.GetSetBracket(classToken, specKey, br) then
+				out[#out + 1] = { key = br, label = (G.BRACKET_LABELS and G.BRACKET_LABELS[br]) or br }
+			end
+		elseif sd.brackets[br] and next(sd.brackets[br]) ~= nil then
 			out[#out + 1] = { key = br, label = (G.BRACKET_LABELS and G.BRACKET_LABELS[br]) or br }
 		end
 	end
@@ -244,8 +305,14 @@ end
 
 function D.GetSlotEntries(classToken, specKey, bracket, slotKey)
 	local G = ns.GearBiS
-	local br = G and G.SPECS and G.SPECS[classToken] and G.SPECS[classToken][specKey]
-		and G.SPECS[classToken][specKey].brackets and G.SPECS[classToken][specKey].brackets[bracket]
+	local br
+	if D.IsSetBracket(bracket) then
+		local sb = D.GetSetBracket(classToken, specKey, bracket)
+		br = sb and sb.slots or nil
+	else
+		br = G and G.SPECS and G.SPECS[classToken] and G.SPECS[classToken][specKey]
+			and G.SPECS[classToken][specKey].brackets and G.SPECS[classToken][specKey].brackets[bracket]
+	end
 	if not br then return {} end
 	local list = br[slotKey]
 	if list and #list > 0 then return list end
@@ -258,7 +325,7 @@ function D.GetSlotEntries(classToken, specKey, bracket, slotKey)
 end
 
 local function IsTopRank(r)
-	return r == "BiS"
+	return r == "BiS" or r == "Tier 0" or r == "Tier 0.5"
 end
 
 function D.ComputeSlotStatus(classToken, specKey, bracket, slotKey, favorites, equippedMap)
@@ -538,8 +605,8 @@ function D.SearchSlotItems(classToken, specKey, bracket, slotKey, filterMode, qu
 		local meta = D.GetItemMeta(id)
 		if not MatchQuery(meta, src) then return end
 		local own = D.GetOwnership(id, eqMap)
-		if filterMode == "bis" and rank ~= "BiS" and rank ~= "Alt BiS" then return end
-		if filterMode == "alt" and rank == "BiS" then return end
+		if filterMode == "bis" and rank ~= "BiS" and rank ~= "Alt BiS" and rank ~= "Tier 0" and rank ~= "Tier 0.5" then return end
+		if filterMode == "alt" and (rank == "BiS" or rank == "Tier 0" or rank == "Tier 0.5") then return end
 		if filterMode == "favorites" and not (favorites and favorites[id]) then return end
 		if filterMode == "owned" and own == "missing" then return end
 		seen[id] = true

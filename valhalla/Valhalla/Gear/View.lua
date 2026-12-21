@@ -462,17 +462,57 @@ function V.Build(parent)
 		root.slotButtons[s.key] = sb
 	end
 
-	-- Tracked Items Still Missing mini-list at bottom of left column
+	-- Missing-items list at bottom of left column (1.2.127: scrollable, shows every missing item).
+	-- Heading: "BiS Items Still Missing" on BiS brackets, "Set Items Still Missing" on Tier 0 / Tier 0.5.
 	local missTitle = Label(left, 11, GOLD, true)
 	missTitle:SetPoint("TOPLEFT", left, "TOPLEFT", 10, -384)
-	missTitle:SetText(L["Tracked Items Still Missing"])
+	missTitle:SetText(L["BiS Items Still Missing"])
+	root.missTitle = missTitle
+
+	local missScroll = CreateFrame("ScrollFrame", nil, left)
+	missScroll:SetPoint("TOPLEFT", left, "TOPLEFT", 10, -402)
+	missScroll:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -10, 10)
+	missScroll:EnableMouseWheel(true)
+	local missChild = CreateFrame("Frame", nil, missScroll)
+	missChild:SetSize(300, 20)
+	missScroll:SetScrollChild(missChild)
+	missScroll:SetScript("OnMouseWheel", function(self, delta)
+		local cur = self:GetVerticalScroll() or 0
+		local maxS = self.GetVerticalScrollRange and self:GetVerticalScrollRange() or 0
+		self:SetVerticalScroll(math.max(0, math.min(maxS, cur - delta * 21)))
+		if root.UpdateMissBar then root.UpdateMissBar() end
+	end)
+	missScroll:SetScript("OnSizeChanged", function(self, w)
+		if w and w > 0 then missChild:SetWidth(w) end
+	end)
+	root.missScroll = missScroll
+	root.missChild = missChild
+
+	-- Thin scroll position bar on the right edge (shown only when the list overflows)
+	local missBar = CreateFrame("Frame", nil, left)
+	missBar:SetPoint("TOPRIGHT", missScroll, "TOPRIGHT", 4, 0)
+	missBar:SetPoint("BOTTOMRIGHT", missScroll, "BOTTOMRIGHT", 4, 0)
+	missBar:SetWidth(3)
+	local missBarBg = missBar:CreateTexture(nil, "BACKGROUND")
+	missBarBg:SetAllPoints()
+	missBarBg:SetColorTexture(1, 0.82, 0.3, 0.10)
+	missBar.thumb = missBar:CreateTexture(nil, "ARTWORK")
+	missBar.thumb:SetColorTexture(1, 0.82, 0.3, 0.55)
+	missBar.thumb:SetPoint("TOPLEFT", 0, 0)
+	missBar.thumb:SetPoint("TOPRIGHT", 0, 0)
+	missBar.thumb:SetHeight(20)
+	missBar:Hide()
+	root.missBar = missBar
 
 	root.missRows = {}
-	for i = 1, 6 do
-		local row = CreateFrame("Button", nil, left)
-		row:SetHeight(20)
-		row:SetPoint("TOPLEFT", left, "TOPLEFT", 10, -402 - (i - 1) * 21)
-		row:SetPoint("RIGHT", left, "RIGHT", -10, 0)
+	local MISS_ROW_H, MISS_ROW_STEP = 20, 21
+	local function GetMissRow(i)
+		local row = root.missRows[i]
+		if row then return row end
+		row = CreateFrame("Button", nil, missChild)
+		row:SetHeight(MISS_ROW_H)
+		row:SetPoint("TOPLEFT", missChild, "TOPLEFT", 0, -(i - 1) * MISS_ROW_STEP)
+		row:SetPoint("RIGHT", missChild, "RIGHT", -6, 0)
 		row.icon = row:CreateTexture(nil, "ARTWORK")
 		row.icon:SetSize(16, 16)
 		row.icon:SetPoint("LEFT", 0, 0)
@@ -491,7 +531,9 @@ function V.Build(parent)
 		hl:SetColorTexture(1, 0.82, 0.3, 0.12)
 		row:Hide()
 		root.missRows[i] = row
+		return row
 	end
+	root.GetMissRow = GetMissRow
 
 	----------------------------------------------------------------------------
 	-- Right column: Selectors, Progress Strip, Slot BiS Table & Where to Find/Farm
@@ -545,7 +587,7 @@ function V.Build(parent)
 	local brLbl = Label(selRow, 10, DIM)
 	brLbl:SetPoint("TOPLEFT", 282, 0)
 	brLbl:SetText(L["BIS LIST"])
-	root.bracketDD = MakeDropdown(selRow, 166, 24, function()
+	root.bracketDD = MakeDropdown(selRow, 184, 24, function()
 		local curCls, curSpec, curBr = ns.Gear.GetSelection()
 		local out = {}
 		for _, b in ipairs(D.GetBracketsForSpec(curCls, curSpec)) do
@@ -840,17 +882,25 @@ function V.Build(parent)
 
 		-- Progress strip + Missing list
 		local progData = D.ComputeProgress(cls, spec, bracket, favs, eqMap)
-		root.progText:SetText(string.format(L["%d / %d BiS items equipped"], progData.equippedBiS, progData.totalSlots))
+		local isSet = D.IsSetBracket and D.IsSetBracket(bracket)
+		if isSet then
+			root.progText:SetText(string.format(L["%d / %d set pieces equipped"], progData.equippedBiS, progData.totalSlots))
+			root.missTitle:SetText(L["Set Items Still Missing"])
+		else
+			root.progText:SetText(string.format(L["%d / %d BiS items equipped"], progData.equippedBiS, progData.totalSlots))
+			root.missTitle:SetText(L["BiS Items Still Missing"])
+		end
 		local barW = (root.progBarBg.GetWidth and root.progBarBg:GetWidth()) or 180
 		local pct = progData.totalSlots > 0 and (progData.equippedBiS / progData.totalSlots) or 0
 		root.progFill:SetWidth(math.max(1, math.floor((barW - 2) * pct)))
 		root.favCountText:SetText(string.format(L["Favorites: %d"], progData.favoriteCount))
 		root.missCountText:SetText(string.format(L["Missing: %d"], progData.missingCount))
 
-		for i = 1, #root.missRows do
-			local row = root.missRows[i]
+		local missN = #progData.missingList
+		for i = 1, math.max(missN, #root.missRows) do
 			local m = progData.missingList[i]
-			if m then
+			local row = m and root.GetMissRow(i) or root.missRows[i]
+			if row and m then
 				local qc = D.QualityColor(m.meta.quality)
 				row.icon:SetTexture(m.meta.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
 				row.name:SetText(m.meta.name .. (m.isFavorite and " *" or ""))
@@ -861,11 +911,43 @@ function V.Build(parent)
 					root.selectedItemID = m.entry.id
 					root:Refresh()
 				end)
+				row:SetScript("OnEnter", function(self)
+					if not GameTooltip then return end
+					GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+					if GameTooltip.SetHyperlink then pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. tostring(m.entry.id)) end
+					GameTooltip:Show()
+				end)
+				row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 				row:Show()
-			else
+			elseif row then
 				row:Hide()
 			end
 		end
+		root.missShown = missN
+		local childH = math.max(MISS_ROW_H, missN * MISS_ROW_STEP - (MISS_ROW_STEP - MISS_ROW_H))
+		root.missChild:SetHeight(childH)
+		root.UpdateMissBar = function()
+			local vh = (root.missScroll.GetHeight and root.missScroll:GetHeight()) or 0
+			local ch = root.missChild:GetHeight() or 0
+			if vh > 0 and ch > vh + 1 then
+				local thumbH = math.max(14, math.floor(vh * vh / ch))
+				root.missBar.thumb:SetHeight(thumbH)
+				local range = ch - vh
+				local cur = root.missScroll:GetVerticalScroll() or 0
+				local off = -math.floor((vh - thumbH) * math.min(1, math.max(0, cur) / range))
+				root.missBar.thumb:ClearAllPoints()
+				root.missBar.thumb:SetPoint("TOPLEFT", 0, off)
+				root.missBar.thumb:SetPoint("TOPRIGHT", 0, off)
+				root.missBar:Show()
+			else
+				root.missBar:Hide()
+			end
+		end
+		if root.missBracket ~= bracket or root.missPrevN ~= missN then
+			root.missScroll:SetVerticalScroll(0)
+			root.missBracket, root.missPrevN = bracket, missN
+		end
+		root.UpdateMissBar()
 
 		-- Selected slot BiS table
 		local sinfo = D.SLOT_BY_KEY[root.selectedSlot] or D.SLOTS[1]
@@ -874,6 +956,8 @@ function V.Build(parent)
 		local entries = D.GetSlotEntries(cls, spec, bracket, sinfo.key)
 
 		if #entries == 0 then
+			root.emptySlotNote:SetText(isSet and L["Not part of this set (sets cover Head, Shoulders, Chest, Wrist, Hands, Waist, Legs and Feet)."]
+				or L["No Wowhead Forever BiS entries for this slot in this bracket."])
 			root.emptySlotNote:Show()
 		else
 			root.emptySlotNote:Hide()
@@ -971,10 +1055,10 @@ function V.Build(parent)
 			root.eqName:SetText(L["Empty slot"])
 			root.eqName:SetTextColor(DIM[1], DIM[2], DIM[3])
 		end
-		local stText = st.status == "bis_equipped" and L["Status: BiS equipped"]
+		local stText = st.status == "bis_equipped" and (isSet and L["Status: Set piece equipped"] or L["Status: BiS equipped"])
 			or st.status == "upgrade_available" and L["Status: Upgrade available"]
-			or st.status == "missing" and L["Status: BiS not owned"]
-			or L["Status: Not tracked in this bracket"]
+			or st.status == "missing" and (isSet and L["Status: Set piece not owned"] or L["Status: BiS not owned"])
+			or (isSet and L["Status: Not part of this set"] or L["Status: Not tracked in this bracket"])
 		root.eqStatus:SetText(stText)
 	end
 

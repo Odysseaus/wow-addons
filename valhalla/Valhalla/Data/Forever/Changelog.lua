@@ -4,6 +4,10 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.127", date = "2026-12-20", heads = { [1] = "Added", [2] = "Fixed", }, items = {
+		"|cff6e2c0aGear Tracker Tier 0 / Tier 0.5|r: added Tier 0 (Dungeon Set 1) and Tier 0.5 (Dungeon Set 2) to the BiS list dropdown on Character Gear and Where to Farm, from Wowhead Forever data for all 9 classes and 28 specs. Tier 0.5 shows the spec-matched set pieces first, with the class's other spec variants listed under them. Set views say set pieces equipped and Set Items Still Missing.",
+		"|cff6e2c0aMissing items list|r: the list under the gear slots in the Character window now scrolls with the mouse wheel and shows every missing item, so slots past the sixth row (such as Hands) are no longer hidden. On BiS lists the heading now reads BiS Items Still Missing.",
+	} },
 	{ version = "1.2.126", date = "2026-12-20", heads = { [1] = "Added", [2] = "Changed", }, items = {
 		"|cff6e2c0aCharacter Gear Tracker (Phase 2)|r: added the Mockup Builder sub-tab (try on Wowhead Forever items on your 3D character preview, compare raw item stats vs equipped via GetItemStats, search slot candidates, and save/load/rename/delete per-character loadouts in ValhallaCharDB.gear.loadouts) and the Where to Farm grouped checklist (Dungeon & Raid Runs, Vendors/Currency/Reputation, Crafted, and Quests/World Drops with BiS/Favorites filter and Hide owned toggle). Added a Try on in Mockup button to Character Gear.",
 		"|cff6e2c0aGear Tracker layout polish|r: increased spacing and frame levels on sub-tabs and action buttons so panel borders never overlap buttons, and opened up padding and wrapping in the bottom-right Equipped / Legend card.",

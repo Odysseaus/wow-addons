@@ -665,7 +665,7 @@ function V.BuildFarm(parent, root)
 	end)
 	pane.specDD:SetPoint("LEFT", pane.classDD, "RIGHT", 8, 0)
 
-	pane.bracketDD = U.MakeDropdown(topBar, 148, 24, function()
+	pane.bracketDD = U.MakeDropdown(topBar, 176, 24, function()
 		local curCls, curSpec, curBr = ns.Gear.GetSelection()
 		local out = {}
 		for _, b in ipairs(D.GetBracketsForSpec(curCls, curSpec)) do

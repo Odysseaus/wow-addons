@@ -16,7 +16,7 @@
 ## AddonCompartmentFunc: Valhalla_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: Valhalla_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: Valhalla_OnAddonCompartmentLeave
-## Version: 1.2.126
+## Version: 1.2.127
 ## SavedVariables: ValhallaDB, ValhallaInvestDB
 ## SavedVariablesPerCharacter: ValhallaCharDB
 ## OptionalDeps: Questie, Leatrix_Maps, BetterMaps, HighFidelityWorldMap, HiddenMaps, Mapster, Magnify
@@ -165,6 +165,7 @@ PetXP\PetXP.lua
 
 # Character Gear Tracker (1.2.125): Wowhead Forever BiS lists, live equipped gear, 3D preview, Favorites and Where to Find/Farm
 Data\Forever\GearBiS.lua
+Data\Forever\GearSets.lua
 Gear\Data.lua
 Gear\Core.lua
 Gear\View.lua

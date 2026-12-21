@@ -29,7 +29,7 @@ end
 print("== 1. TOC registration, syntax, and guardrails")
 local toc = ReadFile("Valhalla/Valhalla.toc")
 ok(toc ~= nil, "Valhalla.toc readable")
-ok(toc:find("## Version: 1.2.126", 1, true) ~= nil, "TOC version is 1.2.126")
+ok(toc:find("## Version: 1.2.127", 1, true) ~= nil, "TOC version is 1.2.127")
 local pBis = toc:find("Data\\Forever\\GearBiS.lua", 1, true)
 local pData = toc:find("Gear\\Data.lua", 1, true)
 local pCore = toc:find("Gear\\Core.lua", 1, true)
@@ -80,6 +80,7 @@ local function LoadAddonFile(path)
 end
 
 LoadAddonFile("Valhalla/Data/Forever/GearBiS.lua")
+LoadAddonFile("Valhalla/Data/Forever/GearSets.lua")
 local bis = ns.GearBiS
 ok(type(bis) == "table" and type(bis.SPECS) == "table" and type(bis.ITEMS) == "table", "ns.GearBiS loaded")
 
@@ -139,7 +140,7 @@ local slotIds = {
 	MainHandSlot = 16, SecondaryHandSlot = 17, RangedSlot = 18,
 	ShirtSlot = 4, TabardSlot = 19,
 }
-local equippedLinks = {}
+local eqLinks = {}
 local bagCounts = {}
 local requestedLoads = {}
 
@@ -148,14 +149,14 @@ function _G.GetInventorySlotInfo(name)
 end
 function _G.GetInventoryItemLink(unit, slotID)
 	if unit ~= "player" then return nil end
-	return equippedLinks[slotID]
+	return eqLinks[slotID]
 end
 function _G.GetInventoryItemTexture(unit, slotID)
-	if unit ~= "player" or not equippedLinks[slotID] then return nil end
+	if unit ~= "player" or not eqLinks[slotID] then return nil end
 	return "Interface\\Icons\\INV_Helmet_06"
 end
 function _G.IsEquippedItem(itemID)
-	for _, link in pairs(equippedLinks) do
+	for _, link in pairs(eqLinks) do
 		if tonumber(link:match("item:(%d+)")) == itemID then return true end
 	end
 	return false
@@ -275,7 +276,7 @@ ok(finger2List and #finger2List > 0, "paired slot finger2 resolves items")
 
 local bisHeadId = headList[1].id
 local bisNeckId = neckList[1].id
-equippedLinks[1] = "|cffa335ee|Hitem:" .. bisHeadId .. "::::::::60:::::::|h[BiS Head]|h|r"
+eqLinks[1] = "|cffa335ee|Hitem:" .. bisHeadId .. "::::::::60:::::::|h[BiS Head]|h|r"
 bagCounts[bisNeckId] = 1
 
 local eqMap = D.GetAllEquipped()
@@ -733,6 +734,246 @@ do
 	ok(GG.GetFarmHideOwned() == false, "Where to Farm 'Hide owned' toggles back off")
 
 	C_Item.GetItemCount = origGetItemCount
+end
+
+--------------------------------------------------------------------------------
+-- 8. (1.2.127) Tier 0 (Dungeon Set 1) and Tier 0.5 (Dungeon Set 2) dropdown options,
+--    set-aware labels, and the scrollable missing-items list
+--------------------------------------------------------------------------------
+print("== 8. (1.2.127) Tier 0 / Tier 0.5 sets, labels, scrollable missing list")
+do
+	-- section 7 rebound these lookups to its own tables; point them at this section's tables
+	local eq8, bag8 = {}, {}
+	_G.GetInventoryItemLink = function(u, sid) return u == "player" and eq8[sid] or nil end
+	_G.IsEquippedItem = function(id)
+		for _, l in pairs(eq8) do if tonumber(l:match("item:(%d+)")) == id then return true end end
+		return false
+	end
+	C_Item.GetItemCount = function(id) return bag8[id] or 0 end
+	local S = ns.GearSets
+	ok(type(S) == "table" and type(S.T0) == "table" and type(S.T05) == "table", "ns.GearSets loaded from Data/Forever/GearSets.lua")
+	local toc = ReadFile("Valhalla/Valhalla.toc")
+	local pB = toc:find("Data\\Forever\\GearBiS.lua", 1, true)
+	local pS = toc:find("Data\\Forever\\GearSets.lua", 1, true)
+	local pD = toc:find("Gear\\Data.lua", 1, true)
+	ok(pB and pS and pD and pB < pS and pS < pD, "TOC loads GearSets.lua right after GearBiS.lua and before Gear/Data.lua")
+	local order = table.concat(bis.BRACKET_ORDER, ",")
+	ok(order == "phase1,preraid,tier05,tier0,level30", "dropdown order: Phase 1, Pre-raid, Tier 0.5, Tier 0, Level 30", order)
+	ok(bis.BRACKET_LABELS.tier0 == "Tier 0 (Dungeon Set 1)" and bis.BRACKET_LABELS.tier05 == "Tier 0.5 (Dungeon Set 2)",
+		"dropdown labels: 'Tier 0 (Dungeon Set 1)' and 'Tier 0.5 (Dungeon Set 2)'")
+
+	local SET_SLOTS = { head = true, shoulder = true, chest = true, wrist = true, hands = true, waist = true, legs = true, feet = true }
+	local t0Sets = { DRUID = 185, HUNTER = 186, MAGE = 181, PALADIN = 188, PRIEST = 182, ROGUE = 184, SHAMAN = 187, WARLOCK = 183, WARRIOR = 189 }
+	local t05Sets = { DRUID = 1667, HUNTER = 1669, MAGE = 1671, PALADIN = 1673, PRIEST = 1675, ROGUE = 1676, SHAMAN = 1679, WARLOCK = 1681, WARRIOR = 1778 }
+	local expectVariant = {
+		DRUID = { balance = 226773, restoration = 226786, ["feral-dps"] = 226792, ["feral-tank"] = 226801 },
+		PALADIN = { retribution = 226976, holy = 226981, protection = 226989 },
+		SHAMAN = { elemental = 227002, restoration = 227013, enhancement = 227021 },
+		PRIEST = { discipline = 226947, holy = 226947, shadow = 226957 },
+		WARRIOR = { arms = 226860, fury = 226860, protection = 226869 },
+	}
+	local generic = {}
+	for _, id in ipairs({ 226815,226816,226817,226818,226819,226820,226821,226822, 226897,226898,226899,226900,226901,226902,226903,226904,
+		226937,226938,226939,226940,226941,226942,226943,226944, 226993,226994,226995,226996,226997,226998,226999,227000,
+		226961,226962,226963,226964,226965,226966,226967,226968, 226845,226846,226847,226848,226849,226850,226851,226852,
+		227033,227034,227035,227036,227037,227038,227039,227040, 226873,226874,226875,226876,226877,226878,226879,226880,
+		226921,226922,226923,226924,226925,226926,226927,226928 }) do generic[id] = true end
+
+	local classes, specs = 0, 0
+	local badT0, badT05, badMeta, badSrc, badBracket, genericUsed, classicUsed, badOther = 0, 0, 0, 0, 0, 0, 0, 0
+	local t0Names = {}
+	for _, cls in ipairs(bis.CLASS_ORDER) do
+		classes = classes + 1
+		ok(S.T0[cls] and S.T0[cls].set == t0Sets[cls], cls .. " Tier 0 set id " .. tostring(t0Sets[cls]), S.T0[cls] and S.T0[cls].set)
+		ok(S.T05[cls] and S.T05[cls].set == t05Sets[cls], cls .. " Tier 0.5 Forever set id " .. tostring(t05Sets[cls]), S.T05[cls] and S.T05[cls].set)
+		for _, sp in ipairs(D.GetSpecsForClass(cls)) do
+			specs = specs + 1
+			local brs = {}
+			for _, b in ipairs(D.GetBracketsForSpec(cls, sp.key)) do brs[#brs + 1] = b.key end
+			if table.concat(brs, ",") ~= "phase1,preraid,tier05,tier0,level30" then badBracket = badBracket + 1 end
+			for _, br in ipairs({ "tier0", "tier05" }) do
+				local n = 0
+				for _, s in ipairs(D.SLOTS) do
+					local e = D.GetSlotEntries(cls, sp.key, br, s.key)
+					if s.tracked and SET_SLOTS[s.key] then
+						n = n + 1
+						if #e < 1 then if br == "tier0" then badT0 = badT0 + 1 else badT05 = badT05 + 1 end end
+						for i, en in ipairs(e) do
+							local m = bis.ITEMS[en.id]
+							if not m or not m.n or m.n == "" or not m.ic or m.ic == "" or not m.q or not m.il then badMeta = badMeta + 1 end
+							if not en.s or en.s == "" then badSrc = badSrc + 1 end
+							if generic[en.id] then genericUsed = genericUsed + 1 end
+							if en.id >= 21994 and en.id <= 22113 then classicUsed = classicUsed + 1 end
+							if i == 1 and en.r ~= (br == "tier0" and "Tier 0" or "Tier 0.5") then badOther = badOther + 1 end
+							if i > 1 and en.r ~= "Other spec" then badOther = badOther + 1 end
+						end
+						if br == "tier0" and #e ~= 1 then badT0 = badT0 + 1 end
+					elseif #e > 0 then
+						if br == "tier0" then badT0 = badT0 + 1 else badT05 = badT05 + 1 end
+					end
+				end
+				if n ~= 8 then if br == "tier0" then badT0 = badT0 + 1 else badT05 = badT05 + 1 end end
+			end
+			local want = expectVariant[cls] and expectVariant[cls][sp.key]
+			if want then
+				local e = D.GetSlotEntries(cls, sp.key, "tier05", "head")
+				ok(e[1] and e[1].id == want, cls .. " " .. sp.key .. ": Tier 0.5 head is the spec-matched piece " .. want, e[1] and e[1].id)
+			end
+		end
+	end
+	ok(classes == 9 and specs == 28, "checked all 9 classes / 28 specs", classes .. "/" .. specs)
+	ok(badBracket == 0, "every spec offers both Tier 0 and Tier 0.5 in the dropdown", badBracket)
+	ok(badT0 == 0, "Tier 0: exactly 8 pieces (Head, Shoulders, Chest, Wrist, Hands, Waist, Legs, Feet) for every spec; other slots empty", badT0)
+	ok(badT05 == 0, "Tier 0.5: exactly 8 slots for every spec; other slots empty", badT05)
+	ok(badMeta == 0, "every set piece has name, icon, quality and item level metadata", badMeta)
+	ok(badSrc == 0, "every set piece has a source", badSrc)
+	ok(badOther == 0, "first entry is the set piece (rank Tier 0 / Tier 0.5); later entries are 'Other spec' variants", badOther)
+	ok(genericUsed == 0, "unused generic set-block item IDs are left out", genericUsed)
+	ok(classicUsed == 0, "unused classic Tier 0.5 item IDs (21994-22113) are left out", classicUsed)
+
+	-- Tier 0 sources: boss + dungeon + BoE/BoP from the Forever guide
+	local drHead = D.GetSlotEntries("DRUID", "balance", "tier0", "head")[1]
+	ok(drHead.s == "BoP: Darkmaster Gandling (Scholomance)" and drHead.c == "dungeon", "Tier 0 head source: BoP Darkmaster Gandling (Scholomance)", drHead.s)
+	local drWaist = D.GetSlotEntries("DRUID", "balance", "tier0", "waist")[1]
+	ok(drWaist.s == "BoE: Trash (Blackrock Spire / Scholomance)" and drWaist.bind == "BoE", "Tier 0 belt source: BoE trash drop", drWaist.s)
+	local wlHands = D.GetSlotEntries("WARLOCK", "affliction", "tier0", "hands")[1]
+	ok(wlHands.s == "BoE: Trash (Scholomance)", "Warlock Tier 0 gloves: BoE trash drop in Scholomance", wlHands.s)
+	-- Tier 0.5 sources: quest chain stage
+	local fh = D.GetSlotEntries("DRUID", "feral-dps", "tier05", "wrist")[1]
+	ok(fh.s:find("Part 1: Wrists", 1, true) and fh.s:find("Deliana (Ironforge) or Mokvar (Orgrimmar)", 1, true) and fh.c == "quest",
+		"Tier 0.5 wrist source: quest chain Part 1 from Deliana or Mokvar", fh.s)
+	local fc = D.GetSlotEntries("DRUID", "feral-dps", "tier05", "chest")[1]
+	ok(fc.s:find("Part 4: Helm and Chest", 1, true) ~= nil, "Tier 0.5 chest source: quest chain Part 4", fc.s)
+	local dr05 = D.GetSlotEntries("DRUID", "balance", "tier05", "hands")
+	ok(#dr05 == 4 and dr05[1].r == "Tier 0.5", "Option A: Druid Balance hands lists the spec-matched piece first, then 3 other spec variants", #dr05)
+	local pal05 = D.GetSlotEntries("PALADIN", "holy", "tier05", "head")
+	ok(#pal05 == 3, "Option A: Paladin Holy head lists the Holy piece plus Retribution and Protection variants", #pal05)
+	local hu05 = D.GetSlotEntries("HUNTER", "survival", "tier05", "head")
+	ok(#hu05 == 1, "Hunter Tier 0.5 has a single variant", #hu05)
+
+	-- Status: set pieces count as the target piece
+	eq8, bag8 = {}, {}
+	local eqMap = D.GetAllEquipped()
+	local st = D.ComputeSlotStatus("DRUID", "feral-dps", "tier05", "head", {}, eqMap)
+	ok(st.status == "missing", "Tier 0.5 head not owned -> missing", st.status)
+	eq8[1] = "|cffa335ee|Hitem:226792::::::::60:::::::|h[Feralheart Cap]|h|r"
+	eqMap = D.GetAllEquipped()
+	st = D.ComputeSlotStatus("DRUID", "feral-dps", "tier05", "head", {}, eqMap)
+	ok(st.status == "bis_equipped", "Tier 0.5 spec-matched head equipped -> equipped", st.status)
+	eq8[1] = "|cffa335ee|Hitem:226801::::::::60:::::::|h[Feralheart Faceguard]|h|r"
+	eqMap = D.GetAllEquipped()
+	st = D.ComputeSlotStatus("DRUID", "feral-dps", "tier05", "head", {}, eqMap)
+	ok(st.status == "upgrade_available", "Tier 0.5 other-spec head equipped -> upgrade available", st.status)
+	eq8 = {}
+	bag8[16720] = 1
+	eqMap = D.GetAllEquipped()
+	st = D.ComputeSlotStatus("DRUID", "feral-dps", "tier0", "head", {}, eqMap)
+	ok(st.status == "upgrade_available", "Tier 0 head in bags -> upgrade available", st.status)
+	bag8[16720] = 0
+
+	eqMap = D.GetAllEquipped()
+	local prog0 = D.ComputeProgress("DRUID", "feral-dps", "tier0", {}, eqMap)
+	ok(prog0.totalSlots == 8 and prog0.equippedBiS == 0 and prog0.missingCount == 8, "Tier 0 progress: 0 / 8 set pieces, 8 missing",
+		string.format("%d/%d missing=%d", prog0.equippedBiS, prog0.totalSlots, prog0.missingCount))
+	local prog5 = D.ComputeProgress("DRUID", "feral-dps", "tier05", {}, eqMap)
+	ok(prog5.totalSlots == 8 and prog5.missingCount == 8 and prog5.missingList[1].entry.id == 226792, "Tier 0.5 progress: 8 missing, first is the spec-matched head",
+		string.format("total=%d missing=%d", prog5.totalSlots, prog5.missingCount))
+
+	-- Where to Farm and Mockup Builder slot search on set brackets
+	for _, br in ipairs({ "tier0", "tier05" }) do
+		local farm = D.BuildFarmChecklist("PALADIN", "holy", br, "both", false, {}, eqMap)
+		ok(farm.summary.total == 8 and farm.summary.missing == 8, "BuildFarmChecklist " .. br .. ": 8 set pieces tracked", farm.summary.total)
+		local n = 0
+		for _, bucket in pairs(farm.buckets) do for _, g in ipairs(bucket) do n = n + #g.items end end
+		ok(n == 8, "BuildFarmChecklist " .. br .. ": all 8 pieces grouped", n)
+	end
+	local farmBis = D.BuildFarmChecklist("PALADIN", "holy", "tier05", "bis", false, {}, eqMap)
+	ok(farmBis.summary.total == 8, "BuildFarmChecklist tier05 with 'BiS only' filter still lists the 8 set pieces", farmBis.summary.total)
+	local cands = D.SearchSlotItems("PALADIN", "holy", "tier05", "head", "bis", "", {}, eqMap)
+	ok(#cands == 1 and cands[1].id == 226981, "Mockup Builder 'BiS' pill on tier05 shows the spec-matched set piece", #cands)
+	local alts = D.SearchSlotItems("PALADIN", "holy", "tier05", "head", "alt", "", {}, eqMap)
+	ok(#alts == 2, "Mockup Builder 'Alts' pill on tier05 shows the other spec variants", #alts)
+	local cands0 = D.SearchSlotItems("PALADIN", "holy", "tier0", "head", "bis", "", {}, eqMap)
+	ok(#cands0 == 1 and cands0[1].id == 16727, "Mockup Builder 'BiS' pill on tier0 shows the Tier 0 piece", #cands0)
+
+	-- View: labels, dropdown, scrollable missing list
+	eq8, bag8 = {}, {}
+	G.DB().favorites = {}
+	LoadAddonFile("Valhalla/Gear/Phase2Views.lua")
+	local host = MakeWidget("Frame", "GearTestHost127")
+	local v = ns.GearView.Build(host)
+	ok(v.missScroll and v.missScroll._kind == "ScrollFrame" and v.missScroll._wheel == true and v.missScroll._scrollChild == v.missChild,
+		"missing-items list is a mouse-wheel ScrollFrame")
+	ok(v.missScroll._parent == v.leftPanel, "missing-items scroll frame sits inside the left column")
+
+	G.SetSelection("DRUID", "feral-dps", "preraid")
+	v:Refresh()
+	local shown = 0
+	for _, r in ipairs(v.missRows) do if r:IsShown() then shown = shown + 1 end end
+	local pre = D.ComputeProgress("DRUID", "feral-dps", "preraid", {}, D.GetAllEquipped())
+	ok(pre.missingCount > 6 and shown == pre.missingCount, "Pre-raid Druid Feral DPS: all missing items rendered (more than the old 6-row limit)", shown .. "/" .. pre.missingCount)
+	local handsIdx
+	for i, m in ipairs(pre.missingList) do if m.slotKey == "hands" then handsIdx = i end end
+	ok(handsIdx and handsIdx > 6 and v.missRows[handsIdx]:IsShown() and v.missRows[handsIdx].name:GetText():find("Theramore Gloves", 1, true) ~= nil,
+		"Theramore Gloves (hands, missing row " .. tostring(handsIdx) .. ") is shown in the scrollable list", handsIdx)
+	ok(v.missTitle:GetText() == "BiS Items Still Missing", "BiS bracket heading: 'BiS Items Still Missing'", v.missTitle:GetText())
+	ok(v.progText:GetText():find("BiS items equipped", 1, true) ~= nil, "BiS bracket progress: 'BiS items equipped'", v.progText:GetText())
+	v.missRows[handsIdx]:GetScript("OnClick")(v.missRows[handsIdx])
+	ok(v.selectedSlot == "hands" and v.selectedItemID == pre.missingList[handsIdx].entry.id, "clicking a scrolled missing row jumps to that slot and item")
+	local wheel = v.missScroll:GetScript("OnMouseWheel")
+	ok(type(wheel) == "function", "missing list handles the mouse wheel")
+	wheel(v.missScroll, -1)
+	ok((v.missScroll:GetVerticalScroll() or 0) > 0, "mouse wheel scrolls the missing list down", v.missScroll:GetVerticalScroll())
+	wheel(v.missScroll, 1)
+	ok((v.missScroll:GetVerticalScroll() or 0) == 0, "mouse wheel scrolls the missing list back up")
+
+	G.SetSelection("DRUID", "feral-dps", "tier05")
+	v:Refresh()
+	ok(G.GetSelection() == "DRUID" and select(3, G.GetSelection()) == "tier05", "Tier 0.5 selection persists")
+	ok(v.bracketDD.text:GetText() == "Tier 0.5 (Dungeon Set 2)", "Character Gear dropdown shows 'Tier 0.5 (Dungeon Set 2)'", v.bracketDD.text:GetText())
+	ok(v.missTitle:GetText() == "Set Items Still Missing", "Tier 0.5 heading: 'Set Items Still Missing'", v.missTitle:GetText())
+	ok(v.progText:GetText() == "0 / 8 set pieces equipped", "Tier 0.5 progress: '0 / 8 set pieces equipped'", v.progText:GetText())
+	shown = 0
+	for _, r in ipairs(v.missRows) do if r:IsShown() then shown = shown + 1 end end
+	ok(shown == 8, "Tier 0.5: all 8 missing set pieces listed", shown)
+	v.slotButtons.head:GetScript("OnClick")(v.slotButtons.head)
+	ok(v.bisRows[1]:IsShown() and v.bisRows[1].rank:GetText() == "Tier 0.5" and v.bisRows[2]:IsShown() and v.bisRows[2].rank:GetText() == "Other spec",
+		"Tier 0.5 head slot lists the spec-matched piece then other spec variants")
+	ok(v.eqStatus:GetText() == "Status: Set piece not owned", "Tier 0.5 slot status text: 'Status: Set piece not owned'", v.eqStatus:GetText())
+	v.slotButtons.neck:GetScript("OnClick")(v.slotButtons.neck)
+	ok(v.emptySlotNote:IsShown() and v.emptySlotNote:GetText():find("Not part of this set", 1, true) ~= nil, "neck slot on a set bracket says it is not part of the set", v.emptySlotNote:GetText())
+
+	eq8[1] = "|cffa335ee|Hitem:226792::::::::60:::::::|h[Feralheart Cap]|h|r"
+	v:Refresh()
+	ok(v.progText:GetText() == "1 / 8 set pieces equipped", "Tier 0.5 progress counts the equipped set piece", v.progText:GetText())
+	v.slotButtons.head:GetScript("OnClick")(v.slotButtons.head)
+	ok(v.eqStatus:GetText() == "Status: Set piece equipped", "Tier 0.5 slot status text: 'Status: Set piece equipped'", v.eqStatus:GetText())
+	eq8 = {}
+
+	G.SetSelection("DRUID", "feral-dps", "tier0")
+	v:Refresh()
+	ok(v.bracketDD.text:GetText() == "Tier 0 (Dungeon Set 1)", "Character Gear dropdown shows 'Tier 0 (Dungeon Set 1)'", v.bracketDD.text:GetText())
+	ok(v.progText:GetText() == "0 / 8 set pieces equipped" and v.missTitle:GetText() == "Set Items Still Missing", "Tier 0 labels: set pieces equipped / Set Items Still Missing")
+
+	-- Mockup Builder follows the set selection
+	ns.Gear.StartMockupFromBiS()
+	local mk = ns.Gear.GetMockupSlots()
+	local mkN = 0
+	for _ in pairs(mk) do mkN = mkN + 1 end
+	ok(mk.head == 16720 and mkN == 8, "Mockup Builder 'Start from BiS list' on Tier 0 fills the 8 Wildheart pieces", tostring(mk.head) .. "/" .. mkN)
+	G.SetSelection("DRUID", "feral-dps", "tier05")
+	ns.Gear.StartMockupFromBiS()
+	mk = ns.Gear.GetMockupSlots()
+	ok(mk.head == 226792 and mk.hands == 226793, "Mockup Builder 'Start from BiS list' on Tier 0.5 fills the spec-matched Feral DPS pieces", tostring(mk.head))
+	ns.Gear.StartMockupFromEquipped()
+
+	-- Where to Farm dropdown follows too
+	v.subButtons[3]:GetScript("OnClick")(v.subButtons[3])
+	local fp = v.subViews.farm
+	fp:Refresh()
+	ok(fp.bracketDD and fp.bracketDD.text and fp.bracketDD.text:GetText() == "Tier 0.5 (Dungeon Set 2)", "Where to Farm dropdown shows the Tier 0.5 option", fp.bracketDD and fp.bracketDD.text and fp.bracketDD.text:GetText())
+	v.subButtons[1]:GetScript("OnClick")(v.subButtons[1])
+	G.SetSelection("WARRIOR", "arms", "phase1")
 end
 
 print(string.format("\nGear Tracker tests: %d passed, %d failed", pass, fail))

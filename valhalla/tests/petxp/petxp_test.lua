@@ -118,7 +118,7 @@ ok(mod.enabled ~= false or mod.db.enabled ~= false, "module starts (its option i
 local function read(rel) local f = assert(io.open(root .. rel, "rb")) local s = f:read("*a") f:close() return s end
 local src = read("PetXP/PetXP.lua")
 ok(not src:find("SetSelectedQuest") and not src:find("SelectQuestLogEntry"), "never selects a quest")
-ok(read("Valhalla.toc"):find("## Version: 1.2.126", 1, true) ~= nil, "toc version 1.2.115")
+ok(read("Valhalla.toc"):find("## Version: 1.2.127", 1, true) ~= nil, "toc version 1.2.115")
 ok(read("Valhalla.toc"):find("PetXP\\PetXP.lua", 1, true) ~= nil, "toc loads PetXP")
 ok(read("Data/Forever/Changelog.lua"):find('version = "1.2.118"', 1, true) ~= nil, "changelog 1.2.115")
 local xml = io.open("/workspace/wus/Interface/AddOns/Blizzard_UIPanels_Game/Camelot/PaperDollFrame.xml")
