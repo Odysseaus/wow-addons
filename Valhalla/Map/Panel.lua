@@ -441,6 +441,14 @@ local function Rows()
 	fromOptions(L["Pins others share with you"], "pinsShared", Icon("INV_Misc_Map_01"))
 	rows[#rows + 1] = optRow(L["Share where you are"], "friendsShare", Icon("Ability_Hunter_EagleEye"))
 	rows[#rows].note = L["Your guild and friends see you"]   -- (a second line: what turning it on means)
+	-- (1.2.108) the pet experience bar (PetXP/PetXP.lua), per character
+	local petxp = ns:GetModule("petxp")
+	if petxp and petxp.P then
+		rows[#rows + 1] = { L["Pet"] }
+		rows[#rows + 1] = row(L["Pet experience bar"], "petXPBar", Icon("Ability_Hunter_BeastCall"), function() return petxp.P.IsOn() end,
+			function(v) petxp.P.SetOn(v) end)
+		rows[#rows].note = L["Your hunter pet's experience, under your experience bar"]
+	end
 	rows[#rows + 1] = { L["Tools"] }
 	if mod.TogglePaint then
 		rows[#rows + 1] = row(L["Map notes"], "paint", Icon("INV_Misc_Note_02"), function() return mod:IsPainting() end,
