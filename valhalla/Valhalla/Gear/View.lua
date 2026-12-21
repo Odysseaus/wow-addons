@@ -9,6 +9,7 @@ local D = ns.GearData
 
 local V = {}
 ns.GearView = V
+V.UI = {}
 
 local GOLD   = { 1.00, 0.82, 0.00 }
 local BRONZE = { 0.66, 0.49, 0.28 }
@@ -48,15 +49,72 @@ local function Label(parent, size, color, title)
 	return Font(parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight"), size or 12, color, title)
 end
 
+local function Elevate(f, parent, delta)
+	if f and f.SetFrameLevel and parent and parent.GetFrameLevel then
+		f:SetFrameLevel((parent:GetFrameLevel() or 0) + (delta or 5))
+	end
+	return f
+end
+
 local function MakeButton(parent, text, w, h, onClick, as)
 	local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
 	b:SetSize(w, h)
+	Elevate(b, parent, 5)
 	b.text = Label(b, 11, GOLD)
-	b.text:SetPoint("CENTER")
+	b.text:SetPoint("LEFT", 4, 0)
+	b.text:SetPoint("RIGHT", -4, 0)
+	b.text:SetJustifyH("CENTER")
+	if b.text.SetWordWrap then b.text:SetWordWrap(false) end
 	b.text:SetText(text)
 	b:SetScript("OnClick", onClick)
 	if ns.Style then ns.Style.Button(b, as or "button", w, h) else Skin(b, 0.9, BRONZE) end
 	return b
+end
+
+-- Simple single-line text input dialog (for Save / Rename loadout)
+local nameDialog
+local function ShowNameDialog(titleText, initialText, onConfirm)
+	if not nameDialog then
+		local f = CreateFrame("Frame", "ValhallaGearNameDialog", UIParent, "BackdropTemplate")
+		f:SetSize(360, 116)
+		f:SetPoint("CENTER")
+		f:SetFrameStrata("DIALOG")
+		f:EnableMouse(true)
+		Skin(f, 0.97, GOLD, true)
+		f.title = Label(f, 13, GOLD, true)
+		f.title:SetPoint("TOPLEFT", 14, -12)
+		local eb = CreateFrame("EditBox", nil, f, "BackdropTemplate")
+		eb:SetSize(332, 26)
+		eb:SetPoint("TOPLEFT", 14, -40)
+		eb:SetAutoFocus(true)
+		eb:SetFontObject("GameFontHighlight")
+		if ns.Style and ns.Style.Input then ns.Style.Input(eb, 332, 26) else Skin(eb, 0.95, BRONZE) end
+		if eb.SetTextInsets then eb:SetTextInsets(6, 6, 0, 0) end
+		f.edit = eb
+		f.okBtn = MakeButton(f, L["Save"], 80, 24, function()
+			local cb = f._onConfirm
+			local val = eb:GetText()
+			f:Hide()
+			if cb then cb(val) end
+		end)
+		f.okBtn:SetPoint("BOTTOMRIGHT", -96, 12)
+		f.cancelBtn = MakeButton(f, L["Cancel"], 76, 24, function() f:Hide() end)
+		f.cancelBtn:SetPoint("BOTTOMRIGHT", -14, 12)
+		eb:SetScript("OnEscapePressed", function() f:Hide() end)
+		eb:SetScript("OnEnterPressed", function()
+			local cb = f._onConfirm
+			local val = eb:GetText()
+			f:Hide()
+			if cb then cb(val) end
+		end)
+		nameDialog = f
+	end
+	nameDialog.title:SetText(titleText or L["Loadout Name"])
+	nameDialog.edit:SetText(initialText or "")
+	nameDialog._onConfirm = onConfirm
+	nameDialog:Show()
+	if nameDialog.edit.HighlightText then nameDialog.edit:HighlightText() end
+	if nameDialog.edit.SetFocus then nameDialog.edit:SetFocus() end
 end
 
 -- Simple copyable Wowhead Forever link popup
@@ -221,6 +279,24 @@ local function MakePhase2Card(parent, titleText, descText)
 	return f
 end
 
+V.UI.GOLD = GOLD
+V.UI.BRONZE = BRONZE
+V.UI.DIM = DIM
+V.UI.GREEN = GREEN
+V.UI.AMBER = AMBER
+V.UI.RED = RED
+V.UI.WHITE = WHITE
+V.UI.BLUE = { 0.32, 0.72, 1.00 }
+V.UI.Skin = Skin
+V.UI.Font = Font
+V.UI.Label = Label
+V.UI.Elevate = Elevate
+V.UI.MakeButton = MakeButton
+V.UI.MakeDropdown = MakeDropdown
+V.UI.CreateCharacterModel = CreateCharacterModel
+V.UI.ShowCopyLink = ShowCopyLink
+V.UI.ShowNameDialog = ShowNameDialog
+
 function V.Build(parent)
 	local root = CreateFrame("Frame", nil, parent)
 	root:SetAllPoints()
@@ -230,10 +306,13 @@ function V.Build(parent)
 	root.selectedItemID = nil
 
 	-- Top sub-tab strip: Character Gear | Mockup Builder | Where to Farm
+	-- Elevated frame level and generous 12px gap above content so heavy bronze borders never overlap sub-tab buttons.
 	local subBar = CreateFrame("Frame", nil, root)
-	subBar:SetPoint("TOPLEFT", 10, -8)
-	subBar:SetPoint("TOPRIGHT", -10, -8)
+	subBar:SetPoint("TOPLEFT", 14, -10)
+	subBar:SetPoint("TOPRIGHT", -14, -10)
 	subBar:SetHeight(28)
+	Elevate(subBar, root, 12)
+	root.subBar = subBar
 
 	local subDefs = {
 		{ key = "gear",   label = L["Character Gear"] },
@@ -242,21 +321,25 @@ function V.Build(parent)
 	}
 	root.subButtons = {}
 	local subViews = {}
+	root.subViews = subViews
 
 	local content = CreateFrame("Frame", nil, root)
-	content:SetPoint("TOPLEFT", 10, -40)
-	content:SetPoint("BOTTOMRIGHT", -10, 10)
+	content:SetPoint("TOPLEFT", 14, -50)
+	content:SetPoint("BOTTOMRIGHT", -14, 14)
+	root.content = content
 
 	local gearPane = CreateFrame("Frame", nil, content)
 	gearPane:SetAllPoints()
 	subViews.gear = gearPane
-	subViews.mockup = MakePhase2Card(content, L["Mockup Builder"],
-		L["Try on any Wowhead Forever gear on your 3D character preview, compare live stats against equipped gear, and save custom loadouts."])
-	subViews.farm = MakePhase2Card(content, L["Where to Farm"],
-		L["Checklist grouping all missing tracked BiS and Favorite items by Dungeon/Raid run, Quest, Vendor/Reputation, and Crafted source."])
 
 	local function SelectSub(key)
 		root.activeSub = key
+		-- Lazy-build Phase 2 sub-views on first switch (or immediately if already built)
+		if key == "mockup" and not subViews.mockup then
+			subViews.mockup = V.BuildMockup and V.BuildMockup(content, root) or MakePhase2Card(content, L["Mockup Builder"], "")
+		elseif key == "farm" and not subViews.farm then
+			subViews.farm = V.BuildFarm and V.BuildFarm(content, root) or MakePhase2Card(content, L["Where to Farm"], "")
+		end
 		for k, f in pairs(subViews) do
 			if k == key then f:Show() else f:Hide() end
 		end
@@ -269,13 +352,20 @@ function V.Build(parent)
 			end
 			b.text:SetTextColor(on and GOLD[1] or DIM[1], on and GOLD[2] or DIM[2], on and GOLD[3] or DIM[3])
 		end
-		if key == "gear" and root.Refresh then root:Refresh() end
+		if key == "gear" and root.Refresh then
+			root:Refresh()
+		elseif key == "mockup" and subViews.mockup and subViews.mockup.Refresh then
+			subViews.mockup:Refresh()
+		elseif key == "farm" and subViews.farm and subViews.farm.Refresh then
+			subViews.farm:Refresh()
+		end
 	end
+	root.SelectSub = SelectSub
 
 	for i, sd in ipairs(subDefs) do
-		local b = MakeButton(subBar, sd.label, 126, 26, function() SelectSub(sd.key) end, "button")
+		local b = MakeButton(subBar, sd.label, 128, 26, function() SelectSub(sd.key) end, "button")
 		b.key = sd.key
-		b:SetPoint("LEFT", (i - 1) * 132, 0)
+		b:SetPoint("LEFT", (i - 1) * 140, 0)
 		root.subButtons[i] = b
 	end
 
@@ -582,46 +672,59 @@ function V.Build(parent)
 	local farmCard = CreateFrame("Frame", nil, detailCol, "BackdropTemplate")
 	farmCard:SetPoint("TOPLEFT", 0, 0)
 	farmCard:SetPoint("TOPRIGHT", 0, 0)
-	farmCard:SetPoint("BOTTOM", detailCol, "BOTTOM", 0, 108)
+	farmCard:SetPoint("BOTTOM", detailCol, "BOTTOM", 0, 136)
 	Skin(farmCard, 0.90, BRONZE, true)
+	root.farmCard = farmCard
 
 	local farmHdr = Label(farmCard, 13, GOLD, true)
-	farmHdr:SetPoint("TOPLEFT", 12, -10)
+	farmHdr:SetPoint("TOPLEFT", 14, -12)
 	farmHdr:SetText(L["Where to Find / Farm"])
 
 	root.detIcon = farmCard:CreateTexture(nil, "ARTWORK")
-	root.detIcon:SetSize(38, 38)
-	root.detIcon:SetPoint("TOPLEFT", 12, -32)
-	root.detName = Label(farmCard, 13, WHITE)
-	root.detName:SetPoint("TOPLEFT", 58, -32)
-	root.detName:SetPoint("RIGHT", -10, 0)
+	root.detIcon:SetSize(36, 36)
+	root.detIcon:SetPoint("TOPLEFT", 14, -34)
+	root.detName = Label(farmCard, 12, WHITE)
+	root.detName:SetPoint("TOPLEFT", 58, -34)
+	root.detName:SetPoint("RIGHT", -14, 0)
 	root.detName:SetJustifyH("LEFT")
+	if root.detName.SetWordWrap then root.detName:SetWordWrap(true) end
+	if root.detName.SetMaxLines then root.detName:SetMaxLines(2) end
 	root.detMeta = Label(farmCard, 10, DIM)
-	root.detMeta:SetPoint("TOPLEFT", 58, -50)
-	root.detMeta:SetPoint("RIGHT", -10, 0)
+	root.detMeta:SetPoint("TOPLEFT", 58, -56)
+	root.detMeta:SetPoint("RIGHT", -14, 0)
 	root.detMeta:SetJustifyH("LEFT")
 
 	root.detLines = {}
 	local fieldKeys = { L["Category"], L["Boss / NPC"], L["Zone"], L["Drop Chance"], L["Source"] }
 	for i, fk in ipairs(fieldKeys) do
 		local kfs = Label(farmCard, 10, GOLD)
-		kfs:SetPoint("TOPLEFT", 12, -76 - (i - 1) * 20)
-		kfs:SetWidth(76)
+		kfs:SetPoint("TOPLEFT", 14, -78 - (i - 1) * 19)
+		kfs:SetWidth(74)
 		kfs:SetJustifyH("LEFT")
 		kfs:SetText(fk)
 		local vfs = Label(farmCard, 10, WHITE)
-		vfs:SetPoint("TOPLEFT", 90, -76 - (i - 1) * 20)
-		vfs:SetPoint("RIGHT", -10, 0)
+		vfs:SetPoint("TOPLEFT", 90, -78 - (i - 1) * 19)
+		vfs:SetPoint("RIGHT", -14, 0)
 		vfs:SetJustifyH("LEFT")
+		if vfs.SetWordWrap then vfs:SetWordWrap(i == 5) end
+		if vfs.SetMaxLines then vfs:SetMaxLines(i == 5 and 2 or 1) end
 		root.detLines[i] = vfs
 	end
 
-	root.detFavBtn = MakeButton(farmCard, L["Favorite"], 96, 24, function()
+	-- Two clean rows of action buttons with 14px inset so bronze frame borders never overlap them
+	root.detTryBtn = MakeButton(farmCard, L["Try on in Mockup"], 136, 24, function()
+		if not root.selectedItemID then return end
+		ns.Gear.SetMockupSlot(root.selectedSlot, root.selectedItemID)
+		if root.SelectSub then root.SelectSub("mockup") end
+	end)
+	root.detTryBtn:SetPoint("BOTTOMLEFT", 14, 42)
+
+	root.detFavBtn = MakeButton(farmCard, L["Favorite"], 98, 24, function()
 		if not root.selectedItemID then return end
 		ns.Gear.ToggleFavorite(root.selectedItemID, root.selectedSlot, root.selectedEntry)
 		root:Refresh()
 	end)
-	root.detFavBtn:SetPoint("BOTTOMLEFT", 12, 10)
+	root.detFavBtn:SetPoint("BOTTOMLEFT", 14, 14)
 
 	root.detLinkBtn = MakeButton(farmCard, L["Wowhead Link"], 108, 24, function()
 		if not root.selectedItemID then return end
@@ -630,38 +733,49 @@ function V.Build(parent)
 	end)
 	root.detLinkBtn:SetPoint("LEFT", root.detFavBtn, "RIGHT", 8, 0)
 
-	-- Equipped in <Slot> mini-card
+	-- Equipped in <Slot> mini-card (1.2.126: taller with generous padding & non-overlapping legend)
 	local eqCard = CreateFrame("Frame", nil, detailCol, "BackdropTemplate")
 	eqCard:SetPoint("BOTTOMLEFT", 0, 0)
 	eqCard:SetPoint("BOTTOMRIGHT", 0, 0)
-	eqCard:SetHeight(100)
+	eqCard:SetHeight(124)
 	Skin(eqCard, 0.90, BRONZE, true)
+	root.eqCard = eqCard
 
 	root.eqHdr = Label(eqCard, 12, GOLD, true)
-	root.eqHdr:SetPoint("TOPLEFT", 12, -8)
+	root.eqHdr:SetPoint("TOPLEFT", 14, -12)
+	root.eqHdr:SetPoint("RIGHT", -14, 0)
+	root.eqHdr:SetJustifyH("LEFT")
+
 	root.eqIcon = eqCard:CreateTexture(nil, "ARTWORK")
-	root.eqIcon:SetSize(28, 28)
-	root.eqIcon:SetPoint("TOPLEFT", 12, -28)
+	root.eqIcon:SetSize(30, 30)
+	root.eqIcon:SetPoint("TOPLEFT", 14, -34)
+
 	root.eqName = Label(eqCard, 11, WHITE)
-	root.eqName:SetPoint("TOPLEFT", 46, -28)
-	root.eqName:SetPoint("RIGHT", -10, 0)
+	root.eqName:SetPoint("TOPLEFT", 52, -34)
+	root.eqName:SetPoint("RIGHT", -14, 0)
 	root.eqName:SetJustifyH("LEFT")
+	if root.eqName.SetWordWrap then root.eqName:SetWordWrap(true) end
+	if root.eqName.SetMaxLines then root.eqName:SetMaxLines(2) end
+
 	root.eqStatus = Label(eqCard, 10, DIM)
-	root.eqStatus:SetPoint("TOPLEFT", 46, -44)
-	root.eqStatus:SetPoint("RIGHT", -10, 0)
+	root.eqStatus:SetPoint("TOPLEFT", 52, -62)
+	root.eqStatus:SetPoint("RIGHT", -14, 0)
 	root.eqStatus:SetJustifyH("LEFT")
 
 	local legend = Label(eqCard, 9, DIM)
-	legend:SetPoint("BOTTOMLEFT", 12, 8)
-	legend:SetPoint("RIGHT", -10, 0)
+	legend:SetPoint("BOTTOMLEFT", 14, 12)
+	legend:SetPoint("BOTTOMRIGHT", -14, 12)
 	legend:SetJustifyH("LEFT")
-	legend:SetText(L["|cff55e655[OK]|r BiS  |cffffd166[^]|r Upgrade  |cffff6b52[X]|r Missing  |cffffd24a[*]|r Favorite"])
+	if legend.SetWordWrap then legend:SetWordWrap(true) end
+	if legend.SetMaxLines then legend:SetMaxLines(2) end
+	legend:SetText(L["|cff55e655[OK]|r BiS   |cffffd166[^]|r Upgrade   |cffff6b52[X]|r Missing   |cffffd24a[*]|r Favorite"])
+	root.eqLegend = legend
 
 	-- Responsive split layout when window resizes
 	local function LayoutSplit()
 		local w = lower.GetWidth and lower:GetWidth() or 600
 		if w <= 0 then w = 600 end
-		local detW = math.max(220, math.min(280, math.floor(w * 0.42)))
+		local detW = math.max(248, math.min(300, math.floor(w * 0.43)))
 		local slotW = math.max(200, w - detW - 10)
 		slotCard:SetWidth(slotW)
 		detailCol:SetWidth(detW)
@@ -868,15 +982,19 @@ function V.Build(parent)
 	local ev = CreateFrame("Frame", nil, root)
 	pcall(ev.RegisterEvent, ev, "PLAYER_EQUIPMENT_CHANGED")
 	pcall(ev.RegisterEvent, ev, "BAG_UPDATE_DELAYED")
-	ev:SetScript("OnEvent", function()
-		if root:IsShown() and root:IsVisible() then root:Refresh() end
-	end)
-	D.OnItemLoaded(function()
-		if root:IsShown() and root:IsVisible() then root:Refresh() end
-	end)
-	ns.Gear.OnChanged(function()
-		if root:IsShown() and root:IsVisible() then root:Refresh() end
-	end)
+	local function RefreshActive()
+		if not (root:IsShown() and root:IsVisible()) then return end
+		if root.activeSub == "gear" then
+			root:Refresh()
+		elseif root.activeSub == "mockup" and subViews.mockup and subViews.mockup.Refresh then
+			subViews.mockup:Refresh()
+		elseif root.activeSub == "farm" and subViews.farm and subViews.farm.Refresh then
+			subViews.farm:Refresh()
+		end
+	end
+	ev:SetScript("OnEvent", RefreshActive)
+	D.OnItemLoaded(RefreshActive)
+	ns.Gear.OnChanged(RefreshActive)
 
 	SelectSub("gear")
 	return root

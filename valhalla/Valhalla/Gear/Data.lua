@@ -375,3 +375,335 @@ function D.ComputeProgress(classToken, specKey, bracket, favorites, equippedMap)
 		missingList = missingList,
 	}
 end
+
+-- Phase 2: raw item stats, stat diff, slot search, and Where to Farm grouping
+D.STAT_ORDER = {
+	"ITEM_MOD_STRENGTH_SHORT",
+	"ITEM_MOD_AGILITY_SHORT",
+	"ITEM_MOD_STAMINA_SHORT",
+	"ITEM_MOD_INTELLECT_SHORT",
+	"ITEM_MOD_SPIRIT_SHORT",
+	"RESISTANCE0_NAME",
+	"ITEM_MOD_ATTACK_POWER_SHORT",
+	"ITEM_MOD_RANGED_ATTACK_POWER_SHORT",
+	"ITEM_MOD_FERAL_ATTACK_POWER_SHORT",
+	"ITEM_MOD_SPELL_POWER_SHORT",
+	"ITEM_MOD_SPELL_DAMAGE_DONE_SHORT",
+	"ITEM_MOD_SPELL_HEALING_DONE_SHORT",
+	"ITEM_MOD_HIT_RATING_SHORT",
+	"ITEM_MOD_HIT_SPELL_RATING_SHORT",
+	"ITEM_MOD_CRIT_RATING_SHORT",
+	"ITEM_MOD_CRIT_SPELL_RATING_SHORT",
+	"ITEM_MOD_HASTE_RATING_SHORT",
+	"ITEM_MOD_HASTE_SPELL_RATING_SHORT",
+	"ITEM_MOD_DEFENSE_SKILL_RATING_SHORT",
+	"ITEM_MOD_DODGE_RATING_SHORT",
+	"ITEM_MOD_PARRY_RATING_SHORT",
+	"ITEM_MOD_BLOCK_RATING_SHORT",
+	"ITEM_MOD_BLOCK_VALUE_SHORT",
+	"ITEM_MOD_POWER_REGEN0_SHORT",
+	"ITEM_MOD_DAMAGE_PER_SECOND_SHORT",
+}
+
+D.STAT_LABELS = {
+	ITEM_MOD_STRENGTH_SHORT            = L["Strength"],
+	ITEM_MOD_AGILITY_SHORT             = L["Agility"],
+	ITEM_MOD_STAMINA_SHORT             = L["Stamina"],
+	ITEM_MOD_INTELLECT_SHORT           = L["Intellect"],
+	ITEM_MOD_SPIRIT_SHORT              = L["Spirit"],
+	RESISTANCE0_NAME                   = L["Armor"],
+	ITEM_MOD_ATTACK_POWER_SHORT        = L["Attack Power"],
+	ITEM_MOD_RANGED_ATTACK_POWER_SHORT = L["Ranged AP"],
+	ITEM_MOD_FERAL_ATTACK_POWER_SHORT  = L["Feral AP"],
+	ITEM_MOD_SPELL_POWER_SHORT         = L["Spell Power"],
+	ITEM_MOD_SPELL_DAMAGE_DONE_SHORT   = L["Spell Damage"],
+	ITEM_MOD_SPELL_HEALING_DONE_SHORT  = L["Healing"],
+	ITEM_MOD_HIT_RATING_SHORT          = L["Hit"],
+	ITEM_MOD_HIT_SPELL_RATING_SHORT    = L["Spell Hit"],
+	ITEM_MOD_CRIT_RATING_SHORT         = L["Critical Strike"],
+	ITEM_MOD_CRIT_SPELL_RATING_SHORT   = L["Spell Crit"],
+	ITEM_MOD_HASTE_RATING_SHORT        = L["Haste"],
+	ITEM_MOD_HASTE_SPELL_RATING_SHORT  = L["Spell Haste"],
+	ITEM_MOD_DEFENSE_SKILL_RATING_SHORT = L["Defense"],
+	ITEM_MOD_DODGE_RATING_SHORT        = L["Dodge"],
+	ITEM_MOD_PARRY_RATING_SHORT        = L["Parry"],
+	ITEM_MOD_BLOCK_RATING_SHORT        = L["Block"],
+	ITEM_MOD_BLOCK_VALUE_SHORT         = L["Block Value"],
+	ITEM_MOD_POWER_REGEN0_SHORT        = L["MP5"],
+	ITEM_MOD_DAMAGE_PER_SECOND_SHORT   = L["Weapon DPS"],
+}
+
+function D.StatLabel(key)
+	if D.STAT_LABELS[key] then return D.STAT_LABELS[key] end
+	local g = rawget(_G, key)
+	if type(g) == "string" and g ~= "" then return g end
+	return tostring(key):gsub("^ITEM_MOD_", ""):gsub("_SHORT$", ""):gsub("_", " ")
+end
+
+function D.GetItemStats(linkOrID)
+	if not linkOrID then return nil end
+	local link = linkOrID
+	if type(linkOrID) == "number" then
+		local meta = D.GetItemMeta(linkOrID)
+		link = (meta and meta.link) or ("item:" .. tostring(linkOrID))
+		D.RequestItem(linkOrID)
+	end
+	local CI = rawget(_G, "C_Item")
+	local fn = (CI and CI.GetItemStats) or rawget(_G, "GetItemStats")
+	if type(fn) ~= "function" then return nil end
+	local ok, tbl = pcall(fn, link)
+	if not ok or type(tbl) ~= "table" then return nil end
+	return tbl
+end
+
+function D.ComputeStatDiff(mockupSlots, equippedMap)
+	local eqMap = equippedMap or D.GetAllEquipped()
+	local eqTotals, mkTotals = {}, {}
+	local pending = 0
+	local keysSeen = {}
+
+	local function AddStats(dst, linkOrID)
+		if not linkOrID then return end
+		local st = D.GetItemStats(linkOrID)
+		if not st then
+			pending = pending + 1
+			return
+		end
+		for k, v in pairs(st) do
+			if type(v) == "number" and v ~= 0 then
+				dst[k] = (dst[k] or 0) + v
+				keysSeen[k] = true
+			end
+		end
+	end
+
+	for _, s in ipairs(D.SLOTS) do
+		if s.tracked then
+			local eq = eqMap[s.key]
+			local eqRef = eq and (eq.link or eq.id) or nil
+			local mkID = mockupSlots and mockupSlots[s.key] or nil
+			if eqRef then AddStats(eqTotals, eqRef) end
+			if mkID then
+				AddStats(mkTotals, mkID)
+			elseif eqRef then
+				AddStats(mkTotals, eqRef)
+			end
+		end
+	end
+
+	local orderIdx = {}
+	for i, k in ipairs(D.STAT_ORDER) do orderIdx[k] = i end
+	local allKeys = {}
+	for k in pairs(keysSeen) do allKeys[#allKeys + 1] = k end
+	table.sort(allKeys, function(a, b)
+		local ia, ib = orderIdx[a] or 999, orderIdx[b] or 999
+		if ia ~= ib then return ia < ib end
+		return tostring(a) < tostring(b)
+	end)
+
+	local rows = {}
+	for _, k in ipairs(allKeys) do
+		local ev = eqTotals[k] or 0
+		local mv = mkTotals[k] or 0
+		local dv = mv - ev
+		if ev ~= 0 or mv ~= 0 or dv ~= 0 then
+			rows[#rows + 1] = {
+				key = k,
+				label = D.StatLabel(k),
+				equipped = math.floor(ev + 0.5),
+				mockup = math.floor(mv + 0.5),
+				delta = math.floor(dv + 0.5),
+			}
+		end
+	end
+	return { rows = rows, pendingCount = pending }
+end
+
+function D.SearchSlotItems(classToken, specKey, bracket, slotKey, filterMode, query, favorites, equippedMap)
+	local entries = D.GetSlotEntries(classToken, specKey, bracket, slotKey)
+	local eqMap = equippedMap or D.GetAllEquipped()
+	local q = query and query:lower():gsub("^%s+", ""):gsub("%s+$", "") or ""
+	local out = {}
+	local seen = {}
+
+	local function MatchQuery(meta, src)
+		if q == "" then return true end
+		if meta and meta.name and meta.name:lower():find(q, 1, true) then return true end
+		if src and src:lower():find(q, 1, true) then return true end
+		return false
+	end
+
+	local function Push(id, rank, src, cat, zone)
+		if not id or seen[id] then return end
+		local meta = D.GetItemMeta(id)
+		if not MatchQuery(meta, src) then return end
+		local own = D.GetOwnership(id, eqMap)
+		if filterMode == "bis" and rank ~= "BiS" and rank ~= "Alt BiS" then return end
+		if filterMode == "alt" and rank == "BiS" then return end
+		if filterMode == "favorites" and not (favorites and favorites[id]) then return end
+		if filterMode == "owned" and own == "missing" then return end
+		seen[id] = true
+		out[#out + 1] = {
+			id = id,
+			r = rank or "Option",
+			s = src or "",
+			c = cat or "world",
+			z = zone or "",
+			meta = meta,
+			ownership = own,
+			isFavorite = favorites and favorites[id] ~= nil or false,
+		}
+	end
+
+	for _, e in ipairs(entries) do
+		Push(e.id, e.r, e.s, e.c, e.z)
+	end
+	-- Also include favorites explicitly tagged for this slot (or matching query when filterMode == "favorites")
+	if favorites then
+		for id, info in pairs(favorites) do
+			if type(id) == "number" and not seen[id] then
+				local fslot = type(info) == "table" and info.slot or nil
+				if fslot == slotKey or filterMode == "favorites" then
+					Push(id, "Favorite", type(info) == "table" and info.src or "", type(info) == "table" and info.cat or "world", type(info) == "table" and info.zone or "")
+				end
+			end
+		end
+	end
+	-- Include currently equipped item if filterMode == "owned" or "all"
+	local eq = eqMap[slotKey]
+	if eq and eq.id and not seen[eq.id] and (filterMode == "owned" or filterMode == "all" or q ~= "") then
+		Push(eq.id, L["Equipped"], L["Currently equipped"], "world", "")
+	end
+	return out
+end
+
+local PROFESSIONS = {
+	"Leatherworking", "Tailoring", "Blacksmithing", "Engineering",
+	"Enchanting", "Alchemy", "Cooking", "First Aid", "Fishing",
+}
+
+local function DetectProfession(src)
+	if type(src) ~= "string" then return L["Crafted"] end
+	for _, p in ipairs(PROFESSIONS) do
+		if src:find(p, 1, true) then return p end
+	end
+	return L["Crafted"]
+end
+
+function D.BuildFarmChecklist(classToken, specKey, bracket, filterMode, hideOwned, favorites, equippedMap)
+	local eqMap = equippedMap or D.GetAllEquipped()
+	local mode = filterMode or "both" -- "both" | "bis" | "favorites"
+	local items = {}
+	local seen = {}
+
+	local function AddItem(slotKey, slotLabel, e, isFav)
+		if not e or not e.id or seen[e.id] then return end
+		seen[e.id] = true
+		local own = D.GetOwnership(e.id, eqMap)
+		items[#items + 1] = {
+			id = e.id,
+			slotKey = slotKey,
+			slotLabel = slotLabel or L["Gear"],
+			entry = e,
+			meta = D.GetItemMeta(e.id),
+			ownership = own,
+			isFavorite = isFav and true or false,
+		}
+	end
+
+	if mode == "both" or mode == "bis" then
+		for _, s in ipairs(D.SLOTS) do
+			if s.tracked then
+				local entries = D.GetSlotEntries(classToken, specKey, bracket, s.key)
+				if entries and entries[1] then
+					local top = entries[1]
+					AddItem(s.key, s.label, top, favorites and favorites[top.id] ~= nil)
+				end
+			end
+		end
+	end
+	if (mode == "both" or mode == "favorites") and favorites then
+		for itemID, info in pairs(favorites) do
+			if type(itemID) == "number" and not seen[itemID] then
+				local sk = type(info) == "table" and info.slot or nil
+				local sinfo = sk and D.SLOT_BY_KEY[sk]
+				local e = {
+					id = itemID,
+					r = "Favorite",
+					s = type(info) == "table" and info.src or "",
+					c = type(info) == "table" and info.cat or "world",
+					z = type(info) == "table" and info.zone or "",
+				}
+				-- Enrich from current bracket if present
+				if sk then
+					for _, cand in ipairs(D.GetSlotEntries(classToken, specKey, bracket, sk)) do
+						if cand.id == itemID then e = cand break end
+					end
+				end
+				AddItem(sk or "head", (sinfo and sinfo.label) or L["Favorite"], e, true)
+			end
+		end
+	end
+
+	local summary = { total = #items, equipped = 0, owned = 0, missing = 0 }
+	local buckets = {
+		instances = {},
+		vendors   = {},
+		crafted   = {},
+		other     = {},
+	}
+	local bucketMaps = {
+		instances = {},
+		vendors   = {},
+		crafted   = {},
+		other     = {},
+	}
+
+	local function AddToGroup(bucketKey, groupName, item)
+		local gname = (type(groupName) == "string" and groupName ~= "") and groupName or L["Other"]
+		local g = bucketMaps[bucketKey][gname]
+		if not g then
+			g = { name = gname, items = {} }
+			bucketMaps[bucketKey][gname] = g
+			buckets[bucketKey][#buckets[bucketKey] + 1] = g
+		end
+		g.items[#g.items + 1] = item
+	end
+
+	for _, it in ipairs(items) do
+		if it.ownership == "equipped" then
+			summary.equipped = summary.equipped + 1
+		elseif it.ownership == "owned" then
+			summary.owned = summary.owned + 1
+		else
+			summary.missing = summary.missing + 1
+		end
+		if not (hideOwned and it.ownership ~= "missing") then
+			local c = it.entry.c or "world"
+			if c == "raid" or c == "dungeon" then
+				AddToGroup("instances", it.entry.z or it.entry.npc or L["Dungeon / Raid"], it)
+			elseif c == "vendor" then
+				local grp = (it.entry.npc and it.entry.npc ~= "" and it.entry.z and it.entry.z ~= "" and (it.entry.npc .. ", " .. it.entry.z))
+					or (it.entry.npc and it.entry.npc ~= "" and it.entry.npc)
+					or (it.entry.z and it.entry.z ~= "" and it.entry.z)
+					or L["Vendors & Reputation"]
+				AddToGroup("vendors", grp, it)
+			elseif c == "crafted" then
+				AddToGroup("crafted", DetectProfession(it.entry.s), it)
+			elseif c == "quest" then
+				AddToGroup("other", (it.entry.z and it.entry.z ~= "" and (L["Quest"] .. " - " .. it.entry.z)) or L["Quests"], it)
+			else
+				AddToGroup("other", (it.entry.npc and it.entry.npc ~= "" and it.entry.npc) or (it.entry.z and it.entry.z ~= "" and it.entry.z) or L["World Drop / Rare"], it)
+			end
+		end
+	end
+
+	for _, list in pairs(buckets) do
+		table.sort(list, function(a, b)
+			if #a.items ~= #b.items then return #a.items > #b.items end
+			return a.name < b.name
+		end)
+	end
+
+	return { summary = summary, buckets = buckets }
+end

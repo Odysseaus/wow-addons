@@ -1,4 +1,4 @@
--- Unit tests for Valhalla Character Gear Tracker (1.2.125, Phase 1)
+-- Unit tests for Valhalla Character Gear Tracker (1.2.126, Phase 1)
 -- Covers: GearBiS.lua integrity, Gear/Data.lua ownership & slot status,
 -- Gear/Core.lua per-character Favorites & /vgear diag, Gear/View.lua rendering
 -- and 3D model fallback (DressUpModel -> PlayerModel), and tab/TOC wiring.
@@ -29,7 +29,7 @@ end
 print("== 1. TOC registration, syntax, and guardrails")
 local toc = ReadFile("Valhalla/Valhalla.toc")
 ok(toc ~= nil, "Valhalla.toc readable")
-ok(toc:find("## Version: 1.2.125", 1, true) ~= nil, "TOC version is 1.2.125")
+ok(toc:find("## Version: 1.2.126", 1, true) ~= nil, "TOC version is 1.2.126")
 local pBis = toc:find("Data\\Forever\\GearBiS.lua", 1, true)
 local pData = toc:find("Gear\\Data.lua", 1, true)
 local pCore = toc:find("Gear\\Core.lua", 1, true)
@@ -43,6 +43,7 @@ local gearFiles = {
 	"Valhalla/Gear/Data.lua",
 	"Valhalla/Gear/Core.lua",
 	"Valhalla/Gear/View.lua",
+	"Valhalla/Gear/Phase2Views.lua",
 }
 local badPhrase, badQuestAPI, syntaxErr = false, false, nil
 for _, fp in ipairs(gearFiles) do
@@ -56,7 +57,7 @@ for _, fp in ipairs(gearFiles) do
 		if src:find("SetSelectedQuest", 1, true) or src:find("SelectQuestLogEntry", 1, true) then badQuestAPI = fp end
 	end
 end
-ok(syntaxErr == nil, "all 4 Gear Lua files compile cleanly under Lua 5.1", syntaxErr)
+ok(syntaxErr == nil, "all 5 Gear Lua files compile cleanly under Lua 5.1", syntaxErr)
 ok(badPhrase == false, "no forbidden phrase in any Gear file", badPhrase)
 ok(badQuestAPI == false, "no SetSelectedQuest or SelectQuestLogEntry calls in any Gear file", badQuestAPI)
 
@@ -390,7 +391,7 @@ ok(view2 ~= nil and G.modelFrameType == "PlayerModel" and view2.model._unit == "
 
 
 --------------------------------------------------------------------------------
--- 6. (1.2.125) Real addon load: the real Core.lua from the TOC, every TOC file in order,
+-- 6. (1.2.126) Real addon load: the real Core.lua from the TOC, every TOC file in order,
 --    login (InitDB + EnableModules), then clicking the Gear Tracker tab in both looks.
 --    Catches calls to ns methods that don't exist (1.2.124: ns:RegisterModule) and nil upvalues.
 --------------------------------------------------------------------------------
@@ -399,7 +400,7 @@ do
 	local chunk, serr = loadfile("tests/investments/stubs.lua")
 	ok(chunk ~= nil, "investments stubs load", serr)
 	chunk()
-	C_AddOns = C_AddOns or { GetAddOnMetadata = function() return "1.2.125" end }
+	C_AddOns = C_AddOns or { GetAddOnMetadata = function() return "1.2.126" end }
 	debugprofilestop = debugprofilestop or function() return 0 end
 	SlashCmdList = SlashCmdList or {}
 	DEFAULT_CHAT_FRAME = DEFAULT_CHAT_FRAME or { AddMessage = function() end }
@@ -428,7 +429,7 @@ do
 	end
 	ok(LoadError("Core.lua") == nil, "real Core.lua runs", LoadError("Core.lua"))
 	ok(type(rns.NewModule) == "function" and rns.RegisterModule == nil, "real Core.lua has ns:NewModule and no ns:RegisterModule")
-	for _, f in ipairs({ "Data/Forever/GearBiS.lua", "Gear/Data.lua", "Gear/Core.lua", "Gear/View.lua", "Investments/Tabs.lua", "Init.lua" }) do
+	for _, f in ipairs({ "Data/Forever/GearBiS.lua", "Gear/Data.lua", "Gear/Core.lua", "Gear/View.lua", "Gear/Phase2Views.lua", "Investments/Tabs.lua", "Init.lua" }) do
 		ok(LoadError(f) == nil, f .. " runs without error in the real load order", LoadError(f))
 	end
 	ok(rns.modules and type(rns.modules.gear) == "table", "gear module registered through ns:NewModule")
@@ -543,6 +544,195 @@ do
 		ok(iv and iv:IsShown() and (not gv or not gv:IsShown()), "Investments opens again afterwards")
 	end
 	ok(#handlerErrs == 0, "no errors reached the error handler", table.concat(handlerErrs, " | "))
+end
+
+
+--------------------------------------------------------------------------------
+-- 7. (1.2.126) Phase 2: Mockup Builder, Stat Diff, Loadouts, Where to Farm, Layout bounds
+--------------------------------------------------------------------------------
+print("== 7. Phase 2: Mockup Builder, Where to Farm, and Check 5 layout bounds")
+do
+	local chunk = assert(loadfile("tests/investments/stubs.lua"))
+	chunk()
+	C_AddOns = C_AddOns or { GetAddOnMetadata = function() return "1.2.126" end }
+	debugprofilestop = debugprofilestop or function() return 0 end
+	SlashCmdList = SlashCmdList or {}
+	DEFAULT_CHAT_FRAME = DEFAULT_CHAT_FRAME or { AddMessage = function() end }
+	function UnitClass() return "Warrior", "WARRIOR" end
+	function UnitLevel() return 60 end
+
+	local slotIds = {
+		HeadSlot = 1, NeckSlot = 2, ShoulderSlot = 3, BackSlot = 15, ChestSlot = 5,
+		WristSlot = 9, HandsSlot = 10, WaistSlot = 6, LegsSlot = 7, FeetSlot = 8,
+		Finger0Slot = 11, Finger1Slot = 12, Trinket0Slot = 13, Trinket1Slot = 14,
+		MainHandSlot = 16, SecondaryHandSlot = 17, RangedSlot = 18,
+		ShirtSlot = 4, TabardSlot = 19,
+	}
+	local eqLinks = {}
+	local itemStats = {}
+	local tryOnCalls = {}
+	local dressCalls = 0
+	function _G.GetInventorySlotInfo(n) return slotIds[n], "Interface\\Buttons\\UI-Quickslot2" end
+	function _G.GetInventoryItemLink(u, sid) return u == "player" and eqLinks[sid] or nil end
+	function _G.IsEquippedItem(id)
+		for _, l in pairs(eqLinks) do if tonumber(l:match("item:(%d+)")) == id then return true end end
+		return false
+	end
+	local origCreateFrame = CreateFrame
+	function _G.CreateFrame(kind, name, parent, template)
+		local f = origCreateFrame(kind, name, parent, template)
+		if kind == "DressUpModel" or kind == "PlayerModel" then
+			function f:SetUnit(u) self._unit = u end
+			function f:Dress() dressCalls = dressCalls + 1 end
+			if kind == "DressUpModel" then
+				function f:TryOn(link) tryOnCalls[#tryOnCalls + 1] = link end
+			end
+		end
+		function f:SetTextInsets(...) end
+		function f:SetMaxLines(n) self._maxLines = n end
+		function f:SetVerticalScroll(v) self._vscroll = v end
+		function f:GetVerticalScroll() return self._vscroll or 0 end
+		function f:GetVerticalScrollRange() return 200 end
+		function f:SetScrollChild(c) self._scrollChild = c end
+		function f:HighlightText() end
+		return f
+	end
+
+	local toc = {}
+	for line in io.lines("Valhalla/Valhalla.toc") do
+		local f = line:gsub("%s+$", "")
+		if f ~= "" and not f:match("^#") and not f:find("AllowLoadTextLocale") and not f:find("%.xml$") then
+			toc[#toc + 1] = (f:gsub("\\", "/"))
+		end
+	end
+	ValhallaDB, ValhallaCharDB, ValhallaInvestDB = nil, nil, nil
+	local rns = {}
+	for _, f in ipairs(toc) do
+		local c = loadfile("Valhalla/" .. f)
+		if c then pcall(c, "Valhalla", rns) end
+	end
+	pcall(rns.InitDB, rns)
+	pcall(rns.EnableModules, rns)
+
+	local GD = rns.GearData
+	local GG = rns.Gear
+	GG.SetSelection("WARRIOR", "arms", "phase1")
+	local headBiS = GD.GetSlotEntries("WARRIOR", "arms", "phase1", "head")[1].id
+	local neckBiS = GD.GetSlotEntries("WARRIOR", "arms", "phase1", "neck")[1].id
+	local eqHeadId = 10001
+	eqLinks[1] = "|cff0070dd|Hitem:" .. eqHeadId .. "::::::::60:::::::|h[Old Helm]|h|r"
+
+	-- Mock raw item stats (C_Item.GetItemStats)
+	itemStats[eqHeadId] = { ITEM_MOD_STRENGTH_SHORT = 10, ITEM_MOD_STAMINA_SHORT = 20 }
+	itemStats[headBiS]  = { ITEM_MOD_STRENGTH_SHORT = 25, ITEM_MOD_STAMINA_SHORT = 15, ITEM_MOD_CRIT_RATING_SHORT = 2 }
+	C_Item.GetItemStats = function(link)
+		local id = tonumber(tostring(link):match("item:(%d+)"))
+		return id and itemStats[id] or nil
+	end
+	local origGetItemCount = C_Item.GetItemCount
+	local ownedBag = { [neckBiS] = 1 }
+	C_Item.GetItemCount = function(id) return ownedBag[id] or 0 end
+
+	-- 7a. Raw stat diff math
+	GG.ResetMockup()
+	GG.SetMockupSlot("head", headBiS)
+	local diff = GD.ComputeStatDiff(GG.GetMockupSlots(), GD.GetAllEquipped())
+	local byKey = {}
+	for _, r in ipairs(diff.rows) do byKey[r.key] = r end
+	ok(byKey.ITEM_MOD_STRENGTH_SHORT and byKey.ITEM_MOD_STRENGTH_SHORT.delta == 15, "Stat diff: Strength +15", byKey.ITEM_MOD_STRENGTH_SHORT and byKey.ITEM_MOD_STRENGTH_SHORT.delta)
+	ok(byKey.ITEM_MOD_STAMINA_SHORT and byKey.ITEM_MOD_STAMINA_SHORT.delta == -5, "Stat diff: Stamina -5", byKey.ITEM_MOD_STAMINA_SHORT and byKey.ITEM_MOD_STAMINA_SHORT.delta)
+	ok(byKey.ITEM_MOD_CRIT_RATING_SHORT and byKey.ITEM_MOD_CRIT_RATING_SHORT.delta == 2, "Stat diff: Crit +2", byKey.ITEM_MOD_CRIT_RATING_SHORT and byKey.ITEM_MOD_CRIT_RATING_SHORT.delta)
+
+	-- 7b. Start from BiS, Start from equipped, Save / Load / Rename / Delete Loadouts
+	GG.StartMockupFromBiS()
+	ok(GG.GetMockupSlots().head == headBiS and GG.GetMockupSlots().neck == neckBiS, "StartMockupFromBiS populates tracked BiS slots")
+	local lo = GG.SaveLoadout("Phase 1 Arms")
+	ok(lo and lo.name == "Phase 1 Arms" and #ValhallaCharDB.gear.loadouts == 1, "SaveLoadout persists per-character loadout in ValhallaCharDB.gear.loadouts")
+	ok(GG.RenameLoadout(lo.id, "Arms Raid Set") and ValhallaCharDB.gear.loadouts[1].name == "Arms Raid Set", "RenameLoadout updates saved loadout name")
+	GG.StartMockupFromEquipped()
+	ok(next(GG.GetMockupSlots()) == nil, "StartMockupFromEquipped clears mockup overrides")
+	GG.LoadLoadout(lo.id)
+	ok(GG.GetMockupSlots().head == headBiS, "LoadLoadout restores saved mockup slots")
+	ok(GG.DeleteLoadout(lo.id) and #ValhallaCharDB.gear.loadouts == 0, "DeleteLoadout removes loadout")
+
+	-- 7c. Where to Farm grouping & Hide owned filter
+	GG.ToggleFavorite(neckBiS, "neck")
+	local farmBoth = GD.BuildFarmChecklist("WARRIOR", "arms", "phase1", "both", false, GG.GetFavorites(), GD.GetAllEquipped())
+	ok(farmBoth.summary.total >= 10 and farmBoth.summary.owned >= 1 and farmBoth.summary.missing >= 1,
+		"Where to Farm summary counts tracked/owned/missing",
+		string.format("tot=%d eq=%d own=%d miss=%d", farmBoth.summary.total, farmBoth.summary.equipped, farmBoth.summary.owned, farmBoth.summary.missing))
+	local totalBuckets = #farmBoth.buckets.instances + #farmBoth.buckets.vendors + #farmBoth.buckets.crafted + #farmBoth.buckets.other
+	ok(totalBuckets >= 2, "Where to Farm groups items across source categories", totalBuckets)
+
+	local farmHidden = GD.BuildFarmChecklist("WARRIOR", "arms", "phase1", "both", true, GG.GetFavorites(), GD.GetAllEquipped())
+	local shownWithHide = 0
+	for _, b in pairs(farmHidden.buckets) do
+		for _, g in ipairs(b) do shownWithHide = shownWithHide + #g.items end
+	end
+	ok(shownWithHide == farmHidden.summary.missing, "Hide owned shows only missing items", shownWithHide .. " vs " .. farmHidden.summary.missing)
+
+	local farmFavOnly = GD.BuildFarmChecklist("WARRIOR", "arms", "phase1", "favorites", false, GG.GetFavorites(), GD.GetAllEquipped())
+	ok(farmFavOnly.summary.total == 1, "Favorites only filter includes only favorited items", farmFavOnly.summary.total)
+
+	-- 7d. Full UI interactions: Try on in Mockup, Mockup Builder UI, Where to Farm UI, and Layout bounds
+	local inv = rns:GetModule("invest")
+	pcall(inv.I.Start)
+	W.RunTimers()
+	local T = inv.I.Tabs
+	WorldMapFrame:Show()
+	T.Select("gear")
+	local gv = T.Views().gear
+	local root = gv and gv.page
+	ok(root ~= nil, "Gear Tracker root built")
+
+	-- Layout bounds checks (Check 5 fixes):
+	-- subBar top = -10, height = 28 -> ends at -38; content top = -50 -> 12px clear gap (no border overlap!)
+	local subTop = root.subBar._points[1][3]
+	local subH = root.subBar:GetHeight()
+	local contentTop = root.content._points[1][3]
+	ok(math.abs(contentTop) >= math.abs(subTop) + subH + 10,
+		"Check 5 layout: >=10px clear gap between sub-tab bar and content frames",
+		string.format("subEnd=%d contentTop=%d", math.abs(subTop) + subH, math.abs(contentTop)))
+	-- Check sub-tab buttons do not overlap each other horizontally
+	local b1x = root.subButtons[1]._points[1][2]
+	local b2x = root.subButtons[2]._points[1][2]
+	local b3x = root.subButtons[3]._points[1][2]
+	local bw = root.subButtons[1]:GetWidth()
+	ok(b2x >= b1x + bw + 8 and b3x >= b2x + bw + 8,
+		"Check 5 layout: sub-tab buttons spaced with >=8px non-overlapping gaps",
+		string.format("x=%d,%d,%d w=%d", b1x, b2x, b3x, bw))
+	-- Bottom-right eqCard height >= 120 and farmCard leaves >=10px gap above eqCard
+	local eqH = root.eqCard:GetHeight()
+	local farmBot = root.farmCard._points[3][5]
+	ok(eqH >= 120 and farmBot >= eqH + 10,
+		"Check 5 layout: bottom-right Equipped/Legend card expanded with >=10px gap below Farm card",
+		string.format("eqH=%d farmBot=%d", eqH, farmBot))
+
+	-- Click "Try on in Mockup" from Character Gear -> slots item & switches to Mockup Builder
+	tryOnCalls = {}
+	dressCalls = 0
+	W.Click(root.detTryBtn)
+	ok(root.activeSub == "mockup" and root.subViews.mockup:IsShown(), "Try on in Mockup switches to Mockup Builder sub-tab")
+	ok(dressCalls >= 1 and #tryOnCalls >= 1, "Mockup Builder calls Dress() and TryOn() on 3D character model", string.format("dress=%d tryOn=%d", dressCalls, #tryOnCalls))
+
+	local mp = root.subViews.mockup
+	W.Click(mp.fromBisBtn)
+	ok(GG.GetMockupSlots().head == headBiS, "Mockup Builder 'Start from BiS list' button works")
+	W.Click(mp.clearSlotBtn)
+	ok(GG.GetMockupSlots()[mp.selectedSlot] == nil, "Mockup Builder 'Use equipped' clears selected slot")
+	W.Click(mp.fromEqBtn)
+	ok(next(GG.GetMockupSlots()) == nil, "Mockup Builder 'Start from equipped' clears mockup")
+
+	-- Switch to Where to Farm sub-tab & toggle Hide owned
+	W.Click(root.subButtons[3])
+	local fp = root.subViews.farm
+	ok(root.activeSub == "farm" and fp and fp:IsShown(), "Where to Farm sub-tab builds and renders cleanly")
+	W.Click(fp.hideOwnedBtn)
+	ok(GG.GetFarmHideOwned() == true, "Where to Farm 'Hide owned' toggles state")
+	W.Click(fp.hideOwnedBtn)
+	ok(GG.GetFarmHideOwned() == false, "Where to Farm 'Hide owned' toggles back off")
+
+	C_Item.GetItemCount = origGetItemCount
 end
 
 print(string.format("\nGear Tracker tests: %d passed, %d failed", pass, fail))

@@ -4,6 +4,10 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.126", date = "2026-12-20", heads = { [1] = "Added", [2] = "Changed", }, items = {
+		"|cff6e2c0aCharacter Gear Tracker (Phase 2)|r: added the Mockup Builder sub-tab (try on Wowhead Forever items on your 3D character preview, compare raw item stats vs equipped via GetItemStats, search slot candidates, and save/load/rename/delete per-character loadouts in ValhallaCharDB.gear.loadouts) and the Where to Farm grouped checklist (Dungeon & Raid Runs, Vendors/Currency/Reputation, Crafted, and Quests/World Drops with BiS/Favorites filter and Hide owned toggle). Added a Try on in Mockup button to Character Gear.",
+		"|cff6e2c0aGear Tracker layout polish|r: increased spacing and frame levels on sub-tabs and action buttons so panel borders never overlap buttons, and opened up padding and wrapping in the bottom-right Equipped / Legend card.",
+	} },
 	{ version = "1.2.125", date = "2026-12-20", heads = { [1] = "Fixed", }, items = {
 		"|cff6e2c0aGear Tracker|r: fixed a Lua error on /reload (attempt to call a nil value in Gear/Core.lua) that stopped the Gear Tracker module from starting, and the follow-on error when clicking the Gear Tracker tab. Gear Tracker now opens with its character preview, gear slots, BiS lists and Where to Find / Farm card. Switching to Gear Tracker now hides the Investments view first, and a view that fails to build can no longer stay shown over another tab.",
 	} },

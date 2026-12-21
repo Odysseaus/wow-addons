@@ -114,6 +114,159 @@ function G.ToggleFavorite(itemID, slotKey, entry)
 	return true
 end
 
+-- Phase 2: Mockup Builder state, Saved Loadouts, and Where to Farm prefs
+local mockupSlots = {}
+local activeLoadoutId = nil
+
+function G.GetMockupSlots()
+	return mockupSlots
+end
+
+function G.GetActiveLoadoutID()
+	return activeLoadoutId
+end
+
+function G.SetMockupSlot(slotKey, itemID)
+	if not slotKey then return end
+	if itemID and tonumber(itemID) then
+		mockupSlots[slotKey] = tonumber(itemID)
+	else
+		mockupSlots[slotKey] = nil
+	end
+	Notify()
+end
+
+function G.ClearMockupSlot(slotKey)
+	if not slotKey then return end
+	mockupSlots[slotKey] = nil
+	Notify()
+end
+
+function G.ResetMockup()
+	for k in pairs(mockupSlots) do mockupSlots[k] = nil end
+	activeLoadoutId = nil
+	Notify()
+end
+
+function G.StartMockupFromEquipped()
+	G.ResetMockup()
+end
+
+function G.StartMockupFromBiS()
+	local cls, spec, bracket = G.GetSelection()
+	for k in pairs(mockupSlots) do mockupSlots[k] = nil end
+	for _, s in ipairs(D.SLOTS) do
+		if s.tracked then
+			local entries = D.GetSlotEntries(cls, spec, bracket, s.key)
+			if entries and entries[1] and entries[1].id then
+				mockupSlots[s.key] = entries[1].id
+			end
+		end
+	end
+	activeLoadoutId = nil
+	Notify()
+	return mockupSlots
+end
+
+function G.GetLoadouts()
+	local db = G.DB()
+	if type(db.loadouts) ~= "table" then db.loadouts = {} end
+	return db.loadouts
+end
+
+function G.SaveLoadout(name)
+	local list = G.GetLoadouts()
+	local cls, spec, bracket = G.GetSelection()
+	local clean = type(name) == "string" and name:gsub("^%s+", ""):gsub("%s+$", "") or ""
+	if clean == "" then
+		clean = string.format("%s %d", L["Loadout"], #list + 1)
+	end
+	local copy = {}
+	local count = 0
+	for k, v in pairs(mockupSlots) do
+		if type(v) == "number" then copy[k] = v; count = count + 1 end
+	end
+	local id = "lo_" .. tostring((rawget(_G, "time") and time() or 0)) .. "_" .. tostring(#list + 1)
+	local rec = {
+		id = id,
+		name = clean,
+		class = cls,
+		spec = spec,
+		bracket = bracket,
+		slots = copy,
+		count = count,
+	}
+	list[#list + 1] = rec
+	activeLoadoutId = id
+	Notify()
+	return rec
+end
+
+function G.LoadLoadout(id)
+	local list = G.GetLoadouts()
+	for _, rec in ipairs(list) do
+		if rec.id == id then
+			for k in pairs(mockupSlots) do mockupSlots[k] = nil end
+			if type(rec.slots) == "table" then
+				for k, v in pairs(rec.slots) do mockupSlots[k] = v end
+			end
+			activeLoadoutId = rec.id
+			if rec.class then G.SetSelection(rec.class, rec.spec, rec.bracket) else Notify() end
+			return rec
+		end
+	end
+	return nil
+end
+
+function G.RenameLoadout(id, newName)
+	local clean = type(newName) == "string" and newName:gsub("^%s+", ""):gsub("%s+$", "") or ""
+	if clean == "" then return false end
+	for _, rec in ipairs(G.GetLoadouts()) do
+		if rec.id == id then
+			rec.name = clean
+			Notify()
+			return true
+		end
+	end
+	return false
+end
+
+function G.DeleteLoadout(id)
+	local list = G.GetLoadouts()
+	for i, rec in ipairs(list) do
+		if rec.id == id then
+			table.remove(list, i)
+			if activeLoadoutId == id then activeLoadoutId = nil end
+			Notify()
+			return true
+		end
+	end
+	return false
+end
+
+function G.GetFarmFilter()
+	local f = G.DB().farmFilter
+	if f ~= "both" and f ~= "bis" and f ~= "favorites" then return "both" end
+	return f
+end
+
+function G.SetFarmFilter(mode)
+	if mode ~= "both" and mode ~= "bis" and mode ~= "favorites" then mode = "both" end
+	G.DB().farmFilter = mode
+	Notify()
+	return mode
+end
+
+function G.GetFarmHideOwned()
+	return G.DB().farmHideOwned == true
+end
+
+function G.SetFarmHideOwned(on)
+	G.DB().farmHideOwned = on and true or false
+	Notify()
+	return G.DB().farmHideOwned
+end
+
 function G.BuildDiag()
 	local cls, spec, bracket = G.GetSelection()
 	local eq = D.GetAllEquipped()
