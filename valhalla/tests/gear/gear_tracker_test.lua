@@ -29,7 +29,7 @@ end
 print("== 1. TOC registration, syntax, and guardrails")
 local toc = ReadFile("Valhalla/Valhalla.toc")
 ok(toc ~= nil, "Valhalla.toc readable")
-ok(toc:find("## Version: 1.2.128", 1, true) ~= nil, "TOC version is 1.2.128")
+ok(toc:find("## Version: 1.2.129", 1, true) ~= nil, "TOC version is 1.2.129")
 local pBis = toc:find("Data\\Forever\\GearBiS.lua", 1, true)
 local pData = toc:find("Gear\\Data.lua", 1, true)
 local pCore = toc:find("Gear\\Core.lua", 1, true)
@@ -1032,7 +1032,7 @@ do
 	local tocSrc = ReadFile("Valhalla/Valhalla.toc")
 	local pC, pT, pV = tocSrc:find("Gear\\Core.lua", 1, true), tocSrc:find("Gear\\Tooltip.lua", 1, true), tocSrc:find("Gear\\View.lua", 1, true)
 	ok(pC and pT and pV and pC < pT and pT < pV, "TOC loads Gear\\Tooltip.lua right after Gear\\Core.lua")
-	ok(tocSrc:find("## Version: 1.2.128", 1, true) ~= nil, "TOC version is 1.2.128")
+	ok(tocSrc:find("## Version: 1.2.129", 1, true) ~= nil, "TOC version is 1.2.129")
 	ok(ReadFile("Valhalla/Data/Forever/Changelog.lua"):find('version = "1.2.128"', 1, true) ~= nil, "changelog has 1.2.128")
 	pcall(rns.InitDB, rns)
 	pcall(rns.EnableModules, rns)
@@ -1374,6 +1374,262 @@ do
 
 	-- guardrails
 	for _, f in ipairs({ "Gear/Tooltip.lua", "Gear/Core.lua", "Gear/View.lua", "Investments/Views.lua", "Data/Forever/GearSets.lua" }) do
+		local src = ReadFile("Valhalla/" .. f)
+		ok(src and not src:lower():find("paper doll", 1, true) and not src:find("SetSelectedQuest", 1, true) and not src:find("SelectQuestLogEntry", 1, true),
+			f .. ": no forbidden phrase or quest selection call")
+	end
+end
+
+
+--------------------------------------------------------------------------------
+-- 10. (1.2.129) Shift-click item linking into chat across Gear Tracker
+--------------------------------------------------------------------------------
+print("== 10. (1.2.129) Shift-click item linking into chat across Gear Tracker")
+do
+	local chunk = assert(loadfile("tests/investments/stubs.lua"))
+	chunk()
+	C_AddOns = C_AddOns or { GetAddOnMetadata = function() return "1.2.129" end }
+	debugprofilestop = debugprofilestop or function() return 0 end
+	SlashCmdList = SlashCmdList or {}
+	DEFAULT_CHAT_FRAME = DEFAULT_CHAT_FRAME or { AddMessage = function() end }
+	tinsert = tinsert or table.insert
+	bit = bit or { band = function() return 0 end, bor = function() return 0 end }
+	StaticPopupDialogs = StaticPopupDialogs or {}
+	function UnitClass() return "Druid", "DRUID" end
+	function UnitLevel() return 60 end
+
+	-- chat link capture
+	local shift, chatOpen, inserted, handled = false, true, {}, {}
+	IsShiftKeyDown = function() return shift end
+	IsModifiedClick = function(action) return action == "CHATLINK" and shift end
+	ChatFrameUtil = { InsertLink = function(link) if chatOpen then inserted[#inserted + 1] = link; return true end return false end }
+	ChatEdit_InsertLink = nil
+	HandleModifiedItemClick = function(link) handled[#handled + 1] = link; return false end
+	local function Reset() inserted, handled = {}, {} end
+
+	-- equipped gear: head slot has Wildheart Cowl
+	local eqLinks = { [1] = "|cffa335ee|Hitem:16720::::::::60:::::|h[Wildheart Cowl]|h|r" }
+	GetInventoryItemLink = function(u, sid) return u == "player" and eqLinks[sid] or nil end
+	IsEquippedItem = function(id)
+		for _, l in pairs(eqLinks) do if tonumber(l:match("item:(%d+)")) == id then return true end end
+		return false
+	end
+	local names = { [16720] = { "Wildheart Cowl", 3 }, [226792] = { "Feralheart Cap", 4 } }
+	C_Item = C_Item or {}
+	local uncached = {}
+	C_Item.GetItemInfo = function(x)
+		local id = tonumber(x) or (type(x) == "string" and tonumber(x:match("item:(%d+)")))
+		if not id or uncached[id] or id == 999999999 then return nil end
+		local m = names[id]
+		local q = m and m[2] or 3
+		local hex = ({ [2] = "ff1eff00", [3] = "ff0070dd", [4] = "ffa335ee" })[q]
+		return (m and m[1]) or ("Item " .. id), "|c" .. hex .. "|Hitem:" .. id .. "::::::::60:::::|h[" .. ((m and m[1]) or ("Item " .. id)) .. "]|h|r", q, 60
+	end
+	GetItemInfo = C_Item.GetItemInfo
+
+	local toc = {}
+	for line in io.lines("Valhalla/Valhalla.toc") do
+		local f = line:gsub("%s+$", "")
+		if f ~= "" and not f:match("^#") and not f:find("AllowLoadTextLocale") and not f:find("%.xml$") then toc[#toc + 1] = (f:gsub("\\", "/")) end
+	end
+	local rns, errs = {}, {}
+	for _, f in ipairs(toc) do
+		local c, e = loadfile("Valhalla/" .. f)
+		if not c then errs[#errs + 1] = f .. ": " .. tostring(e)
+		else local good, err = pcall(c, "Valhalla", rns); if not good then errs[#errs + 1] = f .. ": " .. tostring(err) end end
+	end
+	ok(#errs == 0, "full TOC load order runs without error", table.concat(errs, " | "))
+	ok(ReadFile("Valhalla/Valhalla.toc"):find("## Version: 1.2.129", 1, true) ~= nil, "TOC version is 1.2.129")
+	ok(ReadFile("Valhalla/Data/Forever/Changelog.lua"):find('version = "1.2.129"', 1, true) ~= nil, "changelog has 1.2.129")
+	pcall(rns.InitDB, rns)
+	pcall(rns.EnableModules, rns)
+	local D = rns.GearData
+	ok(type(D.GetItemChatLink) == "function" and type(D.HandleItemModifiedClick) == "function", "D.GetItemChatLink and D.HandleItemModifiedClick exist")
+
+	-- GetItemChatLink
+	local fb = "|cffa335ee|Hitem:16720::::::::60:::::|h[Wildheart Cowl]|h|r"
+	ok(D.GetItemChatLink(16720, fb) == fb, "GetItemChatLink uses a valid fallback hyperlink first")
+	local live = D.GetItemChatLink(16720, "item:16720")
+	ok(type(live) == "string" and live:find("|Hitem:16720", 1, true) ~= nil, "GetItemChatLink ignores a non-hyperlink fallback and uses the live item link", live)
+	uncached[226792] = true
+	local built = D.GetItemChatLink(226792)
+	local meta = rns.GearBiS.ITEMS[226792]
+	local hex = ({ [0] = "ff9d9d9d", [1] = "ffffffff", [2] = "ff1eff00", [3] = "ff0070dd", [4] = "ffa335ee", [5] = "ffff8000" })[meta.q]
+	ok(built == "|c" .. hex .. "|Hitem:226792::::::::|h[" .. meta.n .. "]|h|r", "GetItemChatLink builds a quality-colored link from bundled data for an uncached item", built)
+	ok(D.GetItemChatLink(999999999) == nil, "GetItemChatLink returns nil for an unknown uncached item")
+	ok(D.LINK_QUALITY_HEX[0] == "ff9d9d9d" and D.LINK_QUALITY_HEX[1] == "ffffffff" and D.LINK_QUALITY_HEX[2] == "ff1eff00"
+		and D.LINK_QUALITY_HEX[3] == "ff0070dd" and D.LINK_QUALITY_HEX[4] == "ffa335ee" and D.LINK_QUALITY_HEX[5] == "ffff8000",
+		"standard WoW quality colors 0..5")
+
+	-- HandleItemModifiedClick
+	shift = false; chatOpen = true; Reset()
+	ok(D.HandleItemModifiedClick(16720) == false and #inserted == 0, "no Shift: returns false and inserts nothing")
+	shift = true; Reset()
+	ok(D.HandleItemModifiedClick(16720) == true and #inserted == 1 and inserted[1]:find("|Hitem:16720", 1, true) ~= nil,
+		"Shift with chat open: link inserted, returns true", inserted[1])
+	chatOpen = false; Reset()
+	local okClosed, resClosed = pcall(D.HandleItemModifiedClick, 16720)
+	ok(okClosed and resClosed == true and #inserted == 0 and #handled == 1, "Shift with chat closed: no crash, falls back to HandleModifiedItemClick, still returns true", resClosed)
+	Reset()
+	local okUnk, resUnk = pcall(D.HandleItemModifiedClick, 999999999)
+	ok(okUnk and resUnk == true and #handled == 0, "Shift on an item with no link: no crash, returns true so nothing is selected", resUnk)
+	chatOpen = true; shift = false
+
+	-- Links.lua compatibility: the Valhalla box hook sits on the same InsertLink the helper calls
+	local linksSrc = ReadFile("Valhalla/Links.lua")
+	ok(linksSrc and linksSrc:find('hooksecurefunc(_G.ChatFrameUtil, "InsertLink"', 1, true) ~= nil, "Links.lua post-hooks ChatFrameUtil.InsertLink, so focused Valhalla boxes get the link too")
+
+	-- UI wiring
+	local inv = rns:GetModule("invest")
+	pcall(inv.I.Start)
+	W.RunTimers()
+	local Tabs = inv.I.Tabs
+	WorldMapFrame:Show()
+	local okG, eG = pcall(Tabs.Select, "gear")
+	local gv = Tabs.Views().gear
+	local root = gv and gv.page
+	ok(okG and root ~= nil, "Gear Tracker opens", eG)
+	rns.Gear.SetSelection("DRUID", "feral-dps", "preraid")
+	root:Refresh()
+
+	local function Click(f) return pcall(W.Click, f) end
+
+	-- 1. BiS / set slot table rows
+	local bisRow
+	for _, r in ipairs(root.bisRows or {}) do if r:IsShown() and r.entryID or (r:IsShown() and r.itemID) then bisRow = r break end end
+	if not bisRow then for _, r in ipairs(root.bisRows or {}) do if r:IsShown() then bisRow = r break end end end
+	ok(bisRow ~= nil, "a BiS list row is shown")
+	if bisRow then
+		root.selectedItemID = nil
+		shift = false; Reset(); Click(bisRow)
+		local normalSel = root.selectedItemID
+		ok(normalSel ~= nil and #inserted == 0, "BiS row normal click selects the item, no link", normalSel)
+		root.selectedItemID = nil
+		shift = true; Reset(); Click(bisRow)
+		ok(#inserted == 1 and root.selectedItemID == nil, "BiS row Shift-click links the item and does not select it", (#inserted) .. "/" .. tostring(root.selectedItemID))
+		shift = false
+	end
+
+	-- 2. missing rows
+	local missRow
+	for _, r in ipairs(root.missRows or {}) do if r:IsShown() then missRow = r break end end
+	ok(missRow ~= nil, "a missing-items row is shown")
+	if missRow then
+		root.selectedItemID = nil
+		shift = false; Reset(); Click(missRow)
+		ok(root.selectedItemID ~= nil and #inserted == 0, "missing row normal click jumps to the item", root.selectedItemID)
+		root.selectedItemID = nil
+		shift = true; Reset(); Click(missRow)
+		ok(#inserted == 1 and root.selectedItemID == nil, "missing row Shift-click links the item and does not jump", (#inserted) .. "/" .. tostring(root.selectedItemID))
+		shift = false
+	end
+
+	-- 3. equipped slot buttons
+	local head = root.slotButtons and root.slotButtons.head
+	ok(head ~= nil, "equipped Head slot button exists")
+	if head then
+		root.selectedSlot = "legs"
+		shift = false; Reset(); Click(head)
+		ok(root.selectedSlot == "head" and #inserted == 0, "slot button normal click selects the slot", root.selectedSlot)
+		root.selectedSlot = "legs"
+		shift = true; Reset(); Click(head)
+		ok(#inserted == 1 and inserted[1] == eqLinks[1] and root.selectedSlot == "legs", "slot button Shift-click links the equipped item and keeps the selection", tostring(inserted[1]) .. "/" .. tostring(root.selectedSlot))
+		local hands = root.slotButtons.hands
+		root.selectedSlot = "legs"
+		Reset(); Click(hands)
+		ok(#inserted == 0 and root.selectedSlot == "hands", "Shift-click on an empty equipped slot links nothing and selects the slot as usual", root.selectedSlot)
+		shift = false
+	end
+
+	-- 4 + 5. Mockup Builder
+	root.SelectSub("mockup")
+	local mk = root.subViews and root.subViews.mockup
+	ok(mk ~= nil, "Mockup Builder opens")
+	if mk then
+		local srow
+		for _, r in ipairs(mk.searchRows or mk.candidateRows or mk.candRows or {}) do if r:IsShown() then srow = r break end end
+		if not srow then
+			local namesFound = {}
+			for k, v in pairs(mk) do if type(v) == "table" and type(k) == "string" and k:lower():find("row") then namesFound[#namesFound + 1] = k end end
+			print("   mockup row tables: " .. table.concat(namesFound, ", "))
+		end
+		mk._testSearchRow = srow
+		local mslot = mk.slotButtons and (mk.slotButtons.head or mk.slotButtons.hands)
+		ok(mslot ~= nil, "Mockup Builder slot button exists")
+		if mslot then
+			rns.Gear.SetMockupSlot(mslot.slotKey, 226792)
+			mk:Refresh()
+			mk.selectedSlot = "legs"
+			shift = false; Reset(); Click(mslot)
+			ok(mk.selectedSlot == mslot.slotKey and #inserted == 0, "Mockup slot normal click selects the slot", mk.selectedSlot)
+			mk.selectedSlot = "legs"
+			shift = true; Reset(); Click(mslot)
+			ok(#inserted == 1 and inserted[1]:find("|Hitem:226792", 1, true) ~= nil and mk.selectedSlot == "legs",
+				"Mockup slot Shift-click links the mockup item (uncached: built link) and keeps the selection", tostring(inserted[1]) .. "/" .. tostring(mk.selectedSlot))
+			rns.Gear.ClearMockupSlot(mslot.slotKey)
+			mk:Refresh()
+			if mslot.slotKey == "head" then
+				Reset(); Click(mslot)
+				ok(#inserted == 1 and inserted[1] == eqLinks[1], "Mockup slot Shift-click with no mockup item links the equipped item", inserted[1])
+			end
+			shift = false
+		end
+	end
+
+	-- 6. Where to Farm
+	root.SelectSub("farm")
+	local farm = root.subViews and root.subViews.farm
+	ok(farm ~= nil, "Where to Farm opens")
+	if farm then
+		local frow
+		local lists = {}
+		for k, v in pairs(farm) do if type(v) == "table" and type(k) == "string" then lists[#lists + 1] = k end end
+		local function Scan(tbl, depth)
+			if depth > 3 or frow then return end
+			for _, v in pairs(tbl) do
+				if type(v) == "table" then
+					if v.itemID and v.GetScript and v:GetScript("OnClick") and v.IsShown and v:IsShown() then frow = v; return end
+				end
+			end
+			for _, v in pairs(tbl) do if type(v) == "table" and v ~= farm then Scan(v, depth + 1) end end
+		end
+		for _, col in ipairs({ farm.leftCol, farm.rightCol }) do
+			for _, r in ipairs((col and col.lines) or {}) do
+				if not frow and r:IsShown() and r.icon and r.icon:IsShown() and r:GetScript("OnClick") then frow = r end
+			end
+		end
+		if not frow then print("   farm tables: " .. table.concat(lists, ", ")) end
+		ok(frow ~= nil, "a Where to Farm item row is shown")
+		if frow then
+			root.selectedItemID = nil
+			shift = false; Reset(); Click(frow)
+			ok(root.activeSub == "gear" and root.selectedItemID ~= nil and #inserted == 0, "farm row normal click jumps to Character Gear", tostring(root.activeSub) .. "/" .. tostring(root.selectedItemID))
+			root.SelectSub("farm")
+			root.selectedItemID = nil
+			shift = true; Reset(); Click(frow)
+			ok(#inserted == 1 and root.activeSub == "farm" and root.selectedItemID == nil, "farm row Shift-click links the item and stays on Where to Farm", (#inserted) .. "/" .. tostring(root.activeSub))
+			shift = false
+		end
+	end
+
+	-- Mockup Builder search result rows
+	root.SelectSub("mockup")
+	if mk then
+		local crow
+		for _, r in ipairs(mk.candRows or {}) do if r:IsShown() then crow = r break end end
+		ok(crow ~= nil, "a Mockup Builder search result row is shown", mk.candRows and #mk.candRows)
+		if crow then
+			mk.selectedCandidateID = nil
+			shift = false; Reset(); Click(crow)
+			ok(mk.selectedCandidateID ~= nil and #inserted == 0, "search row normal click selects the candidate", mk.selectedCandidateID)
+			mk.selectedCandidateID = nil
+			shift = true; Reset(); Click(crow)
+			ok(#inserted == 1 and mk.selectedCandidateID == nil, "search row Shift-click links the item and does not select it", (#inserted) .. "/" .. tostring(mk.selectedCandidateID))
+			shift = false
+		end
+	end
+
+	for _, f in ipairs({ "Gear/Data.lua", "Gear/View.lua", "Gear/Phase2Views.lua" }) do
 		local src = ReadFile("Valhalla/" .. f)
 		ok(src and not src:lower():find("paper doll", 1, true) and not src:find("SetSelectedQuest", 1, true) and not src:find("SelectQuestLogEntry", 1, true),
 			f .. ": no forbidden phrase or quest selection call")
