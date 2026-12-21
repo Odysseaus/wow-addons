@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.125", date = "2026-12-20", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aGear Tracker|r: fixed a Lua error on /reload (attempt to call a nil value in Gear/Core.lua) that stopped the Gear Tracker module from starting, and the follow-on error when clicking the Gear Tracker tab. Gear Tracker now opens with its character preview, gear slots, BiS lists and Where to Find / Farm card. Switching to Gear Tracker now hides the Investments view first, and a view that fails to build can no longer stay shown over another tab.",
+	} },
 	{ version = "1.2.124", date = "2026-12-20", heads = { [1] = "Added", [2] = "Changed", }, items = {
 		"|cff6e2c0aCharacter Gear Tracker (Phase 1)|r: replaces the Talents placeholder tab with Gear Tracker, showing the gear slots in the Character window around a 3D character preview, Wowhead Forever BiS lists for all 9 classes and 28 specs (Phase 1 Raid, Pre-raid, and Level 30 gearing), per-character Favorites, live equipped/owned status, a Where to Find / Farm detail card, and /vgear (/vgear diag).",
 		"|cff6e2c0aTabs & Investments|r: removed the unused Smart Vendor placeholder page from Investments (old saved want-list data is kept untouched) and restyled the 5-tab bottom bar in the Norse look.",

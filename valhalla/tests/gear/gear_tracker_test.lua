@@ -1,4 +1,4 @@
--- Unit tests for Valhalla Character Gear Tracker (1.2.124, Phase 1)
+-- Unit tests for Valhalla Character Gear Tracker (1.2.125, Phase 1)
 -- Covers: GearBiS.lua integrity, Gear/Data.lua ownership & slot status,
 -- Gear/Core.lua per-character Favorites & /vgear diag, Gear/View.lua rendering
 -- and 3D model fallback (DressUpModel -> PlayerModel), and tab/TOC wiring.
@@ -29,7 +29,7 @@ end
 print("== 1. TOC registration, syntax, and guardrails")
 local toc = ReadFile("Valhalla/Valhalla.toc")
 ok(toc ~= nil, "Valhalla.toc readable")
-ok(toc:find("## Version: 1.2.124", 1, true) ~= nil, "TOC version is 1.2.124")
+ok(toc:find("## Version: 1.2.125", 1, true) ~= nil, "TOC version is 1.2.125")
 local pBis = toc:find("Data\\Forever\\GearBiS.lua", 1, true)
 local pData = toc:find("Gear\\Data.lua", 1, true)
 local pCore = toc:find("Gear\\Core.lua", 1, true)
@@ -67,7 +67,7 @@ print("== 2. Wowhead Forever GearBiS.lua data integrity")
 local ns = {
 	L = setmetatable({}, { __index = function(_, k) return k end }),
 	modules = {},
-	RegisterModule = function(self, key, mod) self.modules[key] = mod end,
+	NewModule = function(self, key, spec) local m = spec or {} m.key = key m.defaults = m.defaults or {} self.modules[key] = m return m end,
 	Print = function(self, fmt, ...) end,
 	GetModule = function(self, key) return self.modules[key] end,
 }
@@ -387,6 +387,163 @@ local host2 = MakeWidget("Frame", "GearTestHost2")
 local view2 = ns.GearView.Build(host2)
 ok(view2 ~= nil and G.modelFrameType == "PlayerModel" and view2.model._unit == "player",
 	"GearView falls back cleanly to PlayerModel when DressUpModel errors", G.modelFrameType)
+
+
+--------------------------------------------------------------------------------
+-- 6. (1.2.125) Real addon load: the real Core.lua from the TOC, every TOC file in order,
+--    login (InitDB + EnableModules), then clicking the Gear Tracker tab in both looks.
+--    Catches calls to ns methods that don't exist (1.2.124: ns:RegisterModule) and nil upvalues.
+--------------------------------------------------------------------------------
+print("== 6. real Core.lua load sequence and Gear Tracker tab click")
+do
+	local chunk, serr = loadfile("tests/investments/stubs.lua")
+	ok(chunk ~= nil, "investments stubs load", serr)
+	chunk()
+	C_AddOns = C_AddOns or { GetAddOnMetadata = function() return "1.2.125" end }
+	debugprofilestop = debugprofilestop or function() return 0 end
+	SlashCmdList = SlashCmdList or {}
+	DEFAULT_CHAT_FRAME = DEFAULT_CHAT_FRAME or { AddMessage = function() end }
+	function UnitClass() return "Warrior", "WARRIOR" end
+	function UnitLevel() return 60 end
+
+	local toc = {}
+	for line in io.lines("Valhalla/Valhalla.toc") do
+		local f = line:gsub("%s+$", "")
+		if f ~= "" and not f:match("^#") and not f:find("AllowLoadTextLocale") and not f:find("%.xml$") then
+			toc[#toc + 1] = (f:gsub("\\", "/"))
+		end
+	end
+	local rns = {}
+	local loadErr = {}
+	for _, f in ipairs(toc) do
+		local c, e = loadfile("Valhalla/" .. f)
+		if not c then loadErr[#loadErr + 1] = f .. ": " .. tostring(e)
+		else
+			local good, err = pcall(c, "Valhalla", rns)
+			if not good then loadErr[#loadErr + 1] = f .. ": " .. tostring(err) end
+		end
+	end
+	local function LoadError(name)
+		for _, e in ipairs(loadErr) do if e:sub(1, #name + 1) == name .. ":" then return e end end
+	end
+	ok(LoadError("Core.lua") == nil, "real Core.lua runs", LoadError("Core.lua"))
+	ok(type(rns.NewModule) == "function" and rns.RegisterModule == nil, "real Core.lua has ns:NewModule and no ns:RegisterModule")
+	for _, f in ipairs({ "Data/Forever/GearBiS.lua", "Gear/Data.lua", "Gear/Core.lua", "Gear/View.lua", "Investments/Tabs.lua", "Init.lua" }) do
+		ok(LoadError(f) == nil, f .. " runs without error in the real load order", LoadError(f))
+	end
+	ok(rns.modules and type(rns.modules.gear) == "table", "gear module registered through ns:NewModule")
+	ok(type(rns.Gear) == "table" and type(rns.GearView) == "table", "ns.Gear and ns.GearView exist after loading")
+
+	local okI, eI = pcall(rns.InitDB, rns)
+	ok(okI, "ADDON_LOADED: ns:InitDB", eI)
+	local okE, eE = pcall(rns.EnableModules, rns)
+	ok(okE, "PLAYER_LOGIN: ns:EnableModules", eE)
+	local gmod = rns.modules and rns.modules.gear
+	ok(gmod and gmod.enabled == true, "gear module started at login")
+	ok(type(ValhallaCharDB) == "table" and type(ValhallaCharDB.gear) == "table" and gmod and gmod.char == ValhallaCharDB.gear,
+		"gear module's per-character table is ValhallaCharDB.gear")
+	ok(type(SlashCmdList.VALHALLAGEAR) == "function", "/vgear registered at login")
+
+	local inv = rns:GetModule("invest")
+	pcall(inv.I.Start)
+	W.RunTimers()
+	local T = inv.I.Tabs
+	ok(T.Attached(), "tabs attached to the map window")
+	WorldMapFrame:Show()
+	local handlerErrs = {}
+	geterrorhandler = function() return function(e) handlerErrs[#handlerErrs + 1] = tostring(e) end end
+
+	for _, look in ipairs({ "profession", "norse" }) do
+		if rns.Style and rns.Style.SetLook then pcall(rns.Style.SetLook, look) end
+		T.Select("invest", "list")
+		local iv = T.Views().invest
+		ok(iv and iv:IsShown(), look .. ": on Investments")
+		local okS, eS = pcall(T.Select, "gear")
+		ok(okS and T.Current() == "gear", look .. ": Investments -> Gear Tracker without error", eS)
+		local gv = T.Views().gear
+		ok(gv and gv:IsShown() and gv.page ~= nil and not gv.buildError, look .. ": Gear Tracker view built and shown", gv and gv.buildError)
+		ok(iv and not iv:IsShown(), look .. ": Investments hidden while Gear Tracker is shown")
+		local root = gv and gv.page
+		if root then
+			local steps = {
+				{ "click Head slot", function() W.Click(root.slotButtons.head) end },
+				{ "click Neck slot", function() W.Click(root.slotButtons.neck) end },
+				{ "click Ring 2 slot", function() W.Click(root.slotButtons.finger2) end },
+				{ "click Main Hand slot", function() W.Click(root.slotButtons.mainhand) end },
+				{ "Mockup Builder sub-tab", function() W.Click(root.subButtons[2]) end },
+				{ "Where to Farm sub-tab", function() W.Click(root.subButtons[3]) end },
+				{ "Character Gear sub-tab", function() W.Click(root.subButtons[1]) end },
+				{ "click first BiS row", function() W.Click(root.bisRows[1]) end },
+				{ "row Favorite star", function() W.Click(root.bisRows[1].favBtn) end },
+				{ "detail Favorite button", function() W.Click(root.detFavBtn) end },
+				{ "Wowhead Link button", function() W.Click(root.detLinkBtn) end },
+				{ "Class dropdown", function() W.Click(root.classDD) if root.classDD.menu.rows[2] then W.Click(root.classDD.menu.rows[2]) end end },
+				{ "Spec dropdown", function() W.Click(root.specDD) if root.specDD.menu.rows[1] then W.Click(root.specDD.menu.rows[1]) end end },
+				{ "BiS List dropdown", function() W.Click(root.bracketDD) if root.bracketDD.menu.rows[3] then W.Click(root.bracketDD.menu.rows[3]) end end },
+				{ "refresh", function() root:Refresh() end },
+			}
+			for _, st in ipairs(steps) do
+				local okc, ec = pcall(st[2])
+				ok(okc, look .. ": " .. st[1] .. " without error", ec)
+			end
+			ok(root.model ~= nil and rns.Gear.modelFrameType ~= "uninitialized", look .. ": 3D preview created (" .. tostring(rns.Gear.modelFrameType) .. ")")
+		end
+		T.Select("invest")
+		ok(iv and iv:IsShown() and gv and not gv:IsShown(), look .. ": back to Investments, Gear Tracker hidden")
+		W.Click(T.Buttons()[3])
+		ok(T.Current() == "gear" and gv:IsShown() and not iv:IsShown(), look .. ": clicking the Gear Tracker tab button")
+	end
+	local okD, eD = pcall(SlashCmdList.VALHALLAGEAR, "diag")
+	ok(okD and type(ValhallaDB.gearDiag) == "table" and ValhallaDB.gearDiag.modelFrameType ~= nil, "/vgear diag saves ValhallaDB.gearDiag", eD)
+
+	-- a Gear Tracker build error on a fresh load: Investments is hidden first, and the half-built view stays hidden
+	do
+		local toc = {}
+		for line in io.lines("Valhalla/Valhalla.toc") do
+			local f = line:gsub("%s+$", "")
+			if f ~= "" and not f:match("^#") and not f:find("AllowLoadTextLocale") and not f:find("%.xml$") then toc[#toc + 1] = (f:gsub("\\", "/")) end
+		end
+		local fns = {}
+		ValhallaDB, ValhallaCharDB, ValhallaInvestDB = nil, nil, nil
+		local rns = {}
+		for _, f in ipairs(toc) do
+			local c = loadfile("Valhalla/" .. f)
+			if c then pcall(c, "Valhalla", rns) end
+			if f == "Gear/View.lua" then
+				local real = rns.GearView.Build
+				rns.GearView.Build = function(parent)
+					real(parent)
+					error("simulated build failure after the view was partly built")
+				end
+			end
+		end
+		pcall(rns.InitDB, rns)
+		pcall(rns.EnableModules, rns)
+		local inv = rns:GetModule("invest")
+		pcall(inv.I.Start)
+		W.RunTimers()
+		local T = inv.I.Tabs
+		WorldMapFrame:Show()
+		local errs = {}
+		geterrorhandler = function() return function(e) errs[#errs + 1] = tostring(e) end end
+		T.Select("invest", "list")
+		local iv = T.Views().invest
+		local okS = pcall(T.Select, "gear")
+		local gv = T.Views().gear
+		ok(okS and gv ~= nil and gv.buildError ~= nil, "a Gear Tracker build error is caught and recorded", gv and gv.buildError)
+		ok(#errs == 1, "the build error is reported once to the error handler", #errs)
+		ok(gv and not gv:IsShown(), "the half-built Gear Tracker view stays hidden")
+		ok(iv and not iv:IsShown(), "Investments is hidden even though Gear Tracker failed to build")
+		local stray = 0
+		for _, f in ipairs(W.frames) do
+			if f._parent == gv and f:IsShown() and gv:IsShown() then stray = stray + 1 end
+		end
+		ok(stray == 0, "no partly built Gear Tracker pieces show over another tab")
+		T.Select("invest")
+		ok(iv and iv:IsShown() and (not gv or not gv:IsShown()), "Investments opens again afterwards")
+	end
+	ok(#handlerErrs == 0, "no errors reached the error handler", table.concat(handlerErrs, " | "))
+end
 
 print(string.format("\nGear Tracker tests: %d passed, %d failed", pass, fail))
 if fail > 0 then os.exit(1) end

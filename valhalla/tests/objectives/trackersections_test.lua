@@ -123,7 +123,7 @@ local codeLines = 0
 for l in tsCode:gmatch("[^\n]+") do if l:find("%S") then codeLines = codeLines + 1 end end
 ok(codeLines <= 4 and framesAfter == framesBefore, "it is an almost empty file now: no frames, " .. codeLines .. " lines of code")
 local toc = assert(io.open(root .. "Valhalla.toc")):read("*a")
-ok(toc:find("## Version: 1.2.124", 1, true) ~= nil, "TOC: version 1.2.95")
+ok(toc:find("## Version: 1.2.125", 1, true) ~= nil, "TOC: version 1.2.95")
 ok(toc:find("Objectives\\TrackerSections.lua", 1, true) ~= nil, "TOC still lists the (empty) file, so an install over 1.2.94 replaces it")
 
 print(("\n%d passed, %d failed"):format(pass, fail))

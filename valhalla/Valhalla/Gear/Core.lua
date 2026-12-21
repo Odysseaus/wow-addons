@@ -6,7 +6,7 @@ local _, ns = ...
 local L = ns.L
 local D = ns.GearData
 
-local mod = {
+local spec = {
 	defaults = { enabled = true },
 	charDefaults = {
 		favorites = {},
@@ -16,7 +16,7 @@ local mod = {
 		loadouts = {},
 	},
 }
-ns:RegisterModule("gear", mod)
+local mod = ns:NewModule("gear", spec)
 
 local G = {}
 ns.Gear = G

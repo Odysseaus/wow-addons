@@ -5,7 +5,7 @@
 local _, ns = ...
 local L = ns.L
 local D = ns.GearData
-local G = ns.Gear
+-- (1.2.125) ns.Gear is read when it is used, never cached at load, so a missing core can't leave a nil upvalue
 
 local V = {}
 ns.GearView = V
@@ -163,13 +163,13 @@ end
 local function CreateCharacterModel(parent)
 	local ok, model = pcall(CreateFrame, "DressUpModel", nil, parent)
 	if ok and model then
-		G.modelFrameType = "DressUpModel"
+		ns.Gear.modelFrameType = "DressUpModel"
 	else
 		ok, model = pcall(CreateFrame, "PlayerModel", nil, parent)
 		if ok and model then
-			G.modelFrameType = "PlayerModel"
+			ns.Gear.modelFrameType = "PlayerModel"
 		else
-			G.modelFrameType = "none"
+			ns.Gear.modelFrameType = "none"
 			return nil
 		end
 	end
@@ -262,8 +262,8 @@ function V.Build(parent)
 		end
 		for _, b in ipairs(root.subButtons) do
 			local on = b.key == key
-			if ns.Style then
-				ns.Style.SetSelected(b, on)
+			if ns.Style and ns.Style.Select and b.vh then
+				ns.Style.Select(b, on)
 			else
 				Skin(b, on and 0.98 or 0.85, on and GOLD or BRONZE)
 			end
@@ -421,14 +421,14 @@ function V.Build(parent)
 	clsLbl:SetPoint("TOPLEFT", 0, 0)
 	clsLbl:SetText(L["CLASS"])
 	root.classDD = MakeDropdown(selRow, 116, 24, function()
-		local curCls = G.GetSelection()
+		local curCls = ns.Gear.GetSelection()
 		local out = {}
 		for _, c in ipairs(D.GetClasses()) do
 			out[#out + 1] = { key = c.key, label = c.label, selected = c.key == curCls }
 		end
 		return out
 	end, function(clsKey)
-		G.SetSelection(clsKey, nil, nil)
+		ns.Gear.SetSelection(clsKey, nil, nil)
 		root.selectedItemID = nil
 		root:Refresh()
 	end)
@@ -438,15 +438,15 @@ function V.Build(parent)
 	specLbl:SetPoint("TOPLEFT", 126, 0)
 	specLbl:SetText(L["SPEC"])
 	root.specDD = MakeDropdown(selRow, 146, 24, function()
-		local curCls, curSpec = G.GetSelection()
+		local curCls, curSpec = ns.Gear.GetSelection()
 		local out = {}
 		for _, s in ipairs(D.GetSpecsForClass(curCls)) do
 			out[#out + 1] = { key = s.key, label = s.label, selected = s.key == curSpec }
 		end
 		return out
 	end, function(specKey)
-		local curCls, _, curBr = G.GetSelection()
-		G.SetSelection(curCls, specKey, curBr)
+		local curCls, _, curBr = ns.Gear.GetSelection()
+		ns.Gear.SetSelection(curCls, specKey, curBr)
 		root.selectedItemID = nil
 		root:Refresh()
 	end)
@@ -456,15 +456,15 @@ function V.Build(parent)
 	brLbl:SetPoint("TOPLEFT", 282, 0)
 	brLbl:SetText(L["BIS LIST"])
 	root.bracketDD = MakeDropdown(selRow, 166, 24, function()
-		local curCls, curSpec, curBr = G.GetSelection()
+		local curCls, curSpec, curBr = ns.Gear.GetSelection()
 		local out = {}
 		for _, b in ipairs(D.GetBracketsForSpec(curCls, curSpec)) do
 			out[#out + 1] = { key = b.key, label = b.label, selected = b.key == curBr }
 		end
 		return out
 	end, function(brKey)
-		local curCls, curSpec = G.GetSelection()
-		G.SetSelection(curCls, curSpec, brKey)
+		local curCls, curSpec = ns.Gear.GetSelection()
+		ns.Gear.SetSelection(curCls, curSpec, brKey)
 		root.selectedItemID = nil
 		root:Refresh()
 	end)
@@ -618,7 +618,7 @@ function V.Build(parent)
 
 	root.detFavBtn = MakeButton(farmCard, L["Favorite"], 96, 24, function()
 		if not root.selectedItemID then return end
-		G.ToggleFavorite(root.selectedItemID, root.selectedSlot, root.selectedEntry)
+		ns.Gear.ToggleFavorite(root.selectedItemID, root.selectedSlot, root.selectedEntry)
 		root:Refresh()
 	end)
 	root.detFavBtn:SetPoint("BOTTOMLEFT", 12, 10)
@@ -673,8 +673,8 @@ function V.Build(parent)
 	-- Refresh logic
 	----------------------------------------------------------------------------
 	function root:Refresh()
-		local cls, spec, bracket = G.GetSelection()
-		local favs = G.GetFavorites()
+		local cls, spec, bracket = ns.Gear.GetSelection()
+		local favs = ns.Gear.GetFavorites()
 		local eqMap = D.GetAllEquipped()
 
 		-- Header
@@ -788,7 +788,7 @@ function V.Build(parent)
 				row.name:SetText(meta.name)
 				row.name:SetTextColor(qc[1], qc[2], qc[3])
 				row.src:SetText(e.s or e.z or "")
-				local isFav = G.IsFavorite(e.id)
+				local isFav = ns.Gear.IsFavorite(e.id)
 				row.favTxt:SetText(isFav and "*" or "o")
 				row.favTxt:SetTextColor(isFav and GOLD[1] or DIM[1], isFav and GOLD[2] or DIM[2], isFav and GOLD[3] or DIM[3])
 				if selEntry and selEntry.id == e.id then row.sel:Show() else row.sel:Hide() end
@@ -798,7 +798,7 @@ function V.Build(parent)
 					root:Refresh()
 				end)
 				row.favBtn:SetScript("OnClick", function()
-					G.ToggleFavorite(e.id, sinfo.key, e)
+					ns.Gear.ToggleFavorite(e.id, sinfo.key, e)
 					root:Refresh()
 				end)
 				row:SetScript("OnEnter", function(self)
@@ -834,7 +834,7 @@ function V.Build(parent)
 			root.detLines[3]:SetText((selEntry.z and selEntry.z ~= "" and selEntry.z) or "-")
 			root.detLines[4]:SetText((selEntry.d and selEntry.d ~= "" and selEntry.d) or meta.drop or "-")
 			root.detLines[5]:SetText((selEntry.s and selEntry.s ~= "" and selEntry.s) or "-")
-			root.detFavBtn.text:SetText(G.IsFavorite(selEntry.id) and L["Favorited *"] or L["+ Favorite"])
+			root.detFavBtn.text:SetText(ns.Gear.IsFavorite(selEntry.id) and L["Favorited *"] or L["+ Favorite"])
 		else
 			root.detIcon:SetTexture(nil)
 			root.detName:SetText(L["Select an item"])
@@ -874,7 +874,7 @@ function V.Build(parent)
 	D.OnItemLoaded(function()
 		if root:IsShown() and root:IsVisible() then root:Refresh() end
 	end)
-	G.OnChanged(function()
+	ns.Gear.OnChanged(function()
 		if root:IsShown() and root:IsVisible() then root:Refresh() end
 	end)
 

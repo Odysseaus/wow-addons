@@ -16,7 +16,7 @@
 ## AddonCompartmentFunc: Valhalla_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: Valhalla_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: Valhalla_OnAddonCompartmentLeave
-## Version: 1.2.124
+## Version: 1.2.125
 ## SavedVariables: ValhallaDB, ValhallaInvestDB
 ## SavedVariablesPerCharacter: ValhallaCharDB
 ## OptionalDeps: Questie, Leatrix_Maps, BetterMaps, HighFidelityWorldMap, HiddenMaps, Mapster, Magnify
@@ -163,7 +163,7 @@ Meter\Core.lua
 # The pet experience bar (1.2.108): a hunter pet's experience under the game's experience bar; off by default
 PetXP\PetXP.lua
 
-# Character Gear Tracker (1.2.124): Wowhead Forever BiS lists, live equipped gear, 3D preview, Favorites and Where to Find/Farm
+# Character Gear Tracker (1.2.125): Wowhead Forever BiS lists, live equipped gear, 3D preview, Favorites and Where to Find/Farm
 Data\Forever\GearBiS.lua
 Gear\Data.lua
 Gear\Core.lua

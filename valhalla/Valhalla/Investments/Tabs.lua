@@ -168,17 +168,25 @@ local function View(key)
 	local inner = CreateFrame("Frame", nil, host)
 	inner:SetPoint("TOPLEFT", 0, (I.S.tabPos == "top") and -(T.TAB_H + 6) or 0)
 	inner:SetPoint("BOTTOMRIGHT")
-	if key == "invest" and I.Views then
-		inner.page = I.Views.BuildInvest(inner)
-	elseif key == "gear" and ns.GearView then
-		inner.page = ns.GearView.Build(inner)
-	elseif key == "settings" and I.Views then
-		inner.page = I.Views.BuildSettings(inner)
+	inner:Hide()
+	views[key] = inner   -- (1.2.125) kept before it is built, so a build error never leaves a stray view shown over another tab
+	local ok, page = pcall(function()
+		if key == "invest" and I.Views then
+			return I.Views.BuildInvest(inner)
+		elseif key == "gear" and ns.GearView then
+			return ns.GearView.Build(inner)
+		elseif key == "settings" and I.Views then
+			return I.Views.BuildSettings(inner)
+		end
+		return Placeholder(inner, entry)
+	end)
+	if ok then
+		inner.page = page
 	else
-		inner.page = Placeholder(inner, entry)
+		inner.buildError = page
+		geterrorhandler()(page)
 	end
 	inner:Hide()
-	views[key] = inner
 	return inner
 end
 
@@ -318,10 +326,11 @@ function T.Select(key, page)
 	if key == "map" then
 		host:Hide()
 	else
+		for k, other in pairs(views) do if k ~= key then other:Hide() end end   -- (1.2.125) the other tabs hidden before the new one is built
 		local v = View(key)
 		for k, other in pairs(views) do if k ~= key then other:Hide() end end
 		host:Show()
-		if v then v:Show() end
+		if v and not v.buildError then v:Show() end   -- (1.2.125) a view that failed to build stays hidden
 		if key == "invest" and v and v.page and v.page.ShowPage then v.page:ShowPage(page) end
 		if (key == "settings" or key == "gear") and v and v.page and v.page.Refresh then v.page:Refresh() end
 	end
