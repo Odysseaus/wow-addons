@@ -774,3 +774,77 @@ function D.BuildFarmChecklist(classToken, specKey, bracket, filterMode, hideOwne
 
 	return { summary = summary, buckets = buckets }
 end
+
+--------------------------------------------------------------------------------
+-- Shift-click item linking into chat (1.2.129), the game's own way: Shift-click an item in Gear Tracker
+-- puts its link in the open chat line. Valhalla's Links.lua post-hooks the chat's link function, so a
+-- focused Valhalla text box takes the link the same way.
+--------------------------------------------------------------------------------
+D.LINK_QUALITY_HEX = {
+	[0] = "ff9d9d9d", -- poor
+	[1] = "ffffffff", -- common
+	[2] = "ff1eff00", -- uncommon
+	[3] = "ff0070dd", -- rare
+	[4] = "ffa335ee", -- epic
+	[5] = "ffff8000", -- legendary
+	[6] = "ffe6cc80", -- artifact
+	[7] = "ff00ccff", -- heirloom
+}
+
+local function IsItemHyperlink(link)
+	return type(link) == "string" and link:find("|Hitem:", 1, true) ~= nil and link:find("|h[", 1, true) ~= nil
+end
+
+function D.GetItemChatLink(itemID, fallbackLink)
+	if IsItemHyperlink(fallbackLink) then return fallbackLink end
+	itemID = tonumber(itemID) or (type(fallbackLink) == "string" and D.ParseItemID(fallbackLink)) or nil
+	if not itemID then return nil end
+	local CI = rawget(_G, "C_Item")
+	local link
+	if CI and CI.GetItemInfo then
+		local ok, _, l = pcall(CI.GetItemInfo, itemID)
+		if ok then link = l end
+	end
+	if not IsItemHyperlink(link) and rawget(_G, "GetItemInfo") then
+		local ok, _, l = pcall(GetItemInfo, itemID)
+		if ok then link = l end
+	end
+	if IsItemHyperlink(link) then return link end
+	-- not cached yet: build the link from the bundled item data
+	local meta = ns.GearBiS and ns.GearBiS.ITEMS and ns.GearBiS.ITEMS[itemID]
+	if not (meta and meta.n) then return nil end
+	local hex = D.LINK_QUALITY_HEX[meta.q or 1] or D.LINK_QUALITY_HEX[1]
+	return "|c" .. hex .. "|Hitem:" .. tostring(itemID) .. "::::::::|h[" .. meta.n .. "]|h|r"
+end
+
+local function ShiftHeld()
+	local imc = rawget(_G, "IsModifiedClick")
+	if type(imc) == "function" then
+		local ok, v = pcall(imc, "CHATLINK")
+		if ok and v then return true end
+	end
+	local sk = rawget(_G, "IsShiftKeyDown")
+	if type(sk) == "function" then
+		local ok, v = pcall(sk)
+		if ok and v then return true end
+	end
+	return false
+end
+D.IsChatLinkClick = ShiftHeld
+
+-- returns true when Shift was held for a chat link: the caller then skips its normal click action,
+-- even if no chat line was open to take the link (so a Shift-click never selects or slots an item)
+function D.HandleItemModifiedClick(itemID, fallbackLink)
+	if not ShiftHeld() then return false end
+	if not itemID and not fallbackLink then return true end
+	local link = D.GetItemChatLink(itemID, fallbackLink)
+	if not link then return true end
+	local insert = (rawget(_G, "ChatFrameUtil") and ChatFrameUtil.InsertLink) or rawget(_G, "ChatEdit_InsertLink")
+	if type(insert) == "function" then
+		local ok, took = pcall(insert, link)
+		if ok and took then return true end
+	end
+	local hmi = rawget(_G, "HandleModifiedItemClick")
+	if type(hmi) == "function" then pcall(hmi, link) end
+	return true
+end

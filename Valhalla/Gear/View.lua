@@ -448,6 +448,9 @@ function V.Build(parent)
 		sb.ilvl:SetPoint("BOTTOM", sb, "BOTTOM", 0, 1)
 
 		sb:SetScript("OnClick", function(self)
+			-- (1.2.129) Shift-click links the equipped item in chat and leaves the selection alone
+			local eqNow = D.GetEquipped(self.slotKey)
+			if eqNow and eqNow.id and D.HandleItemModifiedClick(eqNow.id, eqNow.link) then return end
 			root.selectedSlot = self.slotKey
 			root.selectedItemID = nil
 			root:Refresh()
@@ -914,6 +917,8 @@ function V.Build(parent)
 				row.name:SetTextColor(qc[1], qc[2], qc[3])
 				row.zone:SetText(m.entry.z or m.entry.s or m.slotLabel)
 				row:SetScript("OnClick", function()
+					-- (1.2.129) Shift-click links the item in chat instead of jumping to its slot
+					if D.HandleItemModifiedClick(m.entry.id) then return end
 					if m.slotKey then root.selectedSlot = m.slotKey end
 					root.selectedItemID = m.entry.id
 					root:Refresh()
@@ -999,6 +1004,8 @@ function V.Build(parent)
 				if selEntry and selEntry.id == e.id then row.sel:Show() else row.sel:Hide() end
 
 				row:SetScript("OnClick", function()
+					-- (1.2.129) Shift-click links the item in chat instead of selecting it
+					if D.HandleItemModifiedClick(e.id) then return end
 					root.selectedItemID = e.id
 					root:Refresh()
 				end)
