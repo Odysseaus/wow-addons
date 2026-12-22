@@ -16,7 +16,7 @@
 ## AddonCompartmentFunc: Valhalla_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: Valhalla_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: Valhalla_OnAddonCompartmentLeave
-## Version: 1.2.130
+## Version: 1.2.131
 ## SavedVariables: ValhallaDB, ValhallaInvestDB
 ## SavedVariablesPerCharacter: ValhallaCharDB
 ## OptionalDeps: Questie, Leatrix_Maps, BetterMaps, HighFidelityWorldMap, HiddenMaps, Mapster, Magnify
@@ -131,7 +131,7 @@ Objectives\QuestChains.lua
 Objectives\QuestChainDetail.lua
 Objectives\TrackerSections.lua
 
-# The window's tabs (Map & Quest Log, Investments, Talents, Professions, Settings) and Investments: Smart Vendor,
+# The window's tabs (Map & Quest Log, Investments, Gear Tracker, Gold Farm, Settings) and Investments: Smart Vendor,
 # Shopping List, the merchant's highlights, the Auction House's list (v0.3.0-v0.3.5; ValhallaInvestDB);
 # AH Market: the scanner and its views (v0.4.0), craft profit and its recipe data (v0.4.1, registered now)
 Investments\Invest.lua
@@ -171,5 +171,12 @@ Gear\Core.lua
 Gear\Tooltip.lua
 Gear\View.lua
 Gear\Phase2Views.lua
+
+# Gold Farm (1.2.131): replaces the Professions placeholder tab. Curated Wowhead Forever gold farms by level
+# bracket and profession (Data\Forever\GoldFarms.lua), your level and professions detected, target drop
+# prices, Shift-click drop links, Pin on Map
+Data\Forever\GoldFarms.lua
+GoldFarm\Core.lua
+GoldFarm\View.lua
 
 Init.lua

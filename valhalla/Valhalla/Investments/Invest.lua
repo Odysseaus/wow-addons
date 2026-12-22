@@ -2497,8 +2497,8 @@ function mod:Slash(word, arg)
 		local what = I.Undo()
 		if what then Say(L["Put back: %s."], what) else Say("%s", L["Nothing to undo."]) end
 	elseif word == "tab" then
-		local key = ({ map = "map", invest = "invest", investments = "invest", gear = "gear", professions = "professions", settings = "settings" })[low]
-		if not key then Say(L["/valhalla tab map|invest|gear|professions|settings"]) return end
+		local key = ({ map = "map", invest = "invest", investments = "invest", gear = "gear", professions = "goldfarm", goldfarm = "goldfarm", settings = "settings" })[low]   -- (1.2.131: professions -> Gold Farm)
+		if not key then Say(L["/valhalla tab map|invest|gear|goldfarm|settings"]) return end
 		if I.Tabs then I.Tabs.Open(key, key == "invest" and "market" or nil) end   -- (1.2.16)
 	elseif word == "want" then
 		-- into the Shopping List's builder (the draft): the item may be a link (with spaces), then a count

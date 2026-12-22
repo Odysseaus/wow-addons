@@ -4,6 +4,10 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.131", date = "2026-12-22", heads = { [1] = "Added", [2] = "Changed", }, items = {
+		"|cff6e2c0aGold Farm tab|r: a new Gold Farm tab replaces the Professions placeholder. It lists curated WoW Forever gold farms by level bracket (10-20 to 60) and by profession, including gathering, fishing, cooking and the Alchemy, Tailoring and Leatherworking cooldowns, from Wowhead Forever loot data and Forever gold-farming guides (last verified 2026-12-21). Your level, class and professions are detected automatically and the list refreshes when you level up or a profession skill changes. Search, sort, filter chips and level bracket chips narrow the list, and the detail panel shows facts, target drops with vendor prices and the lowest price from your own Auction House scans, strategy steps, an alternative and tips. Shift-click a target drop to link it in chat, use Pin on Map to set the waypoint at a listed spot or open the farm's zone, and star favorites.",
+		"|cff6e2c0aProfessions tab|r: the old /valhalla tab professions command now opens Gold Farm.",
+	} },
 	{ version = "1.2.130", date = "2026-12-21", heads = { [1] = "Fixed", }, items = {
 		"|cff6e2c0aGear Tracker off-hand and ranged lists|r: Frost Mage and many other specs were missing their off-hand options, and Hunters, Rogues, Fury and Arms Warriors were missing ranged options, because the Wowhead Forever guide import did not recognise some section headings. The missing off-hand, shield and dual-wield off-hand options and the missing ranged options are now filled in from the Wowhead Forever guides. Rogue main-hand and off-hand weapons that had landed in the Hands list, and Hunter, Rogue and Fury ranged weapons that had landed in the Main Hand list, now show in the right slot.",
 		"|cff6e2c0aBiS slot completeness check|r: an automated check now fails the build if any spec loses a BiS slot, so a gap like this cannot slip through again.",

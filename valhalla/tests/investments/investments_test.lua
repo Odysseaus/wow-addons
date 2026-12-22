@@ -61,8 +61,8 @@ ok(T.Attached(), "attached to WorldMapFrame")
 ok(#T.Buttons() == 5, "five tabs")
 local labels = {}
 for i, b in ipairs(T.Buttons()) do labels[i] = b.label._text end
-ok(table.concat(labels, "|") == "Map & Quest Log|Investments|Gear Tracker|Professions|Settings", "in order", table.concat(labels, "|"))
-ok(not T.Buttons()[3].tag and T.Buttons()[4].tag and T.Buttons()[4].tag._text == "soon" and not T.Buttons()[2].tag, "Professions marked soon; Gear Tracker active")
+ok(table.concat(labels, "|") == "Map & Quest Log|Investments|Gear Tracker|Gold Farm|Settings", "in order", table.concat(labels, "|"))
+ok(not T.Buttons()[3].tag and not T.Buttons()[4].tag and not T.Buttons()[2].tag, "1.2.131: Gold Farm active, no soon tag; Gear Tracker active")
 ok(T.Current() == "map" and not T.Host():IsShown(), "starts on Map & Quest Log, the view host hidden")
 ok(T.Host()._strata == "HIGH" and T.Host()._level == 9920 and T.Host()._mouse == true, "host: HIGH strata over the map and quest log, takes the mouse")
 local hp = T.Host()._points
@@ -79,7 +79,7 @@ W.Click(T.Buttons()[3])
 local gear = T.Views().gear
 ok(gear:IsShown() and not T.Views().invest:IsShown(), "Gear Tracker: shown when tab 3 clicked")
 W.Click(T.Buttons()[4])
-ok(T.Views().professions.page.text._text == "Under construction: coming soon" and T.Views().professions.page.title._text == "Professions", "Professions: under construction")
+ok(T.Views().goldfarm ~= nil and T.Views().goldfarm:IsShown() and T.Views().professions == nil, "1.2.131: Gold Farm shown in place of Professions")
 W.Click(T.Buttons()[1])
 ok(T.Current() == "map" and not T.Host():IsShown(), "back to Map & Quest Log: the host hidden, the map as it was")
 ok(Keys(WorldMapFrame) == mapKeys, "nothing written on WorldMapFrame", Keys(WorldMapFrame))
@@ -137,7 +137,7 @@ ok(W.calls.toggleMap == 1 and WorldMapFrame:IsShown() and T.Current() == "invest
 Slash("tab", "gear")
 ok(T.Current() == "gear", "/valhalla tab gear")
 Slash("tab", "bogus")
-ok(Printed("tab map|invest|gear|professions|settings"), "a wrong tab: says which there are")
+ok(Printed("tab map|invest|gear|goldfarm|settings"), "a wrong tab: says which there are")
 WorldMapFrame:Hide()
 W.combat = true W.calls.toggleMap = 0
 Slash("tab", "invest")
@@ -5066,7 +5066,7 @@ do
   ok(On(), "(in Scarlet Monastery: its map over the big map)")
   -- 1. and 2.
   local good1, good2 = true, true
-  for _, key in ipairs({ "invest", "talents", "professions", "settings" }) do
+  for _, key in ipairs({ "invest", "talents", "goldfarm", "settings" }) do
     local d, r = n.detach, n.refresh
     T.Select(key)
     if not (n.detach == d + 1 and Off() and T.Host():IsShown()) then good1 = false print("  (" .. key .. ")") end

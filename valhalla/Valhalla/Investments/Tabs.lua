@@ -32,7 +32,7 @@ T.LIST = {
 	{ key = "map", label = L["Map & Quest Log"], icon = "Interface\\Icons\\INV_Misc_Map_01" },
 	{ key = "invest", label = L["Investments"], icon = "Interface\\Icons\\INV_Misc_Coin_01" },
 	{ key = "gear", label = L["Gear Tracker"], icon = "Interface\\Icons\\INV_Helmet_06" },
-	{ key = "professions", label = L["Professions"], icon = "Interface\\Icons\\Trade_BlackSmithing", soon = true },
+	{ key = "goldfarm", label = L["Gold Farm"], icon = "Interface\\Icons\\INV_Misc_Coin_05" },   -- (1.2.131: replaces the Professions placeholder)
 	{ key = "settings", label = L["Settings"], icon = "Interface\\Icons\\Trade_Engineering" },
 }
 T.TITLE = L["Valhalla"]
@@ -177,6 +177,8 @@ local function View(key)
 			return ns.GearView.Build(inner)
 		elseif key == "settings" and I.Views then
 			return I.Views.BuildSettings(inner)
+		elseif key == "goldfarm" and ns.GoldFarmView then
+			return ns.GoldFarmView.Build(inner)
 		end
 		return Placeholder(inner, entry)
 	end)
