@@ -81,6 +81,15 @@ function V.BuildMockup(parent, root)
 		sb.mkTag:SetText("M")
 		sb.mkTag:Hide()
 		sb:SetScript("OnClick", function(self)
+			-- (1.2.129) Shift-click links the mockup item (or the equipped item) in chat
+			if D.IsChatLinkClick() then
+				local mk = ns.Gear.GetMockupSlots()[self.slotKey]
+				local eq = (not mk) and D.GetEquipped(self.slotKey) or nil
+				if mk then D.HandleItemModifiedClick(mk)
+				elseif eq and eq.id then D.HandleItemModifiedClick(eq.id, eq.link)
+				else D.HandleItemModifiedClick(nil) end
+				return
+			end
 			pane.selectedSlot = self.slotKey
 			pane.selectedCandidateID = nil
 			pane:Refresh()
@@ -430,6 +439,8 @@ function V.BuildMockup(parent, root)
 				row.rank:SetText(c.r or "")
 				if pane.selectedCandidateID == c.id then row.sel:Show() else row.sel:Hide() end
 				row:SetScript("OnClick", function()
+					-- (1.2.129) Shift-click links the item in chat instead of selecting it
+					if D.HandleItemModifiedClick(c.id) then return end
 					pane.selectedCandidateID = c.id
 					pane:RefreshCandidates()
 				end)
@@ -878,6 +889,8 @@ function V.BuildFarm(parent, root)
 						end
 						row.status:Show()
 						row:SetScript("OnClick", function()
+							-- (1.2.129) Shift-click links the item in chat instead of jumping to Character Gear
+							if D.HandleItemModifiedClick(it.id) then return end
 							if it.slotKey then root.selectedSlot = it.slotKey end
 							root.selectedItemID = it.id
 							if root.SelectSub then root.SelectSub("gear") end

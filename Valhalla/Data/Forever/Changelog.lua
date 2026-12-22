@@ -4,6 +4,13 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.130", date = "2026-12-21", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aGear Tracker off-hand and ranged lists|r: Frost Mage and many other specs were missing their off-hand options, and Hunters, Rogues, Fury and Arms Warriors were missing ranged options, because the Wowhead Forever guide import did not recognise some section headings. The missing off-hand, shield and dual-wield off-hand options and the missing ranged options are now filled in from the Wowhead Forever guides. Rogue main-hand and off-hand weapons that had landed in the Hands list, and Hunter, Rogue and Fury ranged weapons that had landed in the Main Hand list, now show in the right slot.",
+		"|cff6e2c0aBiS slot completeness check|r: an automated check now fails the build if any spec loses a BiS slot, so a gap like this cannot slip through again.",
+	} },
+	{ version = "1.2.129", date = "2026-12-21", heads = { [1] = "Added", }, items = {
+		"|cff6e2c0aGear Tracker Shift-click links|r: Shift-click an item in Gear Tracker to put its link in the open chat line, the way Shift-click works in your bags. This works on the BiS or set list rows, the missing items list, the equipped gear slots, the Mockup Builder search results and gear slots, and the Where to Farm checklist. A Shift-click only links: it does not select, slot or jump to an item. Items the game has not loaded yet are linked from Valhalla's bundled item data.",
+	} },
 	{ version = "1.2.128", date = "2026-12-21", heads = { [1] = "Added", }, items = {
 		"|cff6e2c0aGear Tracker item tooltips|r: item tooltips can show which BiS lists and Tier sets an item belongs to, at the bottom of the tooltip and in the class color, for example 'BiS item: Hunter Beast Mastery (Phase 1)', 'Alt BiS item: ...', 'T0 item: Druid (Wildheart)', 'T0.5 item: Druid Feral DPS' and 'T1.0 item: Druid Balance'. By default it shows BiS and Alt BiS from the Phase 1 Raid and Pre-raid lists, the Dungeon T0, Dungeon T0.5 and Raid T1.0 sets, and only your current Gear Tracker spec.",
 		"|cff6e2c0aItem Tooltips settings|r: a new section in the Settings tab turns the tooltip lines on or off, chooses BiS & Alt BiS only or all listed ranks, picks the BiS lists and Tier sets, picks one or more specs of your class, and can add other classes with All / None. A Tooltip Settings button right of Where to Farm in Gear Tracker jumps to that section. Saved for each character.",
