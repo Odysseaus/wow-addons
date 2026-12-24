@@ -4,6 +4,13 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.133", date = "2026-12-24", heads = { [1] = "Fixed", [2] = "Changed", }, items = {
+		"|cff6e2c0aMap minimize button|r: the minimize / maximize button left of the close button shows again on Map & Quest Log (in 1.2.132 it was missing there too). It stays hidden on Investments, Gear Tracker, Gold Farm and Settings, unless the game itself turns it off.",
+		"|cff6e2c0aGold Farm filters|r: three labelled rows, Show (For my level, Matches my professions, All farms), Type (All types, Open World, Dungeon, Profession, Weekly) and Bracket (All, 10-20 ... 60), with one button lit in each row. The three rows combine, and the list heading says in plain words what is applied.",
+		"|cff6e2c0aGold Farm detail after a resize|r: the Class Notes, Pair with Gathering and Selling Tips boxes no longer overlap after the window is resized. They fit their text, keep the same height and stack when narrow, the gap between Strategy and Alternative is closed, and a long detail scrolls with the mouse wheel.",
+		"|cff6e2c0aTarget drops|r: the item name and source line end before the price, and long source lines wrap onto more lines with the row growing to fit, so no mob name or percentage is lost. In a narrow row the prices go on their own line.",
+		"|cff6e2c0aCharacter bar|r: the top right now reads Character info read from the game, with Farm list updated and the date of the farm list beside it. When space is tight the character-info part goes first, and the bottom line drops the repeated date while the top one shows.",
+	} },
 	{ version = "1.2.132", date = "2026-12-24", heads = { [1] = "Fixed", }, items = {
 		"|cff6e2c0aGold Farm layout|r: the filter and level bracket chips keep their full labels and wrap onto another row instead of running past the left panel or shrinking to Fo... after a resize, and the left panel widens a little when that keeps the chips on one row like the mockup. The farm icon, title and badges at the top of the detail panel are fully visible, the farm list ends above the note under it, and Sources moves onto its own line above the buttons when there is no room beside Favorite. In a narrow or short window the search and sort, the detail badges, the target drops and the buttons rearrange instead of overlapping, and the left panel scrolls.",
 		"|cff6e2c0aMap minimize button|r: the minimize / maximize button at the top right of the window now shows only on Map & Quest Log. It is hidden on Investments, Gear Tracker, Gold Farm and Settings, and comes back on Map & Quest Log.",

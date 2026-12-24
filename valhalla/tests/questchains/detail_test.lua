@@ -941,7 +941,7 @@ print("== 11. the TOC, the version, the changelog")
 local toc = Slurp(root .. "Valhalla.toc")
 local a, c, e1 = toc:find("Data\\Forever\\QuestDetails.lua", 1, true), toc:find("Objectives\\QuestChains.lua", 1, true), toc:find("Objectives\\QuestChainDetail.lua", 1, true)
 ok(a and c and e1 and a < e1 and c < e1, "TOC: the data file, then the chain window, then the detail window")
-ok(toc:find("## Version: 1.2.132", 1, true) ~= nil, "TOC: version 1.2.95")
+ok(toc:find("## Version: 1.2.133", 1, true) ~= nil, "TOC: version 1.2.95")
 local cl = Slurp(root .. "Data/Forever/Changelog.lua")
 ok(cl:find('version = "1.2.94"', 1, true) and cl:find('version = "1.2.93"', 1, true) and cl:find('version = "1.2.92"', 1, true) and cl:find('version = "1.2.91"', 1, true) and cl:find('version = "1.2.90"', 1, true) and cl:find("Quest details", 1, true) and cl:find('version = "1.2.89"', 1, true), "changelog has 1.2.92, 1.2.91, 1.2.90 (quest details) and keeps 1.2.89")
 

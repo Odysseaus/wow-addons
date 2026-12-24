@@ -172,7 +172,8 @@ function C.List(filter, player, sort)
 	for _, f in ipairs(G().FARMS) do
 		local keep = true
 		local mode = filter.mode or "mine"
-		if mode == "mine" and not filter.bracket then
+		-- (1.2.133) For my level always applies when lit; a chosen bracket narrows it further
+		if mode == "mine" then
 			keep = C.ForMyLevel(f, player)
 		elseif mode == "profs" then
 			keep = false

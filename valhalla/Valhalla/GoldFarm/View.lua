@@ -163,6 +163,7 @@ function V.Build(parent)
 	local meTitle = Label(bar, 14, { 0.90, 0.72, 0.36 }, true)
 	meTitle:SetPoint("LEFT", coin, "RIGHT", 8, 0)
 	meTitle:SetText(L["MY CHARACTER"])
+	root.meTitle = meTitle
 	local me = Label(bar, 12, DIM)
 	me:SetPoint("LEFT", meTitle, "RIGHT", 18, 0)
 	me:SetPoint("RIGHT", bar, "RIGHT", -170, 0)
@@ -171,7 +172,12 @@ function V.Build(parent)
 	root.me = me
 	local auto = Label(bar, 10, { 0.56, 0.49, 0.33 })
 	auto:SetPoint("RIGHT", -12, 0)
-	auto:SetText(L["auto-detected from the game"])
+	auto:SetText(L["Character info read from the game"])
+	root.auto = auto
+	-- (1.2.133) "Farm list updated Dec 21", from GoldFarms.LAST_VERIFIED
+	local farmDate = Label(bar, 10, { 0.56, 0.49, 0.33 })
+	farmDate:SetPoint("RIGHT", -12, 0)
+	root.farmDate = farmDate
 	root.bar = bar
 
 	-- left: farm browser
@@ -221,60 +227,86 @@ function V.Build(parent)
 	sortBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 	root.sortBtn = sortBtn
 
-	-- chips row 1: mode + kinds
+	-- 1.2.133: three labelled rows, one choice lit in each, combined with AND:
+	--   Show:    For my level (60) | Matches my professions | All farms
+	--   Type:    All types | Open World | Dungeon | Profession | Weekly
+	--   Bracket: All | 10-20 | 20-30 | 30-40 | 40-50 | 50-60 | 60
 	local chips1 = {}
 	local function AddChip(list, text, onClick)
 		local c = Chip(left, text, onClick)
 		list[#list + 1] = c
 		return c
 	end
+	local function BracketHasLevel(key, level)
+		if not key or key == "all" then return true end
+		for _, b in ipairs(ns.GoldFarms.BRACKETS) do
+			if b.key == key then return level >= b.min and level <= b.max end
+		end
+		return true
+	end
+	root.BracketHasLevel = BracketHasLevel
 	local chipsDefs = {
-		{ key = "mine", text = function(p) return L["For my level"] .. " (" .. p.level .. ")" end, mode = true },
-		{ key = "profs", text = function() return L["Matches my professions"] end, mode = true },
-		{ key = "open", text = function() return L["Open World"] end },
-		{ key = "dungeon", text = function() return L["Dungeon"] end },
-		{ key = "profession", text = function() return L["Profession"] end },
-		{ key = "weekly", text = function() return L["Weekly"] end },
-		{ key = "fav", text = function() return L["Favorites"] end },
+		{ key = "mine", text = function(p) return L["For my level"] .. " (" .. p.level .. ")" end },
+		{ key = "profs", text = function() return L["Matches my professions"] end },
+		{ key = "all", text = function() return L["All farms"] end },
 	}
 	for _, d in ipairs(chipsDefs) do
 		local c = AddChip(chips1, "", function()
 			local f = root.filter
-			if d.mode then
-				f.mode = d.key
-				f.bracket = nil
-			elseif d.key == "fav" then
-				f.favorites = not f.favorites or nil
-			else
-				f.kind = (f.kind ~= d.key) and d.key or nil
-			end
+			f.mode = d.key
+			-- picking For my level while a bracket without the player's level is chosen: that bracket goes back to All
+			if d.key == "mine" and f.bracket and not BracketHasLevel(f.bracket, C.Player().level) then f.bracket = nil end
 			root.shownKey = nil
 			V.Refresh()
 		end)
 		c.def = d
 	end
 	root.chips1 = chips1
-	for _, c in ipairs(chips1) do if c.def.key == "fav" then c:Hide() end end   -- (Concept A has no Favorites chip)
 
-	-- chips row 2: brackets + profession dropdown
+	-- Type row
+	local tchips = {}
+	local tdefs = {
+		{ key = "all", text = function() return L["All types"] end },
+		{ key = "open", text = function() return L["Open World"] end },
+		{ key = "dungeon", text = function() return L["Dungeon"] end },
+		{ key = "profession", text = function() return L["Profession"] end },
+		{ key = "weekly", text = function() return L["Weekly"] end },
+	}
+	for _, d in ipairs(tdefs) do
+		local c = AddChip(tchips, d.text(), function()
+			local f = root.filter
+			if d.key == "all" or f.kind == d.key then f.kind = nil else f.kind = d.key end
+			root.shownKey = nil
+			V.Refresh()
+		end)
+		c.def = d
+	end
+	root.tchips = tchips
+
+	local showLabel = Label(left, 11, DIM)
+	showLabel:SetText(L["Show:"])
+	root.showLabel = showLabel
+	local typeLabel = Label(left, 11, DIM)
+	typeLabel:SetText(L["Type:"])
+	root.typeLabel = typeLabel
+
+	-- Bracket row
 	local bracketLabel = Label(left, 11, DIM)
 	bracketLabel:SetText(L["Bracket:"])
 	root.bracketLabel = bracketLabel
 	local bchips = {}
-	local bdefs = {}
+	local bdefs = { { key = "all", label = L["All"] } }
 	for _, b in ipairs(ns.GoldFarms.BRACKETS) do bdefs[#bdefs + 1] = { key = b.key, label = b.label } end
-	bdefs[#bdefs + 1] = { key = "all", label = L["All"] }
 	for _, b in ipairs(bdefs) do
 		local c = Chip(left, b.label, function()
 			local f = root.filter
-			if b.key == "all" then
-				f.mode = "all"
+			if b.key == "all" or f.bracket == b.key then
 				f.bracket = nil
-			elseif f.bracket == b.key then
-				f.bracket = nil
-				f.mode = "mine"
 			else
 				f.bracket = b.key
+				-- a bracket without the player's level while For my level is lit: Show goes to All farms,
+				-- so the list isn't needlessly empty
+				if (f.mode or "mine") == "mine" and not BracketHasLevel(b.key, C.Player().level) then f.mode = "all" end
 			end
 			root.shownKey = nil
 			V.Refresh()
@@ -547,8 +579,9 @@ end
 -- shift the left panel's controls by root.leftScroll (0 unless the panel is too short for them).
 -- Each control keeps its laid-out points in _gfPts; the shift is added to their y offsets.
 local function LeftControls(root)
-	local list = { root.search, root.sortBtn, root.bracketLabel, root.profBtn, root.lhead, root.rhead, root.hline, root.scroll, root.lfoot }
+	local list = { root.search, root.sortBtn, root.showLabel, root.typeLabel, root.bracketLabel, root.profBtn, root.lhead, root.rhead, root.hline, root.scroll, root.lfoot }
 	for _, c in ipairs(root.chips1) do list[#list + 1] = c end
+	for _, c in ipairs(root.tchips) do list[#list + 1] = c end
 	for _, c in ipairs(root.bchips) do list[#list + 1] = c end
 	return list
 end
@@ -603,6 +636,275 @@ function V.ApplyLeftScroll()
 	for _, f in ipairs(LeftControls(root)) do ShiftPoints(f, dy, false) end
 end
 
+-- (1.2.133) every width-dependent placement in the detail panel, in one place. It runs at the end of
+-- V.Layout, so both a refresh and a resize on its own (V.Layout only) put everything in the right place.
+-- Before, V.Layout gave the tip boxes new widths but only the refresh moved them, so after a resize they
+-- kept old positions at new widths and overlapped.
+local function StringH(fs, width, size)
+	if not fs then return 0 end
+	local t = tostring(fs.GetText and fs:GetText() or "")
+	if t == "" then return 0 end
+	if width and fs.SetWidth then fs:SetWidth(math.max(10, width)) end
+	local h = fs.GetStringHeight and fs:GetStringHeight() or 0
+	if type(h) ~= "number" or h <= 0 then
+		h = LinesAt(fs, width or 400, size or 12) * ((size or 12) + 3)
+	end
+	return h
+end
+
+-- lines a wrapped text takes, from its full width (never the clipped width)
+local function WrapLines(fs, width, size)
+	local w = TextWidth(fs, size)
+	if width <= 0 then return 1 end
+	local lines = math.max(1, math.ceil(w / width - 0.02))
+	-- the game's own wrapped height, when it reports one (word breaks can add a line)
+	if fs and fs.GetStringHeight and fs.SetWidth and width > 10 then
+		local oldW = fs.GetWidth and fs:GetWidth()
+		fs:SetWidth(width)
+		local ok, h = pcall(fs.GetStringHeight, fs)
+		if oldW and oldW > 0 then fs:SetWidth(oldW) end
+		if ok and type(h) == "number" and h > 0 then
+			local spacing = (fs.GetSpacing and fs:GetSpacing()) or 0
+			lines = math.max(lines, math.floor((h + spacing) / ((size or 12) + spacing) + 0.3))
+		end
+	end
+	return lines
+end
+
+function V.LayoutDetail()
+	local root = V.root
+	if not root or not root.detail then return end
+	local D = root.detail
+	local f = root.selected
+	local player = root.player or C.Player()
+	if not f then return end
+	local dw = D:GetWidth() or root.detailW or 600
+	if dw < 100 then dw = root.detailW or 600 end
+
+	-- header badges: own row under the title when they would run over it
+	local tb, sb, gb = root.tierBadge, root.saleBadge, root.gphBadge
+	sb:ClearAllPoints()
+	sb:SetPoint("TOPRIGHT", D, "TOPRIGHT", -14, -16)
+	tb:ClearAllPoints()
+	tb:SetPoint("RIGHT", sb, "LEFT", -6, 0)
+	local badgesW = (tb:GetWidth() or 60) + (sb:GetWidth() or 60) + 6
+	local titleW = math.max(TextWidth(root.dTitle, 19), TextWidth(root.dPlace, 12))
+	local badgesBelow = 78 + titleW + 10 + badgesW + 14 > dw
+	if f.gph then badgesW = math.max(badgesW, (gb:GetWidth() or 60)) end
+	-- subtitle too long for the space beside the badges: keep it clear of them
+	root.dTitle:ClearAllPoints()
+	root.dTitle:SetPoint("TOPLEFT", root.dIcon, "TOPRIGHT", 12, -4)
+	root.dPlace:ClearAllPoints()
+	root.dPlace:SetPoint("TOPLEFT", root.dTitle, "BOTTOMLEFT", 0, -4)
+	if not badgesBelow then
+		root.dTitle:SetPoint("RIGHT", D, "RIGHT", -(14 + badgesW + 10), 0)
+		root.dPlace:SetPoint("RIGHT", D, "RIGHT", -(14 + badgesW + 10), 0)
+	else
+		root.dTitle:SetPoint("RIGHT", D, "RIGHT", -14, 0)
+		root.dPlace:SetPoint("RIGHT", D, "RIGHT", -14, 0)
+	end
+	if root.dTitle.SetWordWrap then root.dTitle:SetWordWrap(false) end
+	if root.dPlace.SetWordWrap then root.dPlace:SetWordWrap(false) end
+	root.badgesBelow = badgesBelow
+	if badgesBelow then
+		sb:ClearAllPoints()
+		sb:SetPoint("TOPRIGHT", D, "TOPRIGHT", -14, -72)
+	end
+	if f.gph then
+		gb:ClearAllPoints()
+		gb:SetPoint("TOPRIGHT", sb, "BOTTOMRIGHT", 0, -4)
+	end
+	local factsTop = badgesBelow and -100 or -84
+	-- (1.2.133) badges on their own row plus the gold/hr badge under them: the facts start below that badge
+	if badgesBelow and f.gph then factsTop = factsTop - ((gb:GetHeight() or 18) + 6) end
+	root.factsTop = factsTop
+
+	-- facts and drops
+	local facts = root.facts
+	local stack = dw < 520
+	root.stackDrops = stack
+	if stack then facts:SetWidth(math.max(120, dw - 28)) else facts:SetWidth(math.floor(math.max(200, math.min(270, dw * 0.31)))) end
+	facts:ClearAllPoints()
+	facts:SetPoint("TOPLEFT", D, "TOPLEFT", 14, factsTop)
+	-- facts rows: key left, value right; if they would meet, the value wraps onto more lines
+	local fw = facts:GetWidth() or 230
+	local fy = 6
+	for i, r in ipairs(root.factRows) do
+		local kw = TextWidth(r.k, 11)
+		local avail = fw - 20 - kw - 8
+		r.k:ClearAllPoints()
+		r.k:SetPoint("TOPLEFT", facts, "TOPLEFT", 10, -fy)
+		r.v:ClearAllPoints()
+		r.v:SetPoint("TOPRIGHT", facts, "TOPRIGHT", -10, -fy)
+		local lines = 1
+		if TextWidth(r.v, 11) > avail then
+			lines = WrapLines(r.v, math.max(40, fw - 20 - 8 - math.min(kw, fw * 0.4)), 11)
+			r.v:SetWidth(math.max(40, avail))
+			if r.v.SetWordWrap then r.v:SetWordWrap(true) end
+		else
+			r.v:SetWidth(math.max(10, TextWidth(r.v, 11) + 2))
+		end
+		fy = fy + math.max(23, lines * 14 + 9)
+	end
+	local factsH = math.max(150, fy + 4)
+	facts:SetHeight(factsH)
+
+	local n = root.dropCount or 0
+	local dropsTop
+	root.dropsTitle:ClearAllPoints()
+	if stack then
+		root.dropsTitle:SetPoint("TOPLEFT", facts, "BOTTOMLEFT", 0, -6)
+	else
+		root.dropsTitle:SetPoint("TOPLEFT", facts, "TOPRIGHT", 14, -2)
+	end
+	local rowW = stack and (dw - 28) or (dw - 14 - 14 - fw - 14)
+	local y = 0   -- offset from the first row's top
+	local rowTops = {}
+	for i = 1, n do
+		local row = root.drops[i]
+		row:SetWidth(rowW)
+		local priceW = (row.price:GetText() or "") ~= "" and (TextWidth(row.price, 10) + 2) or 0
+		local textL = 6 + 28 + 8
+		local side = rowW - textL - 8 - (priceW > 0 and (priceW + 12) or 0)
+		local below = false
+		if side < 150 and priceW > 0 then below = true side = rowW - textL - 8 end
+		row.name:ClearAllPoints()
+		-- (1.2.133) from the row's top, not the icon: the icon is centred, so in a taller row it moves down
+		row.name:SetPoint("TOPLEFT", row, "TOPLEFT", 42, -4)
+		row.name:SetWidth(math.max(20, side))
+		if row.name.SetWordWrap then row.name:SetWordWrap(true) end
+		row.note:ClearAllPoints()
+		row.note:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -2)
+		row.note:SetWidth(math.max(20, side))
+		if row.note.SetWordWrap then row.note:SetWordWrap(true) end
+		local nameL = (row.name:GetText() or "") ~= "" and WrapLines(row.name, side, 12) or 0
+		local noteL = (row.note:GetText() or "") ~= "" and WrapLines(row.note, side, 10) or 0
+		local textH = 4 + nameL * 15 + (noteL > 0 and (2 + noteL * 13) or 0)
+		local h = math.max(38, textH + 10)
+		row.price:ClearAllPoints()
+		if below then
+			row.price:SetPoint("TOPRIGHT", row, "TOPRIGHT", -8, -(textH + 3))
+			h = math.max(h, textH + 3 + 13 + 5)
+		else
+			row.price:SetPoint("RIGHT", row, "RIGHT", -8, 0)
+		end
+		row.priceBelow = below
+		row:SetHeight(h)
+		rowTops[i] = y
+		y = y + h + 4
+	end
+	for i = 1, n do
+		local row = root.drops[i]
+		row:ClearAllPoints()
+		if stack then
+			row:SetPoint("TOPLEFT", facts, "BOTTOMLEFT", 0, -26 - rowTops[i])
+		else
+			row:SetPoint("TOPLEFT", facts, "TOPRIGHT", 14, -20 - rowTops[i])
+		end
+	end
+	local dropsBottom
+	if stack then
+		dropsBottom = factsTop - factsH - 26 - y
+	else
+		dropsBottom = factsTop - math.max(factsH, 20 + y)
+	end
+
+	-- strategy: its real text height, so Alternative follows right under it
+	local sy = dropsBottom - 6
+	root.stratTitle:ClearAllPoints()
+	root.stratTitle:SetPoint("TOPLEFT", D, "TOPLEFT", 14, sy)
+	root.strat:ClearAllPoints()
+	root.strat:SetPoint("TOPLEFT", D, "TOPLEFT", 20, sy - 18)
+	root.strat:SetPoint("RIGHT", D, "RIGHT", -14, 0)
+	local stratH = StringH(root.strat, dw - 34, 12)
+	local lines = root.stratLines or 1
+	stratH = math.max(stratH, lines * 14)
+	y = sy - 18 - stratH - 12
+
+	-- alternative
+	if f.alt then
+		root.altTitle:ClearAllPoints()
+		root.altTitle:SetPoint("TOPLEFT", D, "TOPLEFT", 14, y)
+		local a = root.alt
+		a:ClearAllPoints()
+		a:SetPoint("TOPLEFT", D, "TOPLEFT", 14, y - 18)
+		a:SetPoint("RIGHT", D, "RIGHT", -14, 0)
+		local ah = math.max(40, StringH(a.text, dw - 28 - 50, 12) + 12)
+		a:SetHeight(ah)
+		y = y - 18 - ah - 12
+	end
+
+	-- tips: sized to their wrapped text, all the same height; stacked when too narrow to read
+	local tips = root.tips
+	local tipW = math.floor((dw - 28 - 20) / 3)
+	local stacked = tipW < 170
+	if stacked then tipW = dw - 28 end
+	local tipH = 0
+	for _, tip in ipairs(tips) do
+		tip:SetWidth(tipW)
+		tip.text:SetWidth(math.max(20, tipW - 18))
+		local tl = WrapLines(tip.text, tipW - 18, 11)
+		tipH = math.max(tipH, 26 + tl * 15 + 8)
+	end
+	for i, tip in ipairs(tips) do
+		tip:ClearAllPoints()
+		if stacked then
+			tip:SetPoint("TOPLEFT", D, "TOPLEFT", 14, y - (i - 1) * (tipH + 8))
+		else
+			tip:SetPoint("TOPLEFT", D, "TOPLEFT", 14 + (i - 1) * (tipW + 10), y)
+		end
+		tip:SetHeight(tipH)
+	end
+	if stacked then y = y - 3 * tipH - 2 * 8 - 10 else y = y - tipH - 10 end
+	D:SetHeight(math.max(100, -y))
+	root.detailContentH = -y
+end
+
+-- (1.2.133) top right of the character bar: "Character info read from the game" and "Farm list updated
+-- Dec 21" (the date from GoldFarms.LAST_VERIFIED). When space is tight the character-info part goes first
+-- and the farm-list date stays; both hide only if neither fits. Returns whether the date is shown.
+local MONTHS = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
+function V.FarmListDate()
+	local d = ns.GoldFarms and ns.GoldFarms.LAST_VERIFIED or ""
+	local y, m, day = tostring(d):match("^(%d+)-(%d+)-(%d+)$")
+	if not y then return tostring(d) end
+	return (MONTHS[tonumber(m)] or m) .. " " .. tostring(tonumber(day))
+end
+function V.LayoutCharacterBar()
+	local root = V.root
+	if not root or not root.auto or not root.farmDate then return false end
+	local auto, fd, me = root.auto, root.farmDate, root.me
+	fd:SetText(L["Farm list updated"] .. " " .. V.FarmListDate())
+	auto:SetText(L["Character info read from the game"])
+	local barW = root:GetWidth() or root.bar:GetWidth() or 1000
+	-- where the professions text ends (its left edge plus its full text width)
+	local startX = 12 + 28 + 8
+	if root.meTitleW then startX = startX + root.meTitleW + 18 else startX = startX + 118 end
+	-- profession icons (|T...|t, 16 px each) aren't letters: count them as 16 px
+	local orig = tostring(me:GetText() or "")
+	local _, nIcons = orig:gsub("|T.-|t", "")
+	me:SetText((orig:gsub("|T.-|t", "")))
+	local meW = TextWidth(me, 12) + nIcons * 17
+	me:SetText(orig)
+	local textEnd = startX + meW
+	local room = barW - 12 - textEnd - 16
+	local aw, fw = TextWidth(auto, 10), TextWidth(fd, 10)
+	fd:ClearAllPoints()
+	fd:SetPoint("RIGHT", root.bar, "RIGHT", -12, 0)
+	auto:ClearAllPoints()
+	auto:SetPoint("RIGHT", fd, "LEFT", -14, 0)
+	local dateShown
+	if aw + 14 + fw <= room then
+		auto:Show() fd:Show() dateShown = true
+	elseif fw <= room then
+		auto:Hide() fd:Show() dateShown = true
+	else
+		auto:Hide() fd:Hide() dateShown = false
+	end
+	root.farmDateShown = dateShown
+	return dateShown
+end
+
 function V.Layout()
 	local root = V.root
 	if not root then return end
@@ -611,22 +913,10 @@ function V.Layout()
 	local h = root:GetHeight() or 600
 	local left = root.left
 	local lw = math.floor(math.max(380, math.min(560, w * 0.415)))
-	-- (1.2.132) the filter chips keep their full labels: when the row of chips is a little wider than the
-	-- panel, widen the panel (up to 54% of the window) so the row stays on one line like the mockup,
-	-- as long as the detail panel keeps room for its three buttons beside Sources
-	local shownChips = {}
-	for _, c in ipairs(root.chips1) do if c:IsShown() then shownChips[#shownChips + 1] = c end end
-	local rowW = 0
-	for i, c in ipairs(shownChips) do rowW = rowW + ChipWidth(c) + (i > 1 and CHIP_GAP or 0) end
-	local need = math.ceil(12 + rowW + 14)
 	local pinW = math.max(120, math.ceil(TextWidth(root.pinBtn.text, 11) + 24))
 	local sessW = math.max(110, math.ceil(TextWidth(root.sessBtn.text, 11) + 24))
 	local favW = math.max(110, math.ceil(TextWidth(root.favBtn.text, 11) + 24))
 	local buttonsW = pinW + sessW + favW + 2 * 8
-	local detailMin = buttonsW + 28 + 150
-	if need > lw then
-		lw = math.floor(math.min(need, math.max(lw, w * 0.54), math.max(lw, w - 10 - detailMin)))
-	end
 	-- narrow window: leave the detail panel room for its three buttons
 	if w - lw - 10 < buttonsW + 28 then lw = math.max(200, math.floor(w - 10 - buttonsW - 28)) end
 	if lw > w - 10 - 180 then lw = math.max(160, math.floor(w - 10 - 180)) end
@@ -652,21 +942,22 @@ function V.Layout()
 		root.searchStacked = true
 	end
 
-	-- chips row 1: wraps onto more rows when the panel is too narrow for every full label
-	local shownChips = {}
-	for _, c in ipairs(root.chips1) do if c:IsShown() then shownChips[#shownChips + 1] = c end end
-	local bottom = FlowChips(left, shownChips, 12, chipsTop, lw - 12)
-
-	-- chips row 2: "Bracket:" then the bracket chips, wrapping under the first bracket chip
-	local by = bottom - 6
-	root.bracketLabel:ClearAllPoints()
-	root.bracketLabel:SetPoint("TOPLEFT", left, "TOPLEFT", 12, by - 4)
-	local bx0 = 12 + math.ceil(TextWidth(root.bracketLabel, 11)) + 6
-	bottom = FlowChips(left, root.bchips, bx0, by, lw - 12)
+	-- three labelled rows: the labels share one column, and each row's buttons wrap under its first button
+	local labelW = 0
+	for _, lab in ipairs({ root.showLabel, root.typeLabel, root.bracketLabel }) do labelW = math.max(labelW, math.ceil(TextWidth(lab, 11))) end
+	local bx0 = 12 + labelW + 8
+	local bottom = chipsTop
+	for _, row in ipairs({ { root.showLabel, root.chips1 }, { root.typeLabel, root.tchips }, { root.bracketLabel, root.bchips } }) do
+		local y = bottom - 6
+		row[1]:ClearAllPoints()
+		row[1]:SetPoint("TOPLEFT", left, "TOPLEFT", 12, y - 4)
+		bottom = FlowChips(left, row[2], bx0, y, lw - 12)
+	end
 	root.profBtn:ClearAllPoints()
-	root.profBtn:SetPoint("TOPLEFT", left, "TOPLEFT", bx0, by)
+	root.profBtn:SetPoint("TOPLEFT", left, "TOPLEFT", bx0, bottom)
 
 	local headY = bottom - 10
+	root.headY = headY
 	root.lhead:ClearAllPoints()
 	root.lhead:SetPoint("TOPLEFT", left, "TOPLEFT", 14, headY)
 	root.rhead:ClearAllPoints()
@@ -706,6 +997,9 @@ function V.Layout()
 		root.scroll:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -8, scrollBottom)
 		root.listBottomInset = scrollBottom
 		over = math.max(over, 132 - ((lh + headY - 20) - 8))
+		-- (1.2.133) the list now runs past the footnote's place: the footnote gives way (it comes back when
+		-- the panel is scrolled or the window grows)
+		if scrollBottom < footTop then root.lfoot:Hide() end
 	end
 	root.leftOverflow = over
 	root.leftScroll = math.min(root.leftScroll or 0, over)
@@ -782,6 +1076,10 @@ function V.Layout()
 	root.dscroll:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -2, root.actionBarH)
 	-- keep the detail pinned to the top (scroll position stays 0 unless the player scrolled)
 	if root.dscroll.GetVerticalScroll and (root.dscroll:GetVerticalScroll() or 0) < 0 then root.dscroll:SetVerticalScroll(0) end
+	if root.list then V.Heading() end
+	V.LayoutCharacterBar()
+	V.FooterText()
+	V.LayoutDetail()
 end
 
 --------------------------------------------------------------------------------
@@ -925,104 +1223,47 @@ local function ProfNames(list, player)
 	return table.concat(out, ", ")
 end
 
-function V.Refresh()
+-- the list heading in plain words: "FARM  9 shown: for my level, Open World, bracket 50-60".
+-- Narrow panel: the "FARM" label goes first, then the choices are shortened to a count.
+function V.Heading(list, f, player)
 	local root = V.root
-	if not root or not ns.GoldFarms then return end
+	list = list or root.list or {}
+	f = f or root.filter
+	player = player or root.player or C.Player()
+	local mode = f.mode or "mine"
+	local show = mode == "profs" and L["matching my professions"] or (mode == "all" and L["all farms"] or L["for my level"])
+	local parts = { show }
+	if f.kind then parts[#parts + 1] = L[C.KINDS[f.kind] or f.kind] end
+	if f.bracket then parts[#parts + 1] = L["bracket"] .. " " .. f.bracket end
+	local n = #list
+	local full = ("%s  |cffb39e73%d %s: %s|r"):format(L["FARM"], n, L["shown"], table.concat(parts, ", "))
+	local mid = ("|cffb39e73%d %s: %s|r"):format(n, L["shown"], table.concat(parts, ", "))
+	local short = #parts > 1 and ("|cffb39e73%d %s: %s +%d|r"):format(n, L["shown"], parts[1], #parts - 1)
+		or ("|cffb39e73%d %s|r"):format(n, L["shown"])
+	local lw = root.left:GetWidth() or 400
+	local room = lw - 28 - TextWidth(root.rhead, 11) - 10
+	root.lhead:SetText(full)
+	if TextWidth(root.lhead, 11) > room then root.lhead:SetText(mid) end
+	if TextWidth(root.lhead, 11) > room then root.lhead:SetText(short) end
+	root.lhead:ClearAllPoints()
+	root.lhead:SetPoint("TOPLEFT", root.left, "TOPLEFT", 14, root.headY or -150)
+	root.lhead:SetPoint("RIGHT", root.rhead, "LEFT", -8, 0)
+	if root.lhead.SetWordWrap then root.lhead:SetWordWrap(false) end
+end
+
+function V.FooterText()
+	local root = V.root
 	local G = ns.GoldFarms
-	local player = C.Player()
-	root.player = player
-	V.Layout()
-
-	-- character bar
-	local profs = {}
-	for _, p in ipairs(G.PROFESSIONS) do
-		local r = player.profs[p.key]
-		if r then
-			profs[#profs + 1] = ("|T%s:16|t |cfff0e2c0%s %d|r"):format(p.icon, p.name, r)
-		end
-	end
-	root.me:SetText(("|cffb39e73%s|r |cffffd100%d|r    |cffb39e73%s|r |cfff0e2c0%s|r    |cffb39e73%s|r %s"):format(
-		L["Level"], player.level, L["Class"], player.class or "", L["Professions"],
-		#profs > 0 and table.concat(profs, "   ") or ("|cffb39e73" .. L["none"] .. "|r")))
-
-	-- chips
-	local f = root.filter
-	for _, c in ipairs(root.chips1) do
-		local d = c.def
-		c.text:SetText(d.text(player))
-		c:SetWidth(math.max(34, math.ceil(TextWidth(c.text, 11) + 18)))
-		local on
-		if d.mode then on = (f.mode == d.key and not f.bracket) or (d.key == "mine" and f.mode == "mine" and false)
-		elseif d.key == "fav" then on = f.favorites
-		else on = f.kind == d.key end
-		if d.mode and d.key == "mine" then on = f.mode == "mine" and not f.bracket end
-		Lit(c, on)
-	end
-	for _, c in ipairs(root.bchips) do
-		local on
-		if c.bkey == "all" then on = f.mode == "all" and not f.bracket
-		else on = f.bracket == c.bkey or (not f.bracket and f.mode == "mine" and C.BracketFor(player.level) == c.bkey) end
-		Lit(c, on)
-	end
-	local pk = f.profession and C.ProfessionInfo(f.profession)
-	root.profBtn.text:SetText((pk and pk.name or L["Any profession"]) .. "  v")
-	Lit(root.profBtn, pk ~= nil)
-	V.Layout()
-	local sortLabel = "Best for my level"
-	for _, s in ipairs(C.SORTS) do if s.key == root.sort then sortLabel = s.label end end
-	root.sortBtn.text:SetText(L["Sort:"] .. " " .. L[sortLabel] .. "  v")
-
-	-- list
-	local list = C.List(f, player, root.sort)
-	root.list = list
-	local what
-	if f.bracket then what = L["bracket"] .. " " .. f.bracket
-	elseif f.mode == "all" then what = L["all levels"]
-	elseif f.mode == "profs" then what = L["your professions"]
-	else what = L["level"] .. " " .. player.level end
-	root.lhead:SetText(("%s  |cffb39e73%d %s %s|r"):format(L["FARM"], #list, L["shown for"], what))
-
-	local selected
-	for _, farm in ipairs(list) do if farm.key == root.shownKey then selected = farm end end
-	if not selected then selected = list[1] root.shownKey = selected and selected.key or nil end
-	root.selected = selected
-
-	for i, farm in ipairs(list) do
-		local row = Row(root, i)
-		row.key = farm.key
-		row.icon:SetTexture(FarmIcon(farm))
-		row.name:SetText(farm.name)
-		local sub = farm.zone .. "  |cff8f7c55-|r  " .. (farm.mobs and ((farm.kind == "profession" and farm.skill) and (L["Skill"] .. " " .. farm.skill) or (L["Mobs"] .. " " .. farm.mobs)) or (farm.skill and (L["Skill"] .. " " .. farm.skill) or ""))
-		if farm.profReq then
-			local p = C.ProfessionInfo(farm.profReq)
-			sub = sub .. "  |cff8f7c55-|r  |cffffd161" .. (p and p.name or farm.profReq) .. "|r"
-		elseif farm.note then
-			sub = sub .. "  |cff8f7c55-|r  |cffffd161" .. farm.note .. "|r"
-		end
-		if not C.CanDo(farm, player) and farm.profReq and not player.profs[farm.profReq] then
-			sub = sub .. " |cffb39e73(" .. L["not learned"] .. ")|r"
-		end
-		row.sub:SetText(sub)
-		row.kind:SetText(L[C.KINDS[farm.kind] or farm.kind])
-		local t = TIER[farm.tier] or TIER.medium
-		row.badge:SetText(L[t.label])
-		row.badge:SetTextColor(t.color[1], t.color[2], t.color[3])
-		row.selected = farm == selected
-		if row.selected then
-			row.bg:SetColorTexture(0.30, 0.22, 0.10, 0.85)
-		else
-			row.bg:SetColorTexture(0, 0, 0, 0)
-		end
-		row:Show()
-	end
-	for i = #list + 1, #root.rows do root.rows[i]:Hide() end
-	root.empty:SetShown(#list == 0)
-	root.child:SetHeight(math.max(20, #list * ROW_H))
-
-	V.RefreshDetail(selected, player)
-
-	root.footer:SetText(("|cff8f7c55%s %s|r  |cff6b5a3a-|r  |cff8f7c55%s|r"):format(L["Last verified"], G.LAST_VERIFIED,
+	if not root or not G then return end
+	local dateShown = V.LayoutCharacterBar()
+	if dateShown then
+		-- (1.2.133) the date is at the top right, so it isn't repeated here
+		root.footer:SetText(("|cff8f7c55%s|r"):format(
+			L["Drop rates are from Wowhead Forever loot data as quoted by Forever gold-farming guides; Auction House prices are from your own Valhalla scans."]))
+	else
+		root.footer:SetText(("|cff8f7c55%s %s|r  |cff6b5a3a-|r  |cff8f7c55%s|r"):format(L["Last verified"], G.LAST_VERIFIED,
 		L["Drop rates are from Wowhead Forever loot data as quoted by Forever gold-farming guides; Auction House prices are from your own Valhalla scans."]))
+	end
 end
 
 function V.RefreshDetail(f, player)
@@ -1157,6 +1398,7 @@ function V.RefreshDetail(f, player)
 		row:Show()
 	end
 	for i = n + 1, #root.drops do root.drops[i]:Hide() end
+	root.dropCount = n
 	local dropsH = math.max(150, 20 + n * 42)
 	if root.stackDrops then
 		-- drops under the facts box
@@ -1196,6 +1438,7 @@ function V.RefreshDetail(f, player)
 		nLines = nLines + math.max(1, math.ceil((lw or 0) / availW))
 	end
 	local stratH = math.max(nLines * 16, (root.strat.GetStringHeight and root.strat:GetStringHeight()) or 0)
+	root.stratLines = nLines
 	y = y - 18 - stratH - 12
 
 	-- alternative
@@ -1242,6 +1485,97 @@ function V.RefreshDetail(f, player)
 	Lit(root.favBtn, C.IsFavorite(f.key))
 	if f.map then root.pinBtn.text:SetText(L["Pin on Map"]) else root.pinBtn.text:SetText(L["No Map Spot"]) end
 	if f.map then root.pinBtn:Enable() else root.pinBtn:Disable() end
+end
+
+function V.Refresh()
+	local root = V.root
+	if not root or not ns.GoldFarms then return end
+	local G = ns.GoldFarms
+	local player = C.Player()
+	root.player = player
+	V.Layout()
+
+	-- character bar
+	local profs = {}
+	for _, p in ipairs(G.PROFESSIONS) do
+		local r = player.profs[p.key]
+		if r then
+			profs[#profs + 1] = ("|T%s:16|t |cfff0e2c0%s %d|r"):format(p.icon, p.name, r)
+		end
+	end
+	root.me:SetText(("|cffb39e73%s|r |cffffd100%d|r    |cffb39e73%s|r |cfff0e2c0%s|r    |cffb39e73%s|r %s"):format(
+		L["Level"], player.level, L["Class"], player.class or "", L["Professions"],
+		#profs > 0 and table.concat(profs, "   ") or ("|cffb39e73" .. L["none"] .. "|r")))
+
+	-- chips: exactly one lit in each row
+	local f = root.filter
+	for _, c in ipairs(root.chips1) do
+		local d = c.def
+		c.text:SetText(d.text(player))
+		c:SetWidth(math.max(34, math.ceil(TextWidth(c.text, 11) + 18)))
+		Lit(c, (f.mode or "mine") == d.key)
+	end
+	for _, c in ipairs(root.tchips) do
+		c:SetWidth(math.max(34, math.ceil(TextWidth(c.text, 11) + 18)))
+		Lit(c, (f.kind or "all") == c.def.key)
+	end
+	for _, c in ipairs(root.bchips) do
+		Lit(c, (f.bracket or "all") == c.bkey)
+	end
+	local pk = f.profession and C.ProfessionInfo(f.profession)
+	root.profBtn.text:SetText((pk and pk.name or L["Any profession"]) .. "  v")
+	Lit(root.profBtn, pk ~= nil)
+	V.Layout()
+	local sortLabel = "Best for my level"
+	for _, s in ipairs(C.SORTS) do if s.key == root.sort then sortLabel = s.label end end
+	root.sortBtn.text:SetText(L["Sort:"] .. " " .. L[sortLabel] .. "  v")
+
+	-- list
+	local list = C.List(f, player, root.sort)
+	root.list = list
+	V.Heading(list, f, player)
+
+	local selected
+	for _, farm in ipairs(list) do if farm.key == root.shownKey then selected = farm end end
+	if not selected then selected = list[1] root.shownKey = selected and selected.key or nil end
+	root.selected = selected
+
+	for i, farm in ipairs(list) do
+		local row = Row(root, i)
+		row.key = farm.key
+		row.icon:SetTexture(FarmIcon(farm))
+		row.name:SetText(farm.name)
+		local sub = farm.zone .. "  |cff8f7c55-|r  " .. (farm.mobs and ((farm.kind == "profession" and farm.skill) and (L["Skill"] .. " " .. farm.skill) or (L["Mobs"] .. " " .. farm.mobs)) or (farm.skill and (L["Skill"] .. " " .. farm.skill) or ""))
+		if farm.profReq then
+			local p = C.ProfessionInfo(farm.profReq)
+			sub = sub .. "  |cff8f7c55-|r  |cffffd161" .. (p and p.name or farm.profReq) .. "|r"
+		elseif farm.note then
+			sub = sub .. "  |cff8f7c55-|r  |cffffd161" .. farm.note .. "|r"
+		end
+		if not C.CanDo(farm, player) and farm.profReq and not player.profs[farm.profReq] then
+			sub = sub .. " |cffb39e73(" .. L["not learned"] .. ")|r"
+		end
+		row.sub:SetText(sub)
+		row.kind:SetText(L[C.KINDS[farm.kind] or farm.kind])
+		local t = TIER[farm.tier] or TIER.medium
+		row.badge:SetText(L[t.label])
+		row.badge:SetTextColor(t.color[1], t.color[2], t.color[3])
+		row.selected = farm == selected
+		if row.selected then
+			row.bg:SetColorTexture(0.30, 0.22, 0.10, 0.85)
+		else
+			row.bg:SetColorTexture(0, 0, 0, 0)
+		end
+		row:Show()
+	end
+	for i = #list + 1, #root.rows do root.rows[i]:Hide() end
+	root.empty:SetShown(#list == 0)
+	root.child:SetHeight(math.max(20, #list * ROW_H))
+
+	V.RefreshDetail(selected, player)
+	V.LayoutDetail()
+
+	V.FooterText()
 end
 
 function V.PinSelected()

@@ -16,7 +16,7 @@ end
 
 print("== 1. TOC, files, guardrails")
 local toc = ReadFile(root .. "Valhalla.toc")
-ok(toc and toc:find("## Version: 1.2.132", 1, true), "TOC version is 1.2.131")
+ok(toc and toc:find("## Version: 1.2.133", 1, true), "TOC version is 1.2.131")
 local pd, pc, pv, pi = toc:find("Data\\Forever\\GoldFarms.lua", 1, true), toc:find("GoldFarm\\Core.lua", 1, true), toc:find("GoldFarm\\View.lua", 1, true), toc:find("\nInit.lua", 1, true)
 ok(pd and pc and pv and pi and pd < pc and pc < pv and pv < pi, "GoldFarms data, GoldFarm core and view in the TOC, in order, before Init.lua")
 local files = { "Data/Forever/GoldFarms.lua", "GoldFarm/Core.lua", "GoldFarm/View.lua" }
@@ -147,7 +147,7 @@ ok(not Has(mine, "cd_arcanite") and not Has(mine, "fishing_trunks"), "profession
 ok(not Has(mine, "defias"), "level 60: Defias (level 10-20) not in for my level")
 local profs = C.List({ mode = "profs" }, p, "best")
 ok(Has(profs, "herbalism") and Has(profs, "winterfall") and not Has(profs, "cd_mooncloth"), "Matches my professions: herbalism farms and gathering camps, not Tailoring", Keys(profs))
-local b = C.List({ mode = "mine", bracket = "20-30" }, p)
+local b = C.List({ mode = "all", bracket = "20-30" }, p)
 ok(Has(b, "windshear") and Has(b, "mosshide") and not Has(b, "winterfall"), "bracket 20-30 chip lists 20-30 farms", Keys(b))
 local all = C.List({ mode = "all" }, p)
 ok(#all > #mine and Has(all, "southsea"), "All lists every farm for your faction", #all)
@@ -247,9 +247,9 @@ if root then
   -- filters via chips
   root.filter = { mode = "all" } root.shownKey = nil V.Refresh()
   local nAll = #root.list
-  root.chips1[4]:GetScript("OnClick")()   -- Dungeon
+  root.tchips[3]:GetScript("OnClick")()   -- Dungeon
   ok(#root.list == 1 and root.list[1].key == "zf", "Dungeon chip filters the list", #root.list)
-  root.chips1[4]:GetScript("OnClick")()
+  root.tchips[3]:GetScript("OnClick")()
   ok(#root.list == nAll, "Dungeon chip again: back to all")
   root.search:SetText("silithus")
   ok(#root.list == 1 and root.list[1].key == "twilight", "search box filters", #root.list)
@@ -458,6 +458,322 @@ do
   WorldMapFrame:Hide()
   WorldMapFrame:Show()
   ok(T.Current() == "map" and mm:IsShown(), "close and reopen: Map & Quest Log with the minimize button shown", T.Current())
+end
+
+
+print("== 12. (1.2.133) minimize / maximize button, with Blizzard's own behaviour")
+do
+  -- Blizzard's MaximizeMinimizeFrame (SharedUIPanelTemplates.xml/.lua, Camelot override only changes size):
+  -- MaximizeButton hidden by default, MinimizeButton shown; SetMinimizedLook shows MinimizeButton,
+  -- SetMaximizedLook shows MaximizeButton; Maximize()/Minimize() call the map's callbacks (they change the map).
+  local border = WorldMapFrame.BorderFrame
+  local mm = CreateFrame("Frame", nil, border)
+  mm.MaximizeButton = CreateFrame("Button", nil, mm) mm.MaximizeButton:Hide()
+  mm.MinimizeButton = CreateFrame("Button", nil, mm)
+  local mapCalls = 0
+  function mm:SetMinimizedLook() self.MaximizeButton:Hide() self.MinimizeButton:Show() end
+  function mm:SetMaximizedLook() self.MaximizeButton:Show() self.MinimizeButton:Hide() end
+  function mm:Maximize() mapCalls = mapCalls + 1 WorldMapFrame._max = true self:SetMinimizedLook() end
+  function mm:Minimize() mapCalls = mapCalls + 1 WorldMapFrame._max = false self:SetMaximizedLook() end
+  mm:SetMaximizedLook()   -- windowed map: the expand arrow (as in the 1.2.131 screenshot)
+  mm:Show()
+  border.MaximizeMinimizeFrame = mm
+  WorldMapFrame.IsMaximized = function(self) return self._max and true or false end
+  local rules, pad = false, false
+  C_GameRules = { IsGameRuleActive = function() return rules end }
+  Enum = Enum or {} Enum.GameRule = Enum.GameRule or {} Enum.GameRule.MaximizeWorldMapDisabled = 1
+  InputUtil = { IsGamepadUIEnabled = function() return pad end }
+  local function Visible()
+    return mm:IsShown() and ((mm.MaximizeButton:IsShown() and not mm.MinimizeButton:IsShown()) or (mm.MinimizeButton:IsShown() and not mm.MaximizeButton:IsShown()))
+  end
+  T.Select("map")
+  ok(Visible() and mm.MaximizeButton:IsShown(), "login / Map & Quest Log: button frame shown, maximize arrow visible", tostring(mm:IsShown()))
+  -- tab switches
+  for _, key in ipairs({ "invest", "gear", "goldfarm", "settings" }) do
+    T.Select(key)
+    ok(not mm:IsShown(), key .. ": button hidden", key)
+  end
+  T.Select("map")
+  ok(Visible(), "back on Map & Quest Log after the other tabs: button visible again")
+  -- close on another tab, reopen
+  T.Select("goldfarm")
+  WorldMapFrame:Hide()
+  WorldMapFrame:Show()
+  ok(T.Current() == "map" and Visible(), "closed on Gold Farm, reopened: Map & Quest Log with the button visible", T.Current())
+  -- the case the 1.2.132 code gets wrong: the game hid the button itself while another tab was up
+  -- (gamepad UI on), then the player left the gamepad UI on Map & Quest Log
+  T.Select("invest")
+  pad = true mm:Hide()
+  T.Select("map")
+  pad = false mm:Show()      -- WorldMapMixin:UninitializeGamepad shows it again
+  ok(Visible(), "game hid the button on another tab, then showed it again on Map & Quest Log: visible", tostring(mm:IsShown()))
+  -- game rules: the game itself keeps it off
+  rules = true mm:Hide() T.UpdateMinimizeButton()
+  ok(not mm:IsShown(), "MaximizeWorldMapDisabled: button stays hidden on Map & Quest Log")
+  rules = false T.UpdateMinimizeButton()
+  ok(Visible(), "game rule off again: button back on Map & Quest Log")
+  pad = true mm:Hide() T.Select("map")
+  ok(not mm:IsShown(), "gamepad UI on: button stays hidden on Map & Quest Log")
+  pad = false mm:Show()
+  ok(Visible(), "gamepad UI off: button visible")
+  -- resize
+  T.Select("goldfarm") WorldMapFrame:SetSize(1500, 900) T.Layout()
+  ok(not mm:IsShown(), "resize on Gold Farm: still hidden")
+  T.Select("map") WorldMapFrame:SetSize(1260, 692) T.Layout()
+  ok(Visible(), "resize on Map & Quest Log: still visible")
+  -- full screen and back: inner button matches the map state
+  WorldMapFrame._max = true mm:SetMinimizedLook() T.Refresh()
+  ok(mm:IsShown() and mm.MinimizeButton:IsShown() and not mm.MaximizeButton:IsShown(), "full screen map: minimize button visible")
+  WorldMapFrame._max = false mm:SetMaximizedLook() T.Refresh()
+  ok(Visible() and mm.MaximizeButton:IsShown(), "back to windowed: maximize arrow visible")
+  -- both inner buttons hidden (bad state): fixed to match the windowed state
+  mm.MaximizeButton:Hide() mm.MinimizeButton:Hide() T.UpdateMinimizeButton()
+  ok(mm.MaximizeButton:IsShown() and not mm.MinimizeButton:IsShown(), "both inner buttons hidden: maximize arrow restored on the windowed map")
+  ok(mapCalls == 0, "Valhalla never called Maximize() or Minimize() itself", mapCalls)
+  -- clicking works both ways (Blizzard's OnClick calls Maximize / Minimize on the frame)
+  mm:Maximize()
+  ok(WorldMapFrame._max == true and mm.MinimizeButton:IsShown(), "click the maximize arrow: map full screen, minimize button shown")
+  T.Refresh()
+  mm:Minimize()
+  ok(WorldMapFrame._max == false and mm.MaximizeButton:IsShown() and mm:IsShown(), "click minimize: windowed again, maximize arrow shown")
+  T.Refresh()
+  -- combat: protected frame waits for PLAYER_REGEN_ENABLED
+  mm.IsProtected = function() return true end
+  W.combat = true
+  T.Select("goldfarm")
+  ok(mm:IsShown(), "combat: protected button not changed on Gold Farm")
+  W.combat = false
+  for _, fr in ipairs(W.frames) do if fr._events and fr._events.PLAYER_REGEN_ENABLED and fr._scripts.OnEvent then fr._scripts.OnEvent(fr, "PLAYER_REGEN_ENABLED") end end
+  ok(not mm:IsShown(), "after combat: button hidden on Gold Farm")
+  W.combat = true T.Select("map")
+  W.combat = false
+  for _, fr in ipairs(W.frames) do if fr._events and fr._events.PLAYER_REGEN_ENABLED and fr._scripts.OnEvent then fr._scripts.OnEvent(fr, "PLAYER_REGEN_ENABLED") end end
+  ok(Visible(), "after combat: button back on Map & Quest Log")
+  mm.IsProtected = nil
+end
+
+
+print("== 13. (1.2.133) three filter rows")
+do
+  local r = root
+  local function Click(list, i) list[i]:GetScript("OnClick")() end
+  local function LitCount(list, isLit)
+    local n = 0 for _, c in ipairs(list) do if isLit(c) then n = n + 1 end end return n
+  end
+  local function lit(c) return c.text._tc and c.text._tc[1] == 1 and c.text._tc[2] == 0.95 end
+  -- lit state read from the filter itself, plus exactly one lit look per row
+  local function State() local f = r.filter return (f.mode or "mine") .. "/" .. (f.kind or "all") .. "/" .. (f.bracket or "all") end
+  local function OneEach()
+    return LitCount(r.chips1, lit) == 1 and LitCount(r.tchips, lit) == 1 and LitCount(r.bchips, lit) == 1
+  end
+  level = 60
+  r.filter = { mode = "mine" } r.search:SetText("") V.Refresh()
+  ok(#r.chips1 == 3 and #r.tchips == 5 and #r.bchips == 7, "Show 3, Type 5, Bracket 7 buttons", #r.chips1 .. "/" .. #r.tchips .. "/" .. #r.bchips)
+  ok(r.chips1[3].text._text == "All farms" and r.tchips[1].text._text == "All types" and r.bchips[1].bkey == "all", "new All farms / All types buttons, Bracket starts with All")
+  ok(State() == "mine/all/all" and OneEach(), "defaults: For my level, All types, All brackets; one lit per row", State())
+  ok(r.showLabel._text == "Show:" and r.typeLabel._text == "Type:" and r.bracketLabel._text == "Bracket:", "row labels Show:, Type:, Bracket:")
+  local base = #r.list
+  Click(r.tchips, 2)
+  ok(State() == "mine/open/all" and OneEach(), "Open World: Show and Bracket unchanged", State())
+  local openOnly = true for _, f in ipairs(r.list) do if f.kind ~= "open" then openOnly = false end end
+  ok(openOnly and #r.list < base, "Open World lists only open world farms", #r.list)
+  ok(r.lhead._text:find("shown: for my level, Open World", 1, true) ~= nil, "heading: 'N shown: for my level, Open World'", r.lhead._text)
+  Click(r.tchips, 2)
+  ok(State() == "mine/all/all", "clicking the lit Type button returns Type to All types", State())
+  Click(r.tchips, 3)
+  Click(r.chips1, 2)
+  ok(State() == "profs/dungeon/all", "Show click keeps the Type choice", State())
+  Click(r.bchips, 7)   -- 60
+  ok(State() == "profs/dungeon/60", "bracket 60 keeps Show and Type", State())
+  Click(r.bchips, 7)
+  ok(State() == "profs/dungeon/all", "clicking the lit Bracket returns Bracket to All", State())
+  Click(r.chips1, 1)
+  ok(State() == "mine/dungeon/all", "For my level keeps Type", State())
+  Click(r.tchips, 1)
+  -- bracket without the player's level while For my level is lit
+  Click(r.bchips, 2)   -- 10-20
+  ok(State() == "all/all/10-20" and OneEach(), "bracket 10-20 while For my level: Show goes to All farms", State())
+  ok(#r.list > 0, "bracket 10-20 list is not needlessly empty", #r.list)
+  Click(r.chips1, 1)
+  ok(State() == "mine/all/all", "For my level while bracket 10-20 is chosen: Bracket back to All", State())
+  Click(r.bchips, 7)
+  ok(State() == "mine/all/60", "bracket 60 (contains level 60) keeps For my level", State())
+  Click(r.chips1, 3)
+  ok(State() == "all/all/60", "All farms keeps bracket 60", State())
+  Click(r.bchips, 1)
+  Click(r.chips1, 1)
+  ok(State() == "mine/all/all", "back to defaults", State())
+  -- combined: matches my professions + weekly
+  Click(r.chips1, 2) Click(r.tchips, 5)
+  local okc = true for _, f in ipairs(r.list) do if f.kind ~= "weekly" then okc = false end end
+  ok(okc, "Matches my professions + Weekly: every farm is weekly", #r.list)
+  -- faction kept
+  local fac = true for _, f in ipairs(C.List({ mode = "all" }, C.Player())) do if f.faction and f.faction ~= "Alliance" then fac = false end end
+  ok(fac, "faction filtering kept for All farms")
+  r.filter = { mode = "mine" } V.Refresh()
+end
+
+print("== 14. (1.2.133) resize only: detail elements, drop rows, character bar, all farms")
+do
+  local r = root
+  local FM = debug.getmetatable(UIParent)
+  local function Full(self)
+    local t = tostring(self._text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "  ")
+    local size = (self._font and self._font[2]) or self._size or 12
+    return #t * size * 0.62
+  end
+  -- geometry from section 10's approach
+  local function Rect(f, depth)
+    depth = (depth or 0) + 1
+    if depth > 40 then return 0, 0, 0, 0 end
+    local par = f._parent
+    local pl, pt, pw, ph = 0, 0, 0, 0
+    if par then pl, pt, pw, ph = Rect(par, depth) end
+    local pts = f._points or {}
+    if pts[1] and pts[1][1] == "ALL" then
+      local rel = pts[1][2]
+      if type(rel) == "table" then return Rect(rel, depth) end
+      return pl, pt, pw, ph
+    end
+    if #pts == 0 then
+      if f._kind == "FontString" then return pl, pt, rawget(f, "_w") or Full(f), rawget(f, "_h") or 14 end
+      return pl, pt, rawget(f, "_w") or pw, rawget(f, "_h") or ph
+    end
+    local Lf, Rt, Tp, Bt, cx, cy
+    for _, q in ipairs(pts) do
+      local p, rel, rp, x, y = q[1], q[2], q[3], q[4], q[5]
+      local rl, rt, rw, rh = pl, pt, pw, ph
+      if type(rel) == "table" then rl, rt, rw, rh = Rect(rel, depth)
+      elseif type(rel) == "number" then x, y = rel, rp; rel, rp = nil, p
+      elseif rel == nil then rp = p end
+      x, y = x or 0, y or 0
+      rp = rp or p
+      local ax = rl + ((rp:find("RIGHT") and rw) or ((rp == "TOP" or rp == "BOTTOM" or rp == "CENTER") and rw / 2) or 0)
+      local ay = rt + ((rp:find("BOTTOM") and rh) or ((rp == "LEFT" or rp == "RIGHT" or rp == "CENTER") and rh / 2) or 0)
+      ax, ay = ax + x, ay - y
+      if p:find("LEFT") then Lf = ax elseif p:find("RIGHT") then Rt = ax else cx = ax end
+      if p:find("TOP") then Tp = ay elseif p:find("BOTTOM") then Bt = ay else cy = ay end
+    end
+    local w, h = rawget(f, "_w"), rawget(f, "_h")
+    if f._kind == "FontString" and not w then w = (Lf and Rt) and (Rt - Lf) or Full(f) end
+    if f._kind == "FontString" and not h then h = ((f._font and f._font[2]) or f._size or 12) * 1.25 end
+    if not w then w = (Lf and Rt) and (Rt - Lf) or 0 end
+    if not h then h = (Tp and Bt) and (Bt - Tp) or 0 end
+    local l = Lf or (Rt and Rt - w) or (cx and cx - w / 2) or pl
+    local t = Tp or (Bt and Bt - h) or (cy and cy - h / 2) or pt
+    return l, t, w, h
+  end
+  local function Box(f) local l, t, w, h = Rect(f) return { l = l, t = t, r = l + w, b = t + h, w = w, h = h } end
+  local function Over(a, b) return a.l < b.r - 0.5 and b.l < a.r - 0.5 and a.t < b.b - 0.5 and b.t < a.b - 0.5 end
+  local function Size(SW, SH) WorldMapFrame:SetSize(SW, SH) r._w, r._h = SW - 2, SH - 2 end
+  local function Resize(SW, SH) Size(SW, SH) V.Layout() end   -- resize only: no refresh
+
+  local farms = {}
+  for _, f in ipairs(ns.GoldFarms.FARMS) do farms[#farms + 1] = f.key end
+  local seqs = {
+    { { 1260, 692 }, { 1667, 1035 }, { 900, 600 }, { 2560, 1200 }, { 1260, 692 }, { 700, 450 }, { 1678, 820 } },
+    { { 2560, 1200 }, { 1000, 700 }, { 1667, 1035 }, { 480, 320 }, { 1500, 800 } },
+  }
+  local problems = {}
+  local function P(s) if #problems < 400 then problems[#problems + 1] = s end end
+  local checks = 0
+  for _, seq in ipairs(seqs) do
+    for _, key in ipairs(farms) do
+      Size(seq[1][1], seq[1][2])
+      r.filter = { mode = "all" } r.shownKey = key r.userPicked = true V.Refresh()
+      if r.selected and r.selected.key == key then
+        for i = 2, #seq do
+          Resize(seq[i][1], seq[i][2])
+          local tag = key .. " " .. seq[i - 1][1] .. "->" .. seq[i][1] .. "x" .. seq[i][2]
+          checks = checks + 1
+          local D = Box(r.detail)
+          local els = {}
+          local function add(name, f) if f and f:IsShown() then els[#els + 1] = { name, Box(f) } end end
+          add("icon", r.dIcon) add("title", r.dTitle) add("place", r.dPlace)
+          add("tier", r.tierBadge) add("sale", r.saleBadge) add("gph", r.gphBadge)
+          add("facts", r.facts) add("dropsTitle", r.dropsTitle)
+          for k = 1, r.dropCount or 0 do add("drop" .. k, r.drops[k]) end
+          add("stratTitle", r.stratTitle) add("strat", r.strat)
+          add("altTitle", r.altTitle) add("alt", r.alt)
+          for k, t in ipairs(r.tips) do add("tip" .. k, t) end
+          for a = 1, #els do
+            local b = els[a][2]
+            if b.l < D.l - 1 or b.r > D.r + 1 then P(tag .. " " .. els[a][1] .. " outside detail") end
+            for c = a + 1, #els do
+              if Over(b, els[c][2]) then P(tag .. " " .. els[a][1] .. " overlaps " .. els[c][1]) end
+            end
+          end
+          -- tips: same height
+          local h1 = Box(r.tips[1]).h
+          for k = 2, 3 do if math.abs(Box(r.tips[k]).h - h1) > 0.5 then P(tag .. " tip heights differ") end end
+          -- drop rows: measured text widths, name and source end before the price
+          for k = 1, r.dropCount or 0 do
+            local row = r.drops[k]
+            local rb = Box(row)
+            local price = row.price
+            local pw = (price._text or "") ~= "" and Full(price) or 0
+            local pb = Box(price)
+            for _, fs in ipairs({ row.name, row.note }) do
+              local fb = Box(fs)
+              if (fs._text or "") ~= "" then
+                if not row.priceBelow and pw > 0 and fb.r > pb.l - 2 then P(tag .. " drop" .. k .. " text runs into the price") end
+                if row.priceBelow and fb.b > pb.t + 0.5 then P(tag .. " drop" .. k .. " text runs into the price line") end
+                if fb.r > rb.r - 2 then P(tag .. " drop" .. k .. " text past the row edge") end
+                -- wrapped text fits the row height: lines needed vs room
+                local lines = math.max(1, math.ceil(Full(fs) / math.max(1, fb.w) - 0.02))
+                local size = (fs._font and fs._font[2]) or fs._size or 12
+                if fs == row.note and fb.t + lines * size * 1.25 > rb.b + 1 and not row.priceBelow then P(tag .. " drop" .. k .. " source cut off") end
+              end
+            end
+          end
+          -- other detail text inside its box: subtitle, badges, facts values, alternative
+          for _, fs in ipairs({ r.dTitle, r.dPlace }) do
+            local b = Box(fs)
+            if b.r > D.r - 4 then P(tag .. " header text past the panel") end
+          end
+          for _, bd in ipairs({ r.tierBadge, r.saleBadge, r.gphBadge }) do
+            if bd:IsShown() and Full(bd.text) > Box(bd).w + 0.5 then P(tag .. " badge text wider than badge") end
+          end
+          local fb = Box(r.facts)
+          for _, fr in ipairs(r.factRows) do
+            local vb, kb = Box(fr.v), Box(fr.k)
+            if vb.r > fb.r - 4 or vb.l < fb.l then P(tag .. " facts value past the facts box") end
+            if Full(fr.v) <= vb.w + 0.5 and kb.r > vb.l + 0.5 then P(tag .. " facts key runs into value: " .. tostring(fr.k._text)) end
+          end
+          if r.alt:IsShown() then
+            local ab = Box(r.alt)
+            if Box(r.alt.text).r > ab.r + 0.5 then P(tag .. " alternative text past its box") end
+          end
+        end
+      end
+    end
+  end
+  ok(#problems == 0, "resize-only sequences, all " .. #farms .. " farms (" .. checks .. " layouts): no overlaps, inside the panel, drop text clear of prices", table.concat(problems, " | "))
+
+  -- character bar labels
+  local barProblems = {}
+  for _, SW in ipairs({ 2560, 1667, 1500, 1260, 1100, 1000, 900, 800, 700, 600, 480 }) do
+    Resize(SW, 700)
+    local bar = Box(r.bar)
+    local me = Box(r.me)
+    local meEnd = me.l + Full(r.me)
+    local shown = {}
+    if r.auto:IsShown() then shown[#shown + 1] = { "auto", Box(r.auto) } end
+    if r.farmDate:IsShown() then shown[#shown + 1] = { "date", Box(r.farmDate) } end
+    for _, s in ipairs(shown) do
+      if s[2].l < meEnd - 0.5 then barProblems[#barProblems + 1] = SW .. " " .. s[1] .. " overlaps professions" end
+      if s[2].r > bar.r + 0.5 then barProblems[#barProblems + 1] = SW .. " " .. s[1] .. " past bar" end
+    end
+    if #shown == 2 and Over(shown[1][2], shown[2][2]) then barProblems[#barProblems + 1] = SW .. " labels overlap" end
+    if r.auto:IsShown() and not r.farmDate:IsShown() then barProblems[#barProblems + 1] = SW .. " character info kept without the date" end
+    local footerDate = (r.footer._text or ""):find("Last verified", 1, true) ~= nil
+    if r.farmDate:IsShown() == footerDate then barProblems[#barProblems + 1] = SW .. " footer date rule" end
+  end
+  ok(#barProblems == 0, "character bar: top-right labels never overlap the professions text; date dropped last; footer date only when the top date is hidden", table.concat(barProblems, " | "))
+  Resize(1260, 692)
+  ok(r.auto._text == "Character info read from the game", "label reads 'Character info read from the game'", r.auto._text)
+  ok(r.farmDate._text == "Farm list updated Dec 21", "farm list date built from LAST_VERIFIED: 'Farm list updated Dec 21'", r.farmDate._text)
+  r.filter = { mode = "mine" } r.shownKey = nil r.userPicked = nil V.Refresh()
 end
 
 print(("\n%d passed, %d failed"):format(pass, fail))

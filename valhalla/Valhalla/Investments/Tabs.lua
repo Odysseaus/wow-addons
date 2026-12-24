@@ -321,12 +321,20 @@ end
 -- Switching
 --------------------------------------------------------------------------------
 
--- 1.2.132: the map's minimize / maximize button (BorderFrame.MaximizeMinimizeFrame, left of the close
--- button) only belongs on Map & Quest Log. On the other tabs it is hidden; back on Map & Quest Log it is
--- shown again if it was shown before. Blizzard can show it again itself (leaving the gamepad map), so its
--- OnShow is hooked and it is hidden again while another tab is up. It isn't a protected frame; if it ever
--- is and we're in combat, the change waits for PLAYER_REGEN_ENABLED.
-local mmHiddenByUs, mmWasShown, mmHooked, mmWaitRegen = false, true, false, false
+-- The map's minimize / maximize button (BorderFrame.MaximizeMinimizeFrame, left of the close button)
+-- belongs only on Map & Quest Log. 1.2.133: the state is worked out fresh every time, never from a
+-- remembered "was it shown before" value (1.2.132 kept mmHiddenByUs / mmWasShown, and once the button
+-- had been hidden on another tab it stayed hidden on Map & Quest Log too).
+--   Map & Quest Log: shown, unless the game itself turns it off (the MaximizeWorldMapDisabled game rule,
+--     or the gamepad UI, which hides it in WorldMapMixin:InitializeGamepad). One of the two inner buttons
+--     (MaximizeButton / MinimizeButton) is made visible to match the map's real state, with
+--     SetMaximizedLook / SetMinimizedLook only: those just show and hide the inner buttons, while
+--     Maximize() / Minimize() would change the map itself, so they are never called here.
+--   The other tabs: hidden.
+-- Blizzard can show it again itself (leaving the gamepad map), so its OnShow and Show are hooked and the
+-- state is applied again. It isn't a protected frame; if it ever is and we're in combat, the change waits
+-- for PLAYER_REGEN_ENABLED.
+local mmHooked, mmWaitRegen = false, false
 local regen = CreateFrame("Frame")
 local function MaxMinFrame()
 	local b = map and map.BorderFrame
@@ -336,47 +344,66 @@ end
 local function CombatLocked(f)
 	return InCombatLockdown() and f.IsProtected and f:IsProtected()
 end
+-- does the game itself keep the button off?
+local function GameHidesMaxMin()
+	if C_GameRules and C_GameRules.IsGameRuleActive and Enum and Enum.GameRule and Enum.GameRule.MaximizeWorldMapDisabled then
+		local ok, v = pcall(C_GameRules.IsGameRuleActive, Enum.GameRule.MaximizeWorldMapDisabled)
+		if ok and v then return true end
+	end
+	if InputUtil and InputUtil.IsGamepadUIEnabled then
+		local ok, v = pcall(InputUtil.IsGamepadUIEnabled)
+		if ok and v then return true end
+	end
+	return false
+end
+local function WantMaxMin()
+	if not attached then return nil end
+	if current ~= "map" and not Maximized() then return false end
+	return not GameHidesMaxMin()
+end
+-- one inner button visible, matching the map's state (windowed: the maximize arrow; full screen: minimize)
+local function SyncInnerButtons(mm)
+	local maxB, minB = mm.MaximizeButton, mm.MinimizeButton
+	if type(maxB) ~= "table" or type(minB) ~= "table" then return end
+	local full = Maximized()
+	local shownMax = maxB:IsShown() and true or false
+	local shownMin = minB:IsShown() and true or false
+	if shownMax == (not full) and shownMin == full then return end
+	if full then
+		if mm.SetMinimizedLook then pcall(mm.SetMinimizedLook, mm) end
+	else
+		if mm.SetMaximizedLook then pcall(mm.SetMaximizedLook, mm) end
+	end
+end
+local applying = false
 function T.UpdateMinimizeButton()
-	if not attached then return end
+	if not attached or applying then return end
 	local mm = MaxMinFrame()
 	if not mm then return end
 	if not mmHooked and mm.HookScript then
 		mmHooked = true
-		mm:HookScript("OnShow", function(self)
-			if attached and current ~= "map" and not Maximized() then
-				mmWasShown = true
-				mmHiddenByUs = true
-				if not CombatLocked(self) then self:Hide() else mmWaitRegen = true regen:RegisterEvent("PLAYER_REGEN_ENABLED") end
-			end
-		end)
+		mm:HookScript("OnShow", function() T.UpdateMinimizeButton() end)
 		if hooksecurefunc and mm.Show then
-			-- Show itself (not only the OnShow script) can bring it back
-			hooksecurefunc(mm, "Show", function(self)
-				if attached and current ~= "map" and not Maximized() and self:IsShown() then
-					mmWasShown = true
-					mmHiddenByUs = true
-					if not CombatLocked(self) then self:Hide() else mmWaitRegen = true regen:RegisterEvent("PLAYER_REGEN_ENABLED") end
-				end
-			end)
+			hooksecurefunc(mm, "Show", function() T.UpdateMinimizeButton() end)
 		end
 	end
+	local want = WantMaxMin()
+	if want == nil then return end
 	if CombatLocked(mm) then
 		mmWaitRegen = true
 		regen:RegisterEvent("PLAYER_REGEN_ENABLED")
 		return
 	end
-	if current ~= "map" and not Maximized() then
-		if not mmHiddenByUs then
-			mmWasShown = mm:IsShown() and true or false
-			mmHiddenByUs = true
-		end
-		if mm:IsShown() then mm:Hide() end
-	elseif mmHiddenByUs then
-		mmHiddenByUs = false
-		if mmWasShown and not mm:IsShown() then mm:Show() end
+	applying = true
+	if want then
+		if not mm:IsShown() then mm:Show() end
+		SyncInnerButtons(mm)
+	elseif mm:IsShown() then
+		mm:Hide()
 	end
+	applying = false
 end
-function T.MinimizeButtonHiddenByTab() return mmHiddenByUs end
+function T.MinimizeButtonHiddenByTab() return attached and current ~= "map" and not Maximized() or false end
 regen:SetScript("OnEvent", function(self)
 	self:UnregisterEvent("PLAYER_REGEN_ENABLED")
 	if mmWaitRegen then mmWaitRegen = false T.UpdateMinimizeButton() end
