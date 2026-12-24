@@ -1,4 +1,4 @@
--- Box tests for Valhalla Gold Farm tab (1.2.131, Concept A). Lua 5.1.
+-- Box tests for Valhalla Gold Farm tab (1.2.131, Concept A; 1.2.132 layout fixes). Lua 5.1.
 -- Run: lua valhalla/tests/goldfarm/goldfarm_test.lua
 local here = (arg[0] or ""):match("^(.*[/\\])") or "./"
 local root = arg[1] or (here .. "../../Valhalla/")
@@ -16,7 +16,7 @@ end
 
 print("== 1. TOC, files, guardrails")
 local toc = ReadFile(root .. "Valhalla.toc")
-ok(toc and toc:find("## Version: 1.2.131", 1, true), "TOC version is 1.2.131")
+ok(toc and toc:find("## Version: 1.2.132", 1, true), "TOC version is 1.2.131")
 local pd, pc, pv, pi = toc:find("Data\\Forever\\GoldFarms.lua", 1, true), toc:find("GoldFarm\\Core.lua", 1, true), toc:find("GoldFarm\\View.lua", 1, true), toc:find("\nInit.lua", 1, true)
 ok(pd and pc and pv and pi and pd < pc and pc < pv and pv < pi, "GoldFarms data, GoldFarm core and view in the TOC, in order, before Init.lua")
 local files = { "Data/Forever/GoldFarms.lua", "GoldFarm/Core.lua", "GoldFarm/View.lua" }
@@ -274,6 +274,191 @@ mod:Slash("tab", "goldfarm")
 ok(T.Current() == "goldfarm", "/valhalla tab goldfarm opens Gold Farm", T.Current())
 mod:Slash("tab", "bogus")
 ok((function() for _, s in ipairs(ns.printed) do if s:find("tab map|invest|gear|goldfarm|settings", 1, true) then return true end end end)(), "unknown tab: usage names goldfarm")
+
+
+print("== 10. (1.2.132) layout fixes")
+do
+  -- text measurement like the game: GetStringWidth of a string anchored on both sides can come back cut to
+  -- its box; GetUnboundedStringWidth is the whole text. Widths follow the in-game chip sizes from the
+  -- 1.2.131 screenshots (about 0.62 em per character).
+  local FM = debug.getmetatable(UIParent)
+  local function Full(self)
+    local t = tostring(self._text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    local size = (self._font and self._font[2]) or self._size or 12
+    return #t * size * 0.62
+  end
+  FM.GetUnboundedStringWidth = Full
+  FM.GetStringWidth = function(self)
+    local full = Full(self)
+    local L, R = false, false
+    for _, p in ipairs(self._points or {}) do
+      if p[1] == "LEFT" or p[1] == "TOPLEFT" or p[1] == "BOTTOMLEFT" then L = true end
+      if p[1] == "RIGHT" or p[1] == "TOPRIGHT" or p[1] == "BOTTOMRIGHT" then R = true end
+    end
+    if L and R and rawget(self, "_w") then return math.min(full, self._w) end
+    return full
+  end
+
+  -- geometry: solve every frame's rectangle from its anchors (relative to its parent unless named)
+  local ids = {}
+  local function Rect(f, depth)
+    depth = (depth or 0) + 1
+    if depth > 40 then return 0, 0, 0, 0 end
+    local par = f._parent
+    local pl, pt, pw, ph = 0, 0, 0, 0
+    if par then pl, pt, pw, ph = Rect(par, depth) end
+    local pts = f._points or {}
+    if pts[1] and pts[1][1] == "ALL" then
+      local rel = pts[1][2]
+      if type(rel) == "table" then return Rect(rel, depth) end
+      return pl, pt, pw, ph
+    end
+    if #pts == 0 then
+      if f._kind == "FontString" then
+        local w = rawget(f, "_w") or Full(f)
+        return pl, pt, w, rawget(f, "_h") or 14
+      end
+      -- scroll child with no points: top left of its scroll frame
+      return pl, pt, rawget(f, "_w") or pw, rawget(f, "_h") or ph
+    end
+    local Lf, Rt, Tp, Bt, cx, cy
+    for _, q in ipairs(pts) do
+      local p, rel, rp, x, y = q[1], q[2], q[3], q[4], q[5]
+      local rl, rt, rw, rh = pl, pt, pw, ph
+      if type(rel) == "table" then rl, rt, rw, rh = Rect(rel, depth)
+      elseif type(rel) == "number" then x, y = rel, rp; rel, rp = nil, p
+      elseif rel == nil then rp = p end
+      rp = rp or p
+      local ax = rl + ((rp:find("RIGHT") and rw) or ((rp == "TOP" or rp == "BOTTOM" or rp == "CENTER") and rw / 2) or 0)
+      local ay = rt + ((rp:find("BOTTOM") and rh) or ((rp == "LEFT" or rp == "RIGHT" or rp == "CENTER") and rh / 2) or 0)
+      ax, ay = ax + (x or 0), ay - (y or 0)
+      if p == "TOPLEFT" or p == "LEFT" or p == "BOTTOMLEFT" then Lf = ax end
+      if p == "TOPRIGHT" or p == "RIGHT" or p == "BOTTOMRIGHT" then Rt = ax end
+      if p == "TOPLEFT" or p == "TOP" or p == "TOPRIGHT" then Tp = ay end
+      if p == "BOTTOMLEFT" or p == "BOTTOM" or p == "BOTTOMRIGHT" then Bt = ay end
+      if p == "CENTER" then cx, cy = ax, ay end
+    end
+    local w, h = rawget(f, "_w"), rawget(f, "_h")
+    if f._kind == "FontString" and not w then
+      w = (Lf and Rt) and (Rt - Lf) or Full(f)
+    end
+    if f._kind == "FontString" and not h then h = ((f._font and f._font[2]) or f._size or 12) * 1.25 end
+    if not w then w = (Lf and Rt) and (Rt - Lf) or 0 end
+    if not h then h = (Tp and Bt) and (Bt - Tp) or 0 end
+    local l = Lf or (Rt and Rt - w) or (cx and cx - w / 2) or pl
+    local t = Tp or (Bt and Bt - h) or (cy and cy - h / 2) or pt
+    return l, t, w, h
+  end
+  local function Box(f) local l, t, w, h = Rect(f) return { l = l, t = t, r = l + w, b = t + h, w = w, h = h } end
+  local function Over(a, b) return a.l < b.r - 0.5 and b.l < a.r - 0.5 and a.t < b.b - 0.5 and b.t < a.b - 0.5 end
+
+  local r = root
+  local sizes = { { 1260, 692 }, { 480, 320 }, { 800, 500 }, { 1000, 600 }, { 1500, 800 }, { 1678, 900 }, { 2560, 1300 }, { 1100, 420 } }
+  for _, sz in ipairs(sizes) do
+    local SW, SH = sz[1], sz[2]
+    WorldMapFrame:SetSize(SW, SH)
+    r._w, r._h = SW - 2, SH - 2
+    V.Layout()
+    V.Refresh()
+    local tag = SW .. "x" .. SH .. ": "
+    local L = Box(r.left)
+    -- chips: inside the left panel, each at least as wide as its whole label
+    local bad, narrow = nil, nil
+    local all = {}
+    for _, c in ipairs(r.chips1) do if c:IsShown() then all[#all + 1] = c end end
+    for _, c in ipairs(r.bchips) do all[#all + 1] = c end
+    for _, c in ipairs(all) do
+      local b = Box(c)
+      if b.l < L.l - 0.5 or b.r > L.r + 0.5 then bad = (c.text._text or "?") .. " " .. math.floor(b.l) .. ".." .. math.floor(b.r) .. " panel " .. math.floor(L.l) .. ".." .. math.floor(L.r) end
+      if b.w + 0.5 < Full(c.text) + 12 then narrow = (c.text._text or "?") .. " w=" .. math.floor(b.w) .. " label=" .. math.floor(Full(c.text)) end
+    end
+    -- chips never overlap each other
+    local clash = nil
+    for i = 1, #all do for j = i + 1, #all do if Over(Box(all[i]), Box(all[j])) then clash = (all[i].text._text or "") .. "/" .. (all[j].text._text or "") end end end
+    if SW >= 800 then
+      ok(bad == nil, tag .. "chips stay inside the left panel", bad)
+      ok(narrow == nil, tag .. "every chip is at least as wide as its full label", narrow)
+      ok(clash == nil, tag .. "chips do not overlap each other", clash)
+    end
+    -- header inside the detail panel
+    local RS = Box(r.dscroll)
+    local hb = nil
+    for _, f in ipairs({ r.dIcon, r.dTitle, r.tierBadge, r.saleBadge }) do
+      local b = Box(f)
+      if b.t < RS.t - 0.5 then hb = math.floor(b.t) .. " < " .. math.floor(RS.t) end
+    end
+    ok(hb == nil, tag .. "detail header (icon, title, badges) is inside the top of the detail scroll", hb)
+    local dch = r.detail
+    local p1 = dch._points[1]
+    ok(p1 and p1[1] == "TOPLEFT" and p1[2] == r.dscroll, tag .. "detail is pinned to the top of its scroll frame")
+    -- list above the footnote
+    local S, F = Box(r.scroll), Box(r.lfoot)
+    if r.lfoot:IsShown() then
+      ok(S.b <= F.t + 0.5, tag .. "farm list ends above the footnote", math.floor(S.b) .. " vs " .. math.floor(F.t))
+    else
+      ok(S.h >= 0, tag .. "short window: list has a non-negative height", S.h)
+    end
+    ok(S.h > 0, tag .. "farm list scroll has a positive height", S.h)
+    -- buttons inside the right panel, full labels
+    local R = Box(r.right)
+    local bout = nil
+    for _, b in ipairs({ r.pinBtn, r.sessBtn, r.favBtn }) do
+      local bb = Box(b)
+      if bb.l < R.l - 0.5 or bb.r > R.r + 0.5 or bb.b > R.b + 0.5 then bout = b.text._text end
+      if bb.w + 0.5 < Full(b.text) + 12 then bout = (b.text._text or "") .. " narrow" end
+    end
+    ok(bout == nil, tag .. "Pin on Map, Start Session and Favorite stay inside the detail panel with full labels", bout)
+    -- Favorite vs Sources
+    local fav, src = Box(r.favBtn), Box(r.src)
+    local srcLines = math.max(1, math.ceil(Full(r.src) / math.max(1, src.w) - 0.02))
+    src.b = src.t + srcLines * 13
+    ok(not Over(fav, src), tag .. "Favorite does not overlap Sources", math.floor(fav.l) .. "," .. math.floor(fav.t) .. " / " .. math.floor(src.l) .. "," .. math.floor(src.t))
+    ok(not Over(Box(r.pinBtn), src) and not Over(Box(r.sessBtn), src), tag .. "Pin on Map and Start Session do not overlap Sources")
+    -- search vs sort
+    ok(not Over(Box(r.search), Box(r.sortBtn)), tag .. "search box and sort button do not overlap")
+  end
+  -- chips keep their full width after a shrink and grow back (the resize bug)
+  WorldMapFrame:SetSize(1678, 900) r._w, r._h = 1676, 898 V.Layout() V.Refresh()
+  local wide = r.chips1[1]._w
+  WorldMapFrame:SetSize(1100, 640) r._w, r._h = 1098, 638 V.Layout() V.Refresh()
+  WorldMapFrame:SetSize(1678, 900) r._w, r._h = 1676, 898 V.Layout() V.Refresh()
+  ok(r.chips1[1]._w == wide and wide >= Full(r.chips1[1].text) + 12, "chip width survives shrink + grow back", tostring(wide) .. " -> " .. tostring(r.chips1[1]._w))
+  -- default size: the filter chips stay on one row like the mockup
+  WorldMapFrame:SetSize(1260, 692) r._w, r._h = 1258, 690 V.Layout() V.Refresh()
+  local y0 = Box(r.chips1[1]).t
+  local oneRow = true
+  for _, c in ipairs(r.chips1) do if c:IsShown() and math.abs(Box(c).t - y0) > 1 then oneRow = false end end
+  local dbg = {}
+  for _, c in ipairs(r.chips1) do local b = Box(c) dbg[#dbg+1] = (c.text._text or "") .. "@" .. math.floor(b.l) .. "," .. math.floor(b.t) .. " w" .. math.floor(b.w) .. (c:IsShown() and "" or " hidden") end
+  dbg[#dbg+1] = "left " .. math.floor(Box(r.left).w) .. " root " .. tostring(r:GetWidth())
+  ok(oneRow, "1260x692: filter chips on one row like the mockup", table.concat(dbg, " | "))
+end
+
+print("== 11. (1.2.132) map minimize button only on Map & Quest Log")
+do
+  local mm = CreateFrame("Frame", nil, WorldMapFrame.BorderFrame)
+  mm:Show()
+  WorldMapFrame.BorderFrame.MaximizeMinimizeFrame = mm
+  T.Select("map")
+  T.UpdateMinimizeButton()
+  ok(mm:IsShown(), "Map & Quest Log: minimize button shown", T.Current())
+  for _, key in ipairs({ "invest", "gear", "goldfarm", "settings" }) do
+    T.Select(key)
+    ok(not mm:IsShown(), key .. ": minimize button hidden", key)
+  end
+  T.Select("goldfarm")
+  mm:Show()
+  ok(not mm:IsShown(), "Gold Farm: button shown again by the game is hidden again")
+  WorldMapFrame:SetSize(1400, 800)
+  T.Select("goldfarm")
+  ok(not mm:IsShown(), "Gold Farm: stays hidden after a resize")
+  T.Select("map")
+  ok(mm:IsShown(), "back on Map & Quest Log: minimize button shown again")
+  T.Select("gear")
+  WorldMapFrame:Hide()
+  WorldMapFrame:Show()
+  ok(T.Current() == "map" and mm:IsShown(), "close and reopen: Map & Quest Log with the minimize button shown", T.Current())
+end
 
 print(("\n%d passed, %d failed"):format(pass, fail))
 if fail > 0 then os.exit(1) end

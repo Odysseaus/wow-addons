@@ -67,10 +67,28 @@ local function Lit(b, on)
 	end
 end
 
+-- width of a font string's whole text (1.2.132). GetStringWidth can return the width as drawn, cut to the
+-- string's own box, and a chip's label is anchored to both sides of its chip: once a chip was made narrower
+-- its label measured narrower too, so the chip never grew back. GetUnboundedStringWidth is the full text.
+local function TextWidth(fs, size)
+	if not fs then return 0 end
+	if fs.GetUnboundedStringWidth then
+		local ok, w = pcall(fs.GetUnboundedStringWidth, fs)
+		if ok and type(w) == "number" and w > 0 then return w end
+	end
+	if fs.GetStringWidth then
+		local ok, w = pcall(fs.GetStringWidth, fs)
+		if ok and type(w) == "number" and w > 0 then return w end
+	end
+	-- no measurement (never in the game): estimate from the plain text
+	local t = tostring(fs.GetText and fs:GetText() or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+	return #t * (size or 11) * 0.6
+end
+
 -- a small rounded-looking filter chip (a short button)
 local function Chip(parent, text, onClick)
 	local b = Button(parent, text, 60, 22, onClick)
-	local w = (b.text.GetStringWidth and b.text:GetStringWidth() or 40) + 18
+	local w = TextWidth(b.text, 11) + 18
 	b:SetWidth(math.max(34, w))
 	return b
 end
@@ -162,7 +180,13 @@ function V.Build(parent)
 	left:SetPoint("BOTTOMLEFT", root, "BOTTOMLEFT", 0, 18)
 	left:SetWidth(470)
 	Skin(left, 0.95, BRONZE, true)
+	if left.SetClipsChildren then left:SetClipsChildren(true) end   -- (1.2.132) nothing draws past the panel
 	root.left = left
+	-- short window: wheel over the panel scrolls its controls (the list keeps its own wheel)
+	if left.EnableMouseWheel then
+		left:EnableMouseWheel(true)
+		left:SetScript("OnMouseWheel", function(_, delta) V.ScrollLeft(-delta * 30) end)
+	end
 
 	local search = CreateFrame("EditBox", nil, left, "BackdropTemplate")
 	search:SetPoint("TOPLEFT", 12, -12)
@@ -284,14 +308,23 @@ function V.Build(parent)
 
 	local scroll = CreateFrame("ScrollFrame", nil, left)
 	scroll:EnableMouseWheel(true)
+	if scroll.SetClipsChildren then scroll:SetClipsChildren(true) end
 	local child = CreateFrame("Frame", nil, scroll)
 	child:SetSize(440, 20)
 	scroll:SetScrollChild(child)
+	child:ClearAllPoints()
+	child:SetPoint("TOPLEFT", scroll, "TOPLEFT", 0, 0)
 	scroll:SetScript("OnMouseWheel", function(self, delta)
 		local cur = self:GetVerticalScroll() or 0
 		local maxS = self.GetVerticalScrollRange and self:GetVerticalScrollRange() or 0
 		self:SetVerticalScroll(math.max(0, math.min(maxS, cur - delta * ROW_H)))
 	end)
+	if scroll.HookScript then
+		scroll:HookScript("OnMouseWheel", function(_, delta)
+			-- short window: also bring the panel's controls back / move on to them
+			if delta > 0 and (root.leftScroll or 0) > 0 then V.ScrollLeft(-30) end
+		end)
+	end
 	scroll:SetScript("OnSizeChanged", function(self, w) if w and w > 0 then child:SetWidth(w) end end)
 	root.scroll, root.child = scroll, child
 	root.rows = {}
@@ -313,15 +346,21 @@ function V.Build(parent)
 	right:SetPoint("TOPLEFT", left, "TOPRIGHT", 10, 0)
 	right:SetPoint("BOTTOMRIGHT", root, "BOTTOMRIGHT", 0, 18)
 	Skin(right, 0.95, BRONZE, true)
+	if right.SetClipsChildren then right:SetClipsChildren(true) end
 	root.right = right
 
 	local dscroll = CreateFrame("ScrollFrame", nil, right)
 	dscroll:SetPoint("TOPLEFT", 2, -2)
 	dscroll:SetPoint("BOTTOMRIGHT", -2, 40)
 	dscroll:EnableMouseWheel(true)
+	if dscroll.SetClipsChildren then dscroll:SetClipsChildren(true) end
 	local dchild = CreateFrame("Frame", nil, dscroll)
 	dchild:SetSize(600, 700)
 	dscroll:SetScrollChild(dchild)
+	-- (1.2.132) pin the detail to the top of its scroll frame: in 1.2.131 the farm icon, title and badges
+	-- sat above the panel's top edge in the game and were clipped there
+	dchild:ClearAllPoints()
+	dchild:SetPoint("TOPLEFT", dscroll, "TOPLEFT", 0, 0)
 	dscroll:SetScript("OnMouseWheel", function(self, delta)
 		local cur = self:GetVerticalScroll() or 0
 		local maxS = self.GetVerticalScrollRange and self:GetVerticalScrollRange() or 0
@@ -378,6 +417,7 @@ function V.Build(parent)
 	local dropsHint = Label(D, 10, { 0.56, 0.49, 0.33 })
 	dropsHint:SetPoint("LEFT", dropsTitle, "RIGHT", 8, 0)
 	dropsHint:SetText(L["Shift-click an item to link it in chat"])
+	root.dropsTitle = dropsTitle
 	root.drops = {}
 
 	local stratTitle = Label(D, 12, { 0.90, 0.72, 0.36 }, true)
@@ -472,62 +512,214 @@ end
 -- Layout (fits the window's size)
 --------------------------------------------------------------------------------
 
+-- natural width of a chip: its whole label plus side padding, never less than 34
+local function ChipWidth(c)
+	return math.max(34, math.ceil(TextWidth(c.text, 11) + 18))
+end
+
+local CHIP_H, CHIP_GAP, ROW_GAP = 22, 5, 4
+
+-- lay chips left to right from x0, wrapping to a new row when the row is full. Chips keep their full
+-- label width. Returns the y of the bottom of the last row (negative, from the panel top).
+local function FlowChips(left, chips, x0, y, availRight)
+	local x = x0
+	for _, c in ipairs(chips) do
+		local w = ChipWidth(c)
+		c:SetWidth(w)
+		if x > x0 and x + w > availRight then
+			x = x0
+			y = y - CHIP_H - ROW_GAP
+		end
+		c:ClearAllPoints()
+		c:SetPoint("TOPLEFT", left, "TOPLEFT", x, y)
+		x = x + w + CHIP_GAP
+	end
+	return y - CHIP_H
+end
+
+-- how many lines a wrapped font string takes at a width (from its own full text width)
+local function LinesAt(fs, width, size)
+	local w = TextWidth(fs, size)
+	if width <= 0 then return 1 end
+	return math.max(1, math.ceil(w / width - 0.02))
+end
+
+-- shift the left panel's controls by root.leftScroll (0 unless the panel is too short for them).
+-- Each control keeps its laid-out points in _gfPts; the shift is added to their y offsets.
+local function LeftControls(root)
+	local list = { root.search, root.sortBtn, root.bracketLabel, root.profBtn, root.lhead, root.rhead, root.hline, root.scroll, root.lfoot }
+	for _, c in ipairs(root.chips1) do list[#list + 1] = c end
+	for _, c in ipairs(root.bchips) do list[#list + 1] = c end
+	return list
+end
+
+local function ShiftPoints(f, dy, remember)
+	if not f then return end
+	if remember or not f._gfPts then
+		local pts = {}
+		local nPts = f.GetNumPoints and f:GetNumPoints()
+		if type(nPts) == "number" and f.GetPoint then
+			for i = 1, nPts do
+				local p, rel, rp, x, y = f:GetPoint(i)
+				pts[i] = { p = p, rel = rel, rp = rp, x = x, y = y }
+			end
+		else
+			for i, q in ipairs(f._points or {}) do
+				if #q >= 5 or type(q[2]) == "table" then pts[i] = { p = q[1], rel = q[2], rp = q[3], x = q[4], y = q[5] }
+				elseif #q == 4 then pts[i] = { p = q[1], rel = q[2], rp = q[1], x = q[3], y = q[4] }
+				else pts[i] = { p = q[1], x = q[2], y = q[3], short = true } end
+			end
+		end
+		f._gfPts = pts
+	end
+	if dy == 0 and not remember then
+		-- nothing to shift; still restore base points in case a previous shift moved them
+	end
+	f:ClearAllPoints()
+	for _, q in ipairs(f._gfPts) do
+		if q.short then
+			f:SetPoint(q.p, q.x or 0, (q.y or 0) + dy)
+		elseif type(q.rel) == "number" then
+			f:SetPoint(q.p, q.rel, (q.rp or 0) + dy)
+		elseif q.rel ~= nil then
+			f:SetPoint(q.p, q.rel, q.rp or q.p, q.x or 0, (q.y or 0) + dy)
+		else
+			f:SetPoint(q.p, q.x or 0, (q.y or 0) + dy)
+		end
+	end
+end
+
+function V.ScrollLeft(dy)
+	local root = V.root
+	if not root or (root.leftOverflow or 0) <= 0 then return end
+	root.leftScroll = math.max(0, math.min(root.leftOverflow, (root.leftScroll or 0) + dy))
+	V.ApplyLeftScroll()
+end
+
+function V.ApplyLeftScroll()
+	local root = V.root
+	if not root then return end
+	local dy = root.leftScroll or 0
+	for _, f in ipairs(LeftControls(root)) do ShiftPoints(f, dy, false) end
+end
+
 function V.Layout()
 	local root = V.root
 	if not root then return end
 	local w = root:GetWidth() or 1000
 	if w < 100 then w = 1000 end
+	local h = root:GetHeight() or 600
 	local left = root.left
 	local lw = math.floor(math.max(380, math.min(560, w * 0.415)))
-	left:SetWidth(lw)
-
-	-- chips row 1
-	local x = 12
+	-- (1.2.132) the filter chips keep their full labels: when the row of chips is a little wider than the
+	-- panel, widen the panel (up to 54% of the window) so the row stays on one line like the mockup,
+	-- as long as the detail panel keeps room for its three buttons beside Sources
 	local shownChips = {}
 	for _, c in ipairs(root.chips1) do if c:IsShown() then shownChips[#shownChips + 1] = c end end
-	local avail = lw - 24
-	local function chipWidth(c) return (c.text.GetStringWidth and c.text:GetStringWidth() or 40) + 18 end
-	local gap, total = 5, 0
-	for _, c in ipairs(shownChips) do total = total + math.max(34, chipWidth(c)) end
-	total = total + gap * (#shownChips - 1)
-	-- (narrow window: trim the chips' side padding so the row stays on one line, as in Concept A)
-	if total > avail and #shownChips > 1 then
-		local cut = math.min(8, math.ceil((total - avail) / #shownChips))
-		for _, c in ipairs(shownChips) do c:SetWidth(math.max(34, c:GetWidth() - cut)) end
+	local rowW = 0
+	for i, c in ipairs(shownChips) do rowW = rowW + ChipWidth(c) + (i > 1 and CHIP_GAP or 0) end
+	local need = math.ceil(12 + rowW + 14)
+	local pinW = math.max(120, math.ceil(TextWidth(root.pinBtn.text, 11) + 24))
+	local sessW = math.max(110, math.ceil(TextWidth(root.sessBtn.text, 11) + 24))
+	local favW = math.max(110, math.ceil(TextWidth(root.favBtn.text, 11) + 24))
+	local buttonsW = pinW + sessW + favW + 2 * 8
+	local detailMin = buttonsW + 28 + 150
+	if need > lw then
+		lw = math.floor(math.min(need, math.max(lw, w * 0.54), math.max(lw, w - 10 - detailMin)))
 	end
-	for _, c in ipairs(shownChips) do
-		c:ClearAllPoints()
-		c:SetPoint("TOPLEFT", left, "TOPLEFT", x, -44)
-		x = x + c:GetWidth() + gap
-	end
-	-- chips row 2
-	root.bracketLabel:ClearAllPoints()
-	root.bracketLabel:SetPoint("TOPLEFT", left, "TOPLEFT", 12, -76)
-	x = 12 + (root.bracketLabel:GetStringWidth() or 48) + 6
-	for _, c in ipairs(root.bchips) do
-		c:ClearAllPoints()
-		c:SetPoint("TOPLEFT", left, "TOPLEFT", x, -72)
-		x = x + c:GetWidth() + 4
-	end
-	root.profBtn:ClearAllPoints()
-	root.profBtn:SetPoint("TOPLEFT", left, "TOPLEFT", x + 4, -72)
+	-- narrow window: leave the detail panel room for its three buttons
+	if w - lw - 10 < buttonsW + 28 then lw = math.max(200, math.floor(w - 10 - buttonsW - 28)) end
+	if lw > w - 10 - 180 then lw = math.max(160, math.floor(w - 10 - 180)) end
+	left:SetWidth(lw)
 
+	-- search and sort: side by side, unless the panel is too narrow for both; then sort goes under search
+	local search, sortBtn = root.search, root.sortBtn
+	search:ClearAllPoints()
+	sortBtn:ClearAllPoints()
+	local chipsTop = -44
+	if lw - 12 - 190 - 12 >= 150 then
+		search:SetPoint("TOPLEFT", 12, -12)
+		search:SetPoint("TOPRIGHT", left, "TOPRIGHT", -190, -12)
+		sortBtn:SetPoint("TOPRIGHT", -12, -12)
+		sortBtn:SetWidth(170)
+		root.searchStacked = false
+	else
+		search:SetPoint("TOPLEFT", 12, -12)
+		search:SetPoint("TOPRIGHT", left, "TOPRIGHT", -12, -12)
+		sortBtn:SetPoint("TOPLEFT", left, "TOPLEFT", 12, -40)
+		sortBtn:SetPoint("TOPRIGHT", left, "TOPRIGHT", -12, -40)
+		chipsTop = -70
+		root.searchStacked = true
+	end
+
+	-- chips row 1: wraps onto more rows when the panel is too narrow for every full label
+	local shownChips = {}
+	for _, c in ipairs(root.chips1) do if c:IsShown() then shownChips[#shownChips + 1] = c end end
+	local bottom = FlowChips(left, shownChips, 12, chipsTop, lw - 12)
+
+	-- chips row 2: "Bracket:" then the bracket chips, wrapping under the first bracket chip
+	local by = bottom - 6
+	root.bracketLabel:ClearAllPoints()
+	root.bracketLabel:SetPoint("TOPLEFT", left, "TOPLEFT", 12, by - 4)
+	local bx0 = 12 + math.ceil(TextWidth(root.bracketLabel, 11)) + 6
+	bottom = FlowChips(left, root.bchips, bx0, by, lw - 12)
+	root.profBtn:ClearAllPoints()
+	root.profBtn:SetPoint("TOPLEFT", left, "TOPLEFT", bx0, by)
+
+	local headY = bottom - 10
 	root.lhead:ClearAllPoints()
-	root.lhead:SetPoint("TOPLEFT", left, "TOPLEFT", 14, -104)
+	root.lhead:SetPoint("TOPLEFT", left, "TOPLEFT", 14, headY)
 	root.rhead:ClearAllPoints()
-	root.rhead:SetPoint("TOPRIGHT", left, "TOPRIGHT", -14, -104)
+	root.rhead:SetPoint("TOPRIGHT", left, "TOPRIGHT", -14, headY)
 	root.hline:ClearAllPoints()
-	root.hline:SetPoint("TOPLEFT", left, "TOPLEFT", 12, -120)
-	root.hline:SetPoint("TOPRIGHT", left, "TOPRIGHT", -12, -120)
+	root.hline:SetPoint("TOPLEFT", left, "TOPLEFT", 12, headY - 16)
+	root.hline:SetPoint("TOPRIGHT", left, "TOPRIGHT", -12, headY - 16)
+
+	-- the list ends above the footnote, which can wrap onto two lines in a narrow panel
+	local footLines = LinesAt(root.lfoot, lw - 24, 10)
+	local footTop = 8 + footLines * 13
+	local scrollBottom = footTop + 6
+	-- (from the root: the stub and a frame not laid out yet can report a stale height for the panel)
+	local lh = h - 50 - 18
+	if (lh + headY - 20) - scrollBottom < 44 then
+		-- short window: no room for the list and the footnote; the footnote gives way
+		root.lfoot:Hide()
+		scrollBottom = 8
+	else
+		root.lfoot:Show()
+	end
 	root.scroll:ClearAllPoints()
-	root.scroll:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -124)
-	root.scroll:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -8, 30)
+	root.scroll:SetPoint("TOPLEFT", left, "TOPLEFT", 8, headY - 20)
+	root.scroll:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -8, scrollBottom)
+	root.listBottomInset = scrollBottom
+	root.footTop = footTop
+	-- short window: the controls and list can be taller than the panel. The panel clips them, and the
+	-- mouse wheel over the panel (outside the list) scrolls them up into view.
+	local contentBottom = -(headY - 20) + 132 + scrollBottom   -- list top, 3 rows, gap under the list
+	if not root.lfoot:IsShown() then contentBottom = -(headY - 20) + 132 + 8 end
+	local over = math.max(0, contentBottom - lh)
+	if (lh + headY - 20) - scrollBottom < 132 and over > 0 then
+		-- give the list its 3 rows by letting it run past the panel bottom (clipped)
+		scrollBottom = lh + headY - 20 - 132
+		root.scroll:ClearAllPoints()
+		root.scroll:SetPoint("TOPLEFT", left, "TOPLEFT", 8, headY - 20)
+		root.scroll:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -8, scrollBottom)
+		root.listBottomInset = scrollBottom
+		over = math.max(over, 132 - ((lh + headY - 20) - 8))
+	end
+	root.leftOverflow = over
+	root.leftScroll = math.min(root.leftScroll or 0, over)
+	for _, f in ipairs(LeftControls(root)) do f._gfPts = nil end
+	V.ApplyLeftScroll()
 
 	-- detail: facts width follows
 	local D = root.detail
-	local dw = D:GetWidth() or 600
-	if dw < 100 then dw = 600 end
+	local dw = math.max(100, w - lw - 10 - 4)
+	D:SetWidth(dw)
 	root.facts:SetWidth(math.floor(math.max(200, math.min(270, dw * 0.31))))
+	-- narrow detail: the facts take the full width and the target drops go under them
+	root.stackDrops = dw < 520
+	if root.stackDrops then root.facts:SetWidth(math.max(120, dw - 28)) end
 	local fw = root.facts:GetWidth()
 	local tipW = math.floor((dw - 28 - 20) / 3)
 	for i, t in ipairs(root.tips) do
@@ -537,7 +729,59 @@ function V.Layout()
 	root.factsW = fw
 	-- scroll children take their scroll frame's width (OnSizeChanged may not have fired yet)
 	root.child:SetWidth(math.max(100, lw - 16))
-	D:SetWidth(math.max(100, w - lw - 10 - 4))
+
+	-- bottom actions: Pin on Map, Start Session, Favorite, then Sources in what is left
+	local right = root.right
+	local rw = w - lw - 10
+	local pin, sess, fav, src = root.pinBtn, root.sessBtn, root.favBtn, root.src
+	local gap = 8
+	pin:SetWidth(pinW) sess:SetWidth(sessW) fav:SetWidth(favW)
+	-- buttons keep their full labels: when the detail is too narrow for one row, they go on two rows
+	local btnRows = 1
+	sess:ClearAllPoints()
+	fav:ClearAllPoints()
+	if rw - 28 >= buttonsW then
+		sess:SetPoint("LEFT", pin, "RIGHT", gap, 0)
+		fav:SetPoint("LEFT", sess, "RIGHT", gap, 0)
+	else
+		btnRows = 2
+		if rw - 28 >= pinW + sessW + gap then
+			sess:SetPoint("LEFT", pin, "RIGHT", gap, 0)
+			fav:SetPoint("BOTTOMLEFT", pin, "TOPLEFT", 0, 6)
+		else
+			btnRows = 3
+			sess:SetPoint("BOTTOMLEFT", pin, "TOPLEFT", 0, 6)
+			fav:SetPoint("BOTTOMLEFT", sess, "TOPLEFT", 0, 6)
+		end
+	end
+	root.btnRows = btnRows
+	local btnTop = 10 + btnRows * 26 + (btnRows - 1) * 6
+
+	local srcW = TextWidth(src, 10)
+	local srcLeft = 14 + buttonsW + 12
+	local avail = rw - 14 - srcLeft
+	src:ClearAllPoints()
+	if srcW <= avail and btnRows == 1 then
+		src:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -14, 16)
+		src:SetPoint("LEFT", right, "LEFT", srcLeft, 0)
+		src:SetJustifyH("RIGHT")
+		root.srcWrapped = false
+		root.actionBarH = 40
+	else
+		-- not enough room beside the buttons: Sources goes on its own line above them
+		-- anchor the top, so wrapped lines grow downward but stay above the buttons
+		local srcLines = LinesAt(src, rw - 28, 10)
+		src:SetPoint("TOPLEFT", right, "BOTTOMLEFT", 14, btnTop + 4 + srcLines * 13)
+		src:SetPoint("RIGHT", right, "RIGHT", -14, 0)
+		src:SetJustifyH("RIGHT")
+		root.srcWrapped = true
+		root.actionBarH = btnTop + 4 + LinesAt(src, rw - 28, 10) * 13 + 4
+	end
+	root.dscroll:ClearAllPoints()
+	root.dscroll:SetPoint("TOPLEFT", right, "TOPLEFT", 2, -2)
+	root.dscroll:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -2, root.actionBarH)
+	-- keep the detail pinned to the top (scroll position stays 0 unless the player scrolled)
+	if root.dscroll.GetVerticalScroll and (root.dscroll:GetVerticalScroll() or 0) < 0 then root.dscroll:SetVerticalScroll(0) end
 end
 
 --------------------------------------------------------------------------------
@@ -611,8 +855,11 @@ local function Row(root, i)
 	row.name = Label(row, 13, LIGHT)
 	row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 10, -1)
 	row.name:SetJustifyH("LEFT")
+	row.name:SetPoint("RIGHT", row, "RIGHT", -84, 0)
+	if row.name.SetWordWrap then row.name:SetWordWrap(false) end
 	row.sub = Label(row, 11, DIM)
 	row.sub:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -3)
+	row.sub:SetPoint("RIGHT", row, "RIGHT", -84, 0)
 	row.sub:SetJustifyH("LEFT")
 	if row.sub.SetWordWrap then row.sub:SetWordWrap(false) end
 	row.kind = Label(row, 10, DIM)
@@ -703,8 +950,7 @@ function V.Refresh()
 	for _, c in ipairs(root.chips1) do
 		local d = c.def
 		c.text:SetText(d.text(player))
-		local w = (c.text.GetStringWidth and c.text:GetStringWidth() or 40) + 18
-		c:SetWidth(math.max(34, w))
+		c:SetWidth(math.max(34, math.ceil(TextWidth(c.text, 11) + 18)))
 		local on
 		if d.mode then on = (f.mode == d.key and not f.bracket) or (d.key == "mine" and f.mode == "mine" and false)
 		elseif d.key == "fav" then on = f.favorites
@@ -802,20 +1048,34 @@ function V.RefreshDetail(f, player)
 	local tb = root.tierBadge
 	tb.text:SetText(f.tier == "ah" and L["AH-dependent"] or (L["Value:"] .. " " .. L[t.label]))
 	tb.text:SetTextColor(t.color[1], t.color[2], t.color[3])
-	tb:SetWidth((tb.text:GetStringWidth() or 60) + 16)
+	tb:SetWidth(TextWidth(tb.text, 11) + 16)
 	local sb = root.saleBadge
 	sb.text:SetText(L[SALE[f.sale or "ah"] or ""])
 	sb.text:SetTextColor(0.61, 0.78, 1)
-	sb:SetWidth((sb.text:GetStringWidth() or 60) + 16)
+	sb:SetWidth(TextWidth(sb.text, 11) + 16)
 	sb:ClearAllPoints()
 	sb:SetPoint("TOPRIGHT", D, "TOPRIGHT", -14, -16)
 	tb:ClearAllPoints()
 	tb:SetPoint("RIGHT", sb, "LEFT", -6, 0)
 	local gb = root.gphBadge
+	-- (1.2.132) narrow detail: badges that would run over the title / place go on their own row under them
+	local badgesW = (tb:GetWidth() or 60) + (sb:GetWidth() or 60) + 6
+	local titleW = math.max(TextWidth(root.dTitle, 19), TextWidth(root.dPlace, 12))
+	local dwNow = root.detailW or (D:GetWidth() or 600)
+	local badgesBelow = 78 + titleW + 10 + badgesW + 14 > dwNow
+	root.badgesBelow = badgesBelow
+	if badgesBelow then
+		sb:ClearAllPoints()
+		sb:SetPoint("TOPRIGHT", D, "TOPRIGHT", -14, -72)
+	end
+	local factsTop = badgesBelow and -100 or -84
+	root.factsTop = factsTop
+	root.facts:ClearAllPoints()
+	root.facts:SetPoint("TOPLEFT", D, "TOPLEFT", 14, factsTop)
 	if f.gph then
 		gb.text:SetText(("~%d-%d %s"):format(f.gph.min, f.gph.max, L["gold/hr (est.)"]))
 		gb.text:SetTextColor(1, 0.85, 0.5)
-		gb:SetWidth((gb.text:GetStringWidth() or 80) + 16)
+		gb:SetWidth(TextWidth(gb.text, 11) + 16)
 		gb:ClearAllPoints()
 		gb:SetPoint("TOPRIGHT", sb, "BOTTOMRIGHT", 0, -4)
 		gb:Show()
@@ -898,9 +1158,25 @@ function V.RefreshDetail(f, player)
 	end
 	for i = n + 1, #root.drops do root.drops[i]:Hide() end
 	local dropsH = math.max(150, 20 + n * 42)
+	if root.stackDrops then
+		-- drops under the facts box
+		for i = 1, n do
+			local row = root.drops[i]
+			row:ClearAllPoints()
+			row:SetPoint("TOPLEFT", facts, "BOTTOMLEFT", 0, -26 - (i - 1) * 42)
+			row:SetPoint("RIGHT", D, "RIGHT", -14, 0)
+		end
+		dropsH = 150 + 26 + 20 + n * 42
+	end
+	root.dropsTitle:ClearAllPoints()
+	if root.stackDrops then
+		root.dropsTitle:SetPoint("TOPLEFT", facts, "BOTTOMLEFT", 0, -6)
+	else
+		root.dropsTitle:SetPoint("TOPLEFT", facts, "TOPRIGHT", 14, -2)
+	end
 
 	-- strategy
-	local y = -84 - dropsH - 6
+	local y = (root.factsTop or -84) - dropsH - 6
 	root.stratTitle:ClearAllPoints()
 	root.stratTitle:SetPoint("TOPLEFT", D, "TOPLEFT", 14, y)
 	local lines = {}

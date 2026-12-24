@@ -4,6 +4,10 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.132", date = "2026-12-24", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aGold Farm layout|r: the filter and level bracket chips keep their full labels and wrap onto another row instead of running past the left panel or shrinking to Fo... after a resize, and the left panel widens a little when that keeps the chips on one row like the mockup. The farm icon, title and badges at the top of the detail panel are fully visible, the farm list ends above the note under it, and Sources moves onto its own line above the buttons when there is no room beside Favorite. In a narrow or short window the search and sort, the detail badges, the target drops and the buttons rearrange instead of overlapping, and the left panel scrolls.",
+		"|cff6e2c0aMap minimize button|r: the minimize / maximize button at the top right of the window now shows only on Map & Quest Log. It is hidden on Investments, Gear Tracker, Gold Farm and Settings, and comes back on Map & Quest Log.",
+	} },
 	{ version = "1.2.131", date = "2026-12-22", heads = { [1] = "Added", [2] = "Changed", }, items = {
 		"|cff6e2c0aGold Farm tab|r: a new Gold Farm tab replaces the Professions placeholder. It lists curated WoW Forever gold farms by level bracket (10-20 to 60) and by profession, including gathering, fishing, cooking and the Alchemy, Tailoring and Leatherworking cooldowns, from Wowhead Forever loot data and Forever gold-farming guides (last verified 2026-12-21). Your level, class and professions are detected automatically and the list refreshes when you level up or a profession skill changes. Search, sort, filter chips and level bracket chips narrow the list, and the detail panel shows facts, target drops with vendor prices and the lowest price from your own Auction House scans, strategy steps, an alternative and tips. Shift-click a target drop to link it in chat, use Pin on Map to set the waypoint at a listed spot or open the farm's zone, and star favorites.",
 		"|cff6e2c0aProfessions tab|r: the old /valhalla tab professions command now opens Gold Farm.",

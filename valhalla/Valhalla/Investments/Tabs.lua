@@ -321,6 +321,67 @@ end
 -- Switching
 --------------------------------------------------------------------------------
 
+-- 1.2.132: the map's minimize / maximize button (BorderFrame.MaximizeMinimizeFrame, left of the close
+-- button) only belongs on Map & Quest Log. On the other tabs it is hidden; back on Map & Quest Log it is
+-- shown again if it was shown before. Blizzard can show it again itself (leaving the gamepad map), so its
+-- OnShow is hooked and it is hidden again while another tab is up. It isn't a protected frame; if it ever
+-- is and we're in combat, the change waits for PLAYER_REGEN_ENABLED.
+local mmHiddenByUs, mmWasShown, mmHooked, mmWaitRegen = false, true, false, false
+local regen = CreateFrame("Frame")
+local function MaxMinFrame()
+	local b = map and map.BorderFrame
+	local mm = b and b.MaximizeMinimizeFrame
+	return type(mm) == "table" and mm or nil
+end
+local function CombatLocked(f)
+	return InCombatLockdown() and f.IsProtected and f:IsProtected()
+end
+function T.UpdateMinimizeButton()
+	if not attached then return end
+	local mm = MaxMinFrame()
+	if not mm then return end
+	if not mmHooked and mm.HookScript then
+		mmHooked = true
+		mm:HookScript("OnShow", function(self)
+			if attached and current ~= "map" and not Maximized() then
+				mmWasShown = true
+				mmHiddenByUs = true
+				if not CombatLocked(self) then self:Hide() else mmWaitRegen = true regen:RegisterEvent("PLAYER_REGEN_ENABLED") end
+			end
+		end)
+		if hooksecurefunc and mm.Show then
+			-- Show itself (not only the OnShow script) can bring it back
+			hooksecurefunc(mm, "Show", function(self)
+				if attached and current ~= "map" and not Maximized() and self:IsShown() then
+					mmWasShown = true
+					mmHiddenByUs = true
+					if not CombatLocked(self) then self:Hide() else mmWaitRegen = true regen:RegisterEvent("PLAYER_REGEN_ENABLED") end
+				end
+			end)
+		end
+	end
+	if CombatLocked(mm) then
+		mmWaitRegen = true
+		regen:RegisterEvent("PLAYER_REGEN_ENABLED")
+		return
+	end
+	if current ~= "map" and not Maximized() then
+		if not mmHiddenByUs then
+			mmWasShown = mm:IsShown() and true or false
+			mmHiddenByUs = true
+		end
+		if mm:IsShown() then mm:Hide() end
+	elseif mmHiddenByUs then
+		mmHiddenByUs = false
+		if mmWasShown and not mm:IsShown() then mm:Show() end
+	end
+end
+function T.MinimizeButtonHiddenByTab() return mmHiddenByUs end
+regen:SetScript("OnEvent", function(self)
+	self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+	if mmWaitRegen then mmWaitRegen = false T.UpdateMinimizeButton() end
+end)
+
 function T.Select(key, page)
 	if not attached then return false end
 	if Maximized() then key = "map" end
@@ -339,6 +400,7 @@ function T.Select(key, page)
 	local wm = ns:GetModule("worldmap")
 	if wm and wm.TabAway then pcall(wm.TabAway, key ~= "map") end   -- (Valhalla's own map menu: away on the other tabs)
 	for _, b in ipairs(buttons) do Paint(b) end
+	T.UpdateMinimizeButton()
 	return true
 end
 
@@ -422,7 +484,7 @@ local function Attach()
 	if not hooked then
 		hooked = true
 		map:HookScript("OnShow", function() T.OnMapShow() end)
-		if map.HookScript then map:HookScript("OnSizeChanged", function() if attached then T.Layout() end end) end
+		if map.HookScript then map:HookScript("OnSizeChanged", function() if attached then T.Layout() T.UpdateMinimizeButton() end end) end
 		for _, method in ipairs({ "Maximize", "Minimize" }) do
 			if map[method] then hooksecurefunc(map, method, function() sizedAt = GetTime() if attached then T.Refresh() end end) end
 		end
@@ -436,6 +498,7 @@ local function Attach()
 	T.Title()
 	T.Refresh()
 	if host then host:Hide() end
+	T.UpdateMinimizeButton()
 end
 T.Attach = Attach
 
@@ -457,6 +520,7 @@ function T.Disable()
 	-- the game's own title back
 	local b = map and map.BorderFrame
 	if b and b.SetTitle then pcall(b.SetTitle, b, Maximized() and (_G.WORLD_MAP or "World Map") or (_G.MAP_AND_QUEST_LOG or "Map & Quest Log")) end
+	T.UpdateMinimizeButton()   -- (current is "map": the minimize button back as it was)
 	attached = false
 end
 
