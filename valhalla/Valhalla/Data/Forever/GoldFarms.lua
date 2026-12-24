@@ -180,7 +180,7 @@ G.FARMS = {
 	  steps = { "Farm the kobolds at Drywhisker Gorge, the ogres at Boulderfist Hall or the Dabyrie farm.", "All three are close to Refuge Pointe and Hammerfall.", CLOTH_STEPS_TAIL } },
 	{ key = "arathi_exiles", name = "Arathi elemental Exiles", zone = "Arathi Highlands", place = "Four Circles of Binding, Arathi Highlands", map = ARATHI, x = 0.25, y = 0.30,
 	  pins = { { 0.36, 0.58, "earth" }, { 0.52, 0.50, "air" }, { 0.66, 0.29, "water" } },
-	  kind = "open", bracket = "30-40", pmin = 38, pmax = 45, mobs = "38+", icon = 7068, tier = "high", sale = "ah",
+	  kind = "open", bracket = "30-40", pmin = 38, pmax = 45, mobs = "38+", icon = 7068, tier = "medium", sale = "ah",
 	  drops = { { 7068, "fire, west circle" }, { 7067, "earth, middle circle" }, { 7069, "air, south circle" }, { 7070, "water, east circle" } },
 	  steps = { "Each of the four Circles of Binding holds one kind of elemental.", "Fire is in the west (/way 25 30), earth in the middle (/way 36 58), air in the south (/way 52 50) and water in the east (/way 66 29).", "Expect competition on every layer." } },
 

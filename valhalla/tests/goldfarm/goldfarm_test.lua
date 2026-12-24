@@ -16,7 +16,7 @@ end
 
 print("== 1. TOC, files, guardrails")
 local toc = ReadFile(root .. "Valhalla.toc")
-ok(toc and toc:find("## Version: 1.2.134", 1, true), "TOC version is 1.2.134")
+ok(toc and toc:find("## Version: 1.2.135", 1, true), "TOC version is 1.2.135")
 local pd, pc, pv, pi = toc:find("Data\\Forever\\GoldFarms.lua", 1, true), toc:find("GoldFarm\\Core.lua", 1, true), toc:find("GoldFarm\\View.lua", 1, true), toc:find("\nInit.lua", 1, true)
 ok(pd and pc and pv and pi and pd < pc and pc < pv and pv < pi, "GoldFarms data, GoldFarm core and view in the TOC, in order, before Init.lua")
 local files = { "Data/Forever/GoldFarms.lua", "GoldFarm/Core.lua", "GoldFarm/View.lua" }
@@ -797,7 +797,7 @@ do
   ok(extra == 0, "no estimate data for a farm that is not in the list (no new farms)", extra)
   for _, e in pairs(E) do if e.kind == "live" then ok(type(e.source) == "string", "live farm has a source") break end end
   -- tiers: only the four approved changes
-  local want = { windshear = "medium", keltheril = "medium", condor = "medium", arathi_exiles = "high",
+  local want = { windshear = "medium", keltheril = "medium", condor = "medium", arathi_exiles = "medium",
     southsea = "medium", razormane = "medium", defias = "medium", ravenclaw = "medium", mosshide = "medium", mossspider = "medium",
     foulweald = "medium", riverglades = "medium", desolace = "medium", arathi_silk = "medium", nethergarde = "high", unseen = "high",
     tanaris_mageweave = "medium", darkiron = "medium", shatterspear = "medium", hyjal = "medium", twilight = "medium", wpl = "low",
@@ -805,7 +805,7 @@ do
     fishing_leveling = "low", fishing_azshara = "medium", cooking = "ah", cd_arcanite = "ah", cd_legionite = "ah", cd_mooncloth = "ah", cd_salt = "ah" }
   local badT
   for _, f in ipairs(G.FARMS) do if want[f.key] ~= f.tier then badT = f.key .. "=" .. tostring(f.tier) end end
-  ok(badT == nil, "tiers: windshear, keltheril, condor Medium; arathi_exiles High; every other tier unchanged", badT)
+  ok(badT == nil, "tiers: windshear, keltheril, condor Medium; arathi_exiles Medium (1.2.135); every other tier unchanged", badT)
   ok(E.arathi_exiles.reported.min == 14 and E.tanaris_mageweave.reported.min == 14 and E.tanaris_mageweave.reported.max == 17
     and E.winterfall.reported.min == 25 and E.winterfall.reported.max == 45, "reported figures: Arathi Exiles 14, Tanaris 14-17, Winterfall 25-45")
   ok(E.fishing_trunks.min == 12 and E.fishing_trunks.max == 25 and E.zf.min == 60 and E.zf.max == 70 and E.weekly.gold == 31, "fixed: trunks 12-25, Zul'Farrak 60-70, weekly 31")
@@ -919,6 +919,195 @@ do
     ok(root.gphBadge.text._text == "No reliable estimate yet", "Nethergarde detail: No reliable estimate yet", root.gphBadge.text._text)
   end
   S.Lowest, S.Cur = keepL, keepC
+end
+
+
+print("== 15. (1.2.135) Gold Farm search lists every match with all three rows on All, even after scrolling")
+do
+  local _, F = debug.getupvalue(getmetatable(UIParent).__index, 1)
+  F.GetVerticalScroll = function(self) return self._vscroll or 0 end
+  F.SetVerticalScroll = function(self, v) self._vscroll = v end
+  local r = V.root
+  local function click(c) c:GetScript("OnClick")(c) end
+  local function shown()
+    local out = {}
+    for _, row in ipairs(r.rows) do if row:IsShown() then out[#out + 1] = row.key end end
+    return out
+  end
+  local function visible()
+    local off = r.scroll:GetVerticalScroll() or 0
+    local vh = r.scroll:GetHeight() or 0
+    local out = {}
+    for i, row in ipairs(r.rows) do
+      if row:IsShown() then
+        local top = (i - 1) * 46
+        if top + 46 > off and top < off + vh then out[#out + 1] = row.key end
+      end
+    end
+    return out
+  end
+  local function same(a, b)
+    if #a ~= #b then return false end
+    for i = 1, #a do if a[i] ~= b[i] then return false end end
+    return true
+  end
+  local function keys(list) local o = {} for _, f in ipairs(list) do o[#o + 1] = f.key end return o end
+  -- every farm whose name, zone, place, mobs or drops contain the text, ignoring the filters (the expected matches)
+  local function expect(text)
+    local save = r.filter
+    r.filter = { mode = "all", search = text }
+    local l = keys(C.List(r.filter, C.Player(), r.sort))
+    r.filter = save
+    return l
+  end
+  local function allRows()
+    for _, c in ipairs(r.chips1) do if c.def.key == "all" then click(c) end end
+    for _, c in ipairs(r.tchips) do if c.def.key == "all" then click(c) end end
+    for _, c in ipairs(r.bchips) do if c.bkey == "all" then click(c) end end
+  end
+  local function scrollDown() r.scroll._vscroll = 0 for _ = 1, 8 do r.scroll._vscroll = r.scroll._vscroll + 46 end end
+  local function state() return ("mode=%s kind=%s bracket=%s search=%s scroll=%s"):format(tostring(r.filter.mode), tostring(r.filter.kind), tostring(r.filter.bracket), tostring(r.filter.search), tostring(r.scroll._vscroll)) end
+  r:Show()
+  r.search:SetText("")
+  allRows()
+  local arathi = expect("arathi")
+  ok(#arathi == 2, "search 'arathi' matches the two Arathi farms in the data", table.concat(arathi, ","))
+  local seqs = {}
+  for _, c in ipairs(r.chips1) do seqs[#seqs + 1] = { "Show " .. c.def.key, c } end
+  for _, c in ipairs(r.tchips) do seqs[#seqs + 1] = { "Type " .. c.def.key, c } end
+  for _, c in ipairs(r.bchips) do seqs[#seqs + 1] = { "Bracket " .. c.bkey, c } end
+  for _, text in ipairs({ "arathi", "Arathi", "ARATHI" }) do
+    for _, sq in ipairs(seqs) do
+      r.search:SetText("")
+      allRows()
+      scrollDown()
+      click(sq[2])
+      allRows()
+      r.search:SetText(text)
+      local vis = visible()
+      ok(same(shown(), arathi) and same(vis, arathi) and r.filter.mode == "all" and not r.filter.kind and not r.filter.bracket,
+        ("%s -> back to All, scrolled down, search %q: both Arathi farms listed and visible"):format(sq[1], text),
+        "shown " .. table.concat(shown(), ",") .. " visible " .. table.concat(vis, ",") .. " " .. state())
+    end
+  end
+  -- search first, then every filter and back to All
+  for _, sq in ipairs(seqs) do
+    r.search:SetText("")
+    allRows()
+    scrollDown()
+    r.search:SetText("arathi")
+    click(sq[2])
+    allRows()
+    ok(same(visible(), arathi), "search 'arathi' first, " .. sq[1] .. " then back to All: both Arathi farms visible", table.concat(visible(), ",") .. " " .. state())
+  end
+  -- clear and retype
+  r.search:SetText("")
+  allRows()
+  scrollDown()
+  r.search:SetText("arathi")
+  r.search:SetText("")
+  scrollDown()
+  r.search:SetText("ara")
+  r.search:SetText("arathi")
+  ok(same(visible(), arathi), "clear and retype 'arathi' after scrolling: both Arathi farms visible", table.concat(visible(), ",") .. " " .. state())
+  -- tab close and reopen
+  scrollDown()
+  r:Hide()
+  r:Show()
+  ok(same(visible(), arathi), "tab closed and reopened with 'arathi' still typed: both Arathi farms visible", table.concat(visible(), ",") .. " " .. state())
+  -- every matching farm for other searches too, with all rows on All
+  for _, text in ipairs({ "runecloth", "fishing", "dungeon", "winterfall" }) do
+    r.search:SetText("")
+    allRows()
+    scrollDown()
+    r.search:SetText(text)
+    local e = expect(text)
+    ok(#e > 0 and same(shown(), e), "all rows on All, search " .. text .. ": every matching farm listed", table.concat(shown(), ",") .. " vs " .. table.concat(e, ","))
+    local vis = visible()
+    ok(#vis > 0 and vis[1] == e[1], "search " .. text .. " after scrolling: the first match is in view", table.concat(vis, ","))
+  end
+  -- a refresh that doesn't change the search or filters keeps the scroll position
+  r.search:SetText("")
+  allRows()
+  scrollDown()
+  V.Refresh()
+  ok((r.scroll:GetVerticalScroll() or 0) == 368, "a plain refresh keeps the list scroll position", r.scroll._vscroll)
+  r.scroll._vscroll = 0
+  r.search:SetText("")
+end
+
+print("== 16. (1.2.135) Auction House prices you look up yourself")
+do
+  local S = I.Scan
+  UnitFactionGroup = function() return "Alliance" end
+  W.Fire("AUCTION_HOUSE_SHOW")
+  local house = S.House()
+  ok(house == "Alliance" and I.ahOpen, "at the Alliance Auction House", house)
+  local m = S.Market(house, true)
+  local old = math.floor(os.time() / 60) - m.base - 120
+  local scansBefore = #m.scans
+  m.cur[14047] = S.CurLine(536, 400, 30, old)
+  ok(C.AHPrice(14047) == 536, "Runecloth stored from a scan 2 hours ago: 5s 36c", C.AHPrice(14047))
+  local CA = C_AuctionHouse
+  CA.GetBrowseResults = function() return { { itemKey = { itemID = 14047, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }, totalQuantity = 380, minPrice = 524 } } end
+  CA.HasFullBrowseResults = function() return true end
+  W.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  ok(C.AHPrice(14047) == 524, "searching Runecloth in the browse list (5s 24c) updates the Gold Farm AH price", C.AHPrice(14047))
+  local c = S.Cur(house, 14047)
+  ok(c and c.quick and math.abs(ns.Util.Time() - c.t) < 120, "the looked-up price is saved as a quick price with the current time", c and c.t)
+  ok(#m.scans == scansBefore, "looking an item up adds no scan", #m.scans)
+  -- commodity listings
+  m.cur[14047] = S.CurLine(536, 400, 30, old)
+  CA.GetNumCommoditySearchResults = function(id) return id == 14047 and 3 or 0 end
+  CA.HasFullCommoditySearchResults = function() return true end
+  CA.GetCommoditySearchResultInfo = function(id, i) return ({ { itemID = 14047, quantity = 20, unitPrice = 530 }, { itemID = 14047, quantity = 5, unitPrice = 524 }, { itemID = 14047, quantity = 1, unitPrice = 560 } })[i] end
+  W.Fire("COMMODITY_SEARCH_RESULTS_UPDATED", 14047)
+  ok(C.AHPrice(14047) == 524, "opening Runecloth's commodity listings: lowest unit price 5s 24c saved", C.AHPrice(14047))
+  -- item listings: buyout is for the stack
+  m.cur[14047] = S.CurLine(536, 400, 30, old)
+  local key = { itemID = 14047, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }
+  CA.GetNumItemSearchResults = function() return 3 end
+  CA.HasFullItemSearchResults = function() return true end
+  CA.GetItemSearchResultInfo = function(_, i) return ({ { quantity = 20, buyoutAmount = 10480 }, { quantity = 5, buyoutAmount = 2700 }, { quantity = 1, buyoutAmount = 0 } })[i] end
+  W.Fire("ITEM_SEARCH_RESULTS_UPDATED", key)
+  ok(C.AHPrice(14047) == 524, "opening item auctions: lowest per-unit buyout (20 for 1g 4s 80c = 5s 24c) saved, bid-only skipped", C.AHPrice(14047))
+  -- incomplete results never raise the price
+  m.cur[14047] = S.CurLine(500, 400, 30, old)
+  CA.HasFullCommoditySearchResults = function() return false end
+  W.Fire("COMMODITY_SEARCH_RESULTS_UPDATED", 14047)
+  ok(C.AHPrice(14047) == 500, "incomplete listings that only show higher prices leave the stored price", C.AHPrice(14047))
+  CA.HasFullCommoditySearchResults = function() return true end
+  -- a scan's own browse results are left to the scan
+  m.cur[14047] = S.CurLine(536, 400, 30, old)
+  S.run = {}
+  W.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  S.run = nil
+  ok(C.AHPrice(14047) == 536, "browse results while a scan runs are not taken as a lookup", C.AHPrice(14047))
+  -- away from the Auction House nothing is saved
+  I.ahOpen = false
+  W.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  ok(C.AHPrice(14047) == 536, "browse results while the Auction House is closed change nothing", C.AHPrice(14047))
+  I.ahOpen = true
+  -- an item not in the results is untouched
+  m.cur[2592] = S.CurLine(300, 10, 2, old)
+  W.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  ok(S.Cur(house, 2592).min == 300, "an item not in the looked-up results keeps its price", S.Cur(house, 2592).min)
+  -- the Gold Farm drop row and the estimate see the new price
+  local r = V.root
+  r.filter = { mode = "all" } r.shownKey = "winterfall" r.userPicked = true
+  m.cur[14047] = S.CurLine(536, 400, 30, old)
+  V.Refresh()
+  local function dropText()
+    local t = {}
+    for _, row in ipairs(r.drops or {}) do if row:IsShown() and row.id == 14047 then t[#t + 1] = row.price:GetText() end end
+    return table.concat(t, " | ")
+  end
+  local before = dropText()
+  CA.GetBrowseResults = function() return { { itemKey = { itemID = 14047 }, totalQuantity = 380, minPrice = 524 } } end
+  W.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  local after = dropText()
+  ok(before:find("5s|r |cffeda55f36c", 1, true) ~= nil, "Winterfall drop row shows Runecloth AH 5s 36c before the lookup", before)
+  ok(after:find("5s|r |cffeda55f24c", 1, true) ~= nil, "Winterfall drop row shows Runecloth AH 5s 24c right after the lookup", after)
 end
 
 print(("\n%d passed, %d failed"):format(pass, fail))

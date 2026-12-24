@@ -539,9 +539,9 @@ function V.Build(parent)
 	src:SetText(L["Sources:"] .. " " .. ns.GoldFarms.SOURCES)
 	root.src = src
 
-	root:SetScript("OnShow", function() V.Refresh() end)
+	root:SetScript("OnShow", function() root.listTop = true V.Refresh() end)   -- (1.2.135) the list starts at the top
 	-- (the tab's view is shown after the page is built, and a child already shown gets no OnShow then)
-	if parent and parent.HookScript then parent:HookScript("OnShow", function() V.Refresh() end) end
+	if parent and parent.HookScript then parent:HookScript("OnShow", function() root.listTop = true V.Refresh() end) end
 	root:SetScript("OnSizeChanged", function() V.Layout() end)
 	C.OnChanged(function(event)
 		if event == "GET_ITEM_INFO_RECEIVED" and not root:IsVisible() then return end
@@ -1649,6 +1649,23 @@ function V.Refresh()
 	for i = #list + 1, #root.rows do root.rows[i]:Hide() end
 	root.empty:SetShown(#list == 0)
 	root.child:SetHeight(math.max(20, #list * ROW_H))
+	-- (1.2.135) the list scroll used to stay where it was when the search or a filter changed the list. After
+	-- scrolling down the full list, a search with only a few matches left them scrolled out of view, so the list
+	-- looked empty or missed farms. A new search, filter or sort, or opening the tab, starts the list at the top;
+	-- any other refresh only pulls the scroll back if it is past the end of a shorter list.
+	if root.scroll and root.scroll.SetVerticalScroll then
+		local sig = table.concat({ tostring(f.mode or "mine"), tostring(f.kind), tostring(f.bracket), tostring(f.search or ""),
+			tostring(f.profession), tostring(f.favorites), tostring(root.sort) }, "|")
+		local off = (root.scroll.GetVerticalScroll and root.scroll:GetVerticalScroll()) or 0
+		local viewH = root.scroll:GetHeight() or 0
+		local maxOff = math.max(0, (root.child:GetHeight() or 0) - viewH)
+		if root.listSig ~= sig or root.listTop then
+			if off ~= 0 then root.scroll:SetVerticalScroll(0) end
+		elseif off > maxOff then
+			root.scroll:SetVerticalScroll(maxOff)
+		end
+		root.listSig, root.listTop = sig, nil
+	end
 
 	V.RefreshDetail(selected, player)
 	V.LayoutDetail()

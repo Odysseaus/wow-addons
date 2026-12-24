@@ -29,7 +29,7 @@ end
 print("== 1. TOC registration, syntax, and guardrails")
 local toc = ReadFile("Valhalla/Valhalla.toc")
 ok(toc ~= nil, "Valhalla.toc readable")
-ok(toc:find("## Version: 1.2.134", 1, true) ~= nil, "TOC version is 1.2.131")
+ok(toc:find("## Version: 1.2.135", 1, true) ~= nil, "TOC version is 1.2.131")
 local pBis = toc:find("Data\\Forever\\GearBiS.lua", 1, true)
 local pData = toc:find("Gear\\Data.lua", 1, true)
 local pCore = toc:find("Gear\\Core.lua", 1, true)
@@ -1032,7 +1032,7 @@ do
 	local tocSrc = ReadFile("Valhalla/Valhalla.toc")
 	local pC, pT, pV = tocSrc:find("Gear\\Core.lua", 1, true), tocSrc:find("Gear\\Tooltip.lua", 1, true), tocSrc:find("Gear\\View.lua", 1, true)
 	ok(pC and pT and pV and pC < pT and pT < pV, "TOC loads Gear\\Tooltip.lua right after Gear\\Core.lua")
-	ok(tocSrc:find("## Version: 1.2.134", 1, true) ~= nil, "TOC version is 1.2.131")
+	ok(tocSrc:find("## Version: 1.2.135", 1, true) ~= nil, "TOC version is 1.2.131")
 	ok(ReadFile("Valhalla/Data/Forever/Changelog.lua"):find('version = "1.2.128"', 1, true) ~= nil, "changelog has 1.2.128")
 	pcall(rns.InitDB, rns)
 	pcall(rns.EnableModules, rns)
@@ -1439,7 +1439,7 @@ do
 		else local good, err = pcall(c, "Valhalla", rns); if not good then errs[#errs + 1] = f .. ": " .. tostring(err) end end
 	end
 	ok(#errs == 0, "full TOC load order runs without error", table.concat(errs, " | "))
-	ok(ReadFile("Valhalla/Valhalla.toc"):find("## Version: 1.2.134", 1, true) ~= nil, "TOC version is 1.2.131")
+	ok(ReadFile("Valhalla/Valhalla.toc"):find("## Version: 1.2.135", 1, true) ~= nil, "TOC version is 1.2.131")
 	ok(ReadFile("Valhalla/Data/Forever/Changelog.lua"):find('version = "1.2.129"', 1, true) ~= nil, "changelog has 1.2.129")
 	pcall(rns.InitDB, rns)
 	pcall(rns.EnableModules, rns)

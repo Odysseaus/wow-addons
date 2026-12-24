@@ -1034,3 +1034,107 @@ function S.Age(t)
 	if d < 86400 then return L["%d h ago"]:format(math.floor(d / 3600)) end
 	return L["%d days ago"]:format(math.floor(d / 86400))
 end
+
+---------------------------------------------------------------------------------
+-- (1.2.135) Prices you look up at the Auction House yourself.
+-- Until now only a full scan or a quick scan wrote the "now" price, so an item you searched or opened in the
+-- Auction House after the last scan kept showing the older scan price. Now, while you're at the Auction House and
+-- no scan (or AH check) is running, the browse list you search and the listings of an item you open update that
+-- item's "now" price, marked as a quick price (same line format as a quick scan). History, scan counts and the
+-- full-scan cooldown are not touched, and an item not in the results is never changed.
+---------------------------------------------------------------------------------
+local function SeenPrice(seen, id, min, units, full)
+	if type(id) ~= "number" or id <= 0 then return end
+	min = tonumber(min) or 0
+	if min <= 0 or min > S.PRICE_MAX then return end
+	local e = seen[id]
+	if not e then seen[id] = { min, tonumber(units) or 0, full } return end
+	if min < e[1] then e[1], e[2] = min, tonumber(units) or e[2] end
+	e[3] = e[3] and full
+end
+
+-- seen: { [id] = { min, units, full } }; full = the results were complete (a higher price may replace the old one)
+function S.NoteSeen(seen)
+	if not next(seen) then return 0 end
+	local house = S.House()
+	if not S.IsHouse(house) then return 0 end
+	local m = S.Market(house, true)
+	local tmin = Min(m, Now())
+	local changed, touched = 0, 0
+	for id, e in pairs(seen) do
+		local old = S.Cur(house, id)
+		local omin = old and old.min or nil
+		local min = e[1]
+		-- incomplete results: only a lower price is sure (the cheapest listing may not be loaded yet)
+		if not e[3] and omin and omin > 0 and min > omin then min = nil end
+		if min and not (old and omin == min and old.t and Now() - old.t < 60) then
+			local units = e[2]
+			if units <= 0 and old then units = old.units or 0 end
+			m.cur[id] = S.QuickCurLine(m, id, min, units, tmin)
+			touched = touched + 1
+			if omin ~= min then changed = changed + 1 end
+		end
+	end
+	if touched > 0 and I.Changed then I.Changed() end
+	return changed
+end
+
+function S.LookIdle()
+	if not I.ahOpen or S.run then return false end
+	if I.AHCheck and I.AHCheck.run then return false end
+	return true
+end
+
+-- the browse list (a search by name, a category): each row's minPrice is the lowest price per unit
+function S.OnPlayerBrowse()
+	if not S.LookIdle() then return end
+	local A = C_AuctionHouse
+	if not (A and A.GetBrowseResults) then return end
+	local full = not A.HasFullBrowseResults or Call(A.HasFullBrowseResults) ~= false
+	local res = Call(A.GetBrowseResults)
+	local seen = {}
+	for _, x in ipairs(type(res) == "table" and res or {}) do
+		local id = type(x.itemKey) == "table" and tonumber(Value(x.itemKey.itemID))
+		SeenPrice(seen, id, Value(x.minPrice), Value(x.totalQuantity), full)
+	end
+	return S.NoteSeen(seen)
+end
+
+-- the listings of one commodity you opened: unitPrice is the price per unit
+function S.OnCommoditySearch(itemID)
+	if not S.LookIdle() or type(itemID) ~= "number" then return end
+	local A = C_AuctionHouse
+	if not (A and A.GetCommoditySearchResultInfo and A.GetNumCommoditySearchResults) then return end
+	local full = not A.HasFullCommoditySearchResults or Call(A.HasFullCommoditySearchResults, itemID) ~= false
+	local seen, units = {}, 0
+	for i = 1, tonumber(Call(A.GetNumCommoditySearchResults, itemID)) or 0 do
+		local x = Call(A.GetCommoditySearchResultInfo, itemID, i)
+		if type(x) == "table" then
+			units = units + (tonumber(Value(x.quantity)) or 0)
+			SeenPrice(seen, itemID, Value(x.unitPrice), 0, full)
+		end
+	end
+	if seen[itemID] then seen[itemID][2] = units end
+	return S.NoteSeen(seen)
+end
+
+-- the auctions of one item you opened: buyoutAmount is for the whole stack, so per unit = buyout / quantity
+function S.OnItemSearch(itemKey)
+	if not S.LookIdle() or type(itemKey) ~= "table" then return end
+	local id = tonumber(Value(itemKey.itemID))
+	local A = C_AuctionHouse
+	if not id or not (A and A.GetItemSearchResultInfo and A.GetNumItemSearchResults) then return end
+	local full = not A.HasFullItemSearchResults or Call(A.HasFullItemSearchResults, itemKey) ~= false
+	local seen, units = {}, 0
+	for i = 1, tonumber(Call(A.GetNumItemSearchResults, itemKey)) or 0 do
+		local x = Call(A.GetItemSearchResultInfo, itemKey, i)
+		if type(x) == "table" then
+			local q = tonumber(Value(x.quantity)) or 0
+			local b = tonumber(Value(x.buyoutAmount)) or 0
+			units = units + q
+			if b > 0 and q > 0 then SeenPrice(seen, id, math.floor(b / q), 0, full) end
+		end
+	end
+	if seen[id] then seen[id][2] = units end
+	return S.NoteSeen(seen)
+end

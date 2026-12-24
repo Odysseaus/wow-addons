@@ -1532,6 +1532,12 @@ function I.OnEvent(event, a1, a2)
 		if I.AddMail(a1, a2) then I.Changed() end
 	elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" or event == "AUCTION_HOUSE_BROWSE_FAILURE" then
 		if I.AH and I.AH.OnBrowse then I.AH.OnBrowse(event) end
+		-- (1.2.135) a browse you did yourself updates the looked-up items' now price
+		if event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" and I.Scan and I.Scan.OnPlayerBrowse then pcall(I.Scan.OnPlayerBrowse) end
+	elseif event == "COMMODITY_SEARCH_RESULTS_UPDATED" then
+		if I.Scan and I.Scan.OnCommoditySearch then pcall(I.Scan.OnCommoditySearch, a1) end
+	elseif event == "ITEM_SEARCH_RESULTS_UPDATED" then
+		if I.Scan and I.Scan.OnItemSearch then pcall(I.Scan.OnItemSearch, a1) end
 	elseif event == "MAIL_SHOW" or event == "MAIL_INBOX_UPDATE" then
 		I.mailOpen = true
 		if I.ReadInbox() then I.Changed() end
