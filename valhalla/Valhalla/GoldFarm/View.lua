@@ -426,6 +426,22 @@ function V.Build(parent)
 	root.tierBadge = Badge("")
 	root.saleBadge = Badge("")
 	root.gphBadge = Badge("")
+	-- (1.2.134) small lines under the estimate badge: price age / vendor prices only, missing prices, reported figures
+	root.estNote = Label(D, 10, DIM)
+	root.estNote:SetJustifyH("LEFT")
+	if root.estNote.SetWordWrap then root.estNote:SetWordWrap(true) end
+	root.gphBadge:EnableMouse(true)
+	root.gphBadge:SetScript("OnEnter", function(self)
+		local t = V.EstimateText(root.selected and root.selected.key)
+		if not t or not GameTooltip then return end
+		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+		GameTooltip:AddLine(t.main, 1, 0.85, 0.5, true)
+		for _, ln in ipairs(t.lines) do GameTooltip:AddLine(ln, 0.8, 0.75, 0.6, true) end
+		local src = t.est and t.est.source
+		if src then GameTooltip:AddLine("Source: " .. src, 0.6, 0.55, 0.45, true) end
+		GameTooltip:Show()
+	end)
+	root.gphBadge:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 
 	-- facts box
 	local facts = CreateFrame("Frame", nil, D, "BackdropTemplate")
@@ -535,6 +551,15 @@ function V.Build(parent)
 			V.Refresh()
 		end
 	end)
+	-- (1.2.134) a finished Auction House scan (or any Investments change) refreshes the estimates while the tab shows
+	local inv = ns.Invest
+	if inv and inv.OnChanged and not root.estScanHook then
+		root.estScanHook = true
+		inv.OnChanged(function()
+			-- always refresh: a hidden tab is redrawn anyway, and opening it refreshes again
+			V.Refresh()
+		end)
+	end
 	V.Layout()
 	V.Refresh()
 	return root
@@ -671,6 +696,13 @@ local function WrapLines(fs, width, size)
 	return lines
 end
 
+-- (1.2.134) estimate text for a farm, cached for one refresh pass
+function V.EstimateText(key)
+	if not key or not C.EstimateText then return nil end
+	local ok, t = pcall(C.EstimateText, key)
+	return ok and t or nil
+end
+
 function V.LayoutDetail()
 	local root = V.root
 	if not root or not root.detail then return end
@@ -690,7 +722,8 @@ function V.LayoutDetail()
 	local badgesW = (tb:GetWidth() or 60) + (sb:GetWidth() or 60) + 6
 	local titleW = math.max(TextWidth(root.dTitle, 19), TextWidth(root.dPlace, 12))
 	local badgesBelow = 78 + titleW + 10 + badgesW + 14 > dw
-	if f.gph then badgesW = math.max(badgesW, (gb:GetWidth() or 60)) end
+	local estShown = gb:IsShown()
+	if estShown then badgesW = math.max(badgesW, (gb:GetWidth() or 60)) end
 	-- subtitle too long for the space beside the badges: keep it clear of them
 	root.dTitle:ClearAllPoints()
 	root.dTitle:SetPoint("TOPLEFT", root.dIcon, "TOPRIGHT", 12, -4)
@@ -710,13 +743,35 @@ function V.LayoutDetail()
 		sb:ClearAllPoints()
 		sb:SetPoint("TOPRIGHT", D, "TOPRIGHT", -14, -72)
 	end
-	if f.gph then
+	if estShown then
 		gb:ClearAllPoints()
 		gb:SetPoint("TOPRIGHT", sb, "BOTTOMRIGHT", 0, -4)
 	end
 	local factsTop = badgesBelow and -100 or -84
 	-- (1.2.133) badges on their own row plus the gold/hr badge under them: the facts start below that badge
-	if badgesBelow and f.gph then factsTop = factsTop - ((gb:GetHeight() or 18) + 6) end
+	if badgesBelow and estShown then factsTop = factsTop - ((gb:GetHeight() or 18) + 6) end
+	-- (1.2.134) the small lines under the estimate: the facts start below them too
+	local en = root.estNote
+	if estShown and en and en:IsShown() then
+		local estTop = -62
+		if badgesBelow then estTop = -100 - ((gb:GetHeight() or 18) + 6) end
+		estTop = math.min(estTop, factsTop)
+		en:ClearAllPoints()
+		en:SetPoint("TOPLEFT", D, "TOPLEFT", 16, estTop)
+		factsTop = estTop
+		local enW = math.max(160, dw - 32)
+		en:SetWidth(enW)
+		en:SetPoint("RIGHT", D, "RIGHT", -16, 0)
+		local nLines = 0
+		for part in (tostring(en:GetText() or "") .. "\n"):gmatch("([^\n]*)\n") do
+			-- GetUnboundedStringWidth measures the whole text, newlines included, so each line is measured from its length
+			local pw = #part * 10 * 0.62
+			nLines = nLines + math.max(1, math.ceil(pw / math.max(1, enW) - 0.02))
+		end
+		local eh = math.max(1, nLines) * 13
+		factsTop = factsTop - (eh + 4)
+		root.estNoteH = eh
+	end
 	root.factsTop = factsTop
 
 	-- facts and drops
@@ -1164,6 +1219,10 @@ local function Row(root, i)
 	row.kind:SetPoint("TOPRIGHT", -8, -6)
 	row.badge = Label(row, 11, WHITE)
 	row.badge:SetPoint("BOTTOMRIGHT", -8, 6)
+	-- (1.2.134) compact estimate on the same line, left of the High/Medium/Low rating
+	row.est = Label(row, 10, { 1, 0.85, 0.5 })
+	row.est:SetPoint("RIGHT", row.badge, "LEFT", -8, 0)
+	row.est:SetJustifyH("RIGHT")
 	row:SetScript("OnClick", function(self)
 		if self.key then root.shownKey = self.key root.userPicked = true V.Refresh() end
 	end)
@@ -1271,7 +1330,7 @@ function V.RefreshDetail(f, player)
 	local G = ns.GoldFarms
 	local D = root.detail
 	local show = f ~= nil
-	for _, k in ipairs({ "dIcon", "dTitle", "dPlace", "facts", "stratTitle", "strat", "altTitle", "alt", "tierBadge", "saleBadge", "gphBadge" }) do
+	for _, k in ipairs({ "dIcon", "dTitle", "dPlace", "facts", "stratTitle", "strat", "altTitle", "alt", "tierBadge", "saleBadge", "gphBadge", "estNote" }) do
 		if root[k] then root[k]:SetShown(show) end
 	end
 	for _, t in ipairs(root.tips) do t:SetShown(show) end
@@ -1313,15 +1372,27 @@ function V.RefreshDetail(f, player)
 	root.factsTop = factsTop
 	root.facts:ClearAllPoints()
 	root.facts:SetPoint("TOPLEFT", D, "TOPLEFT", 14, factsTop)
-	if f.gph then
-		gb.text:SetText(("~%d-%d %s"):format(f.gph.min, f.gph.max, L["gold/hr (est.)"]))
-		gb.text:SetTextColor(1, 0.85, 0.5)
+	local et = V.EstimateText(f.key)
+	if et then
+		gb.text:SetText(et.main)
+		if et.kind == "none" then gb.text:SetTextColor(0.7, 0.62, 0.45) else gb.text:SetTextColor(1, 0.85, 0.5) end
 		gb:SetWidth(TextWidth(gb.text, 11) + 16)
 		gb:ClearAllPoints()
 		gb:SetPoint("TOPRIGHT", sb, "BOTTOMRIGHT", 0, -4)
 		gb:Show()
+		local en = root.estNote
+		if en then
+			if #et.lines > 0 then
+				en:SetText(table.concat(et.lines, "\n"))
+				en:Show()
+			else
+				en:SetText("")
+				en:Hide()
+			end
+		end
 	else
 		gb:Hide()
+		if root.estNote then root.estNote:Hide() end
 	end
 
 	-- facts
@@ -1560,6 +1631,13 @@ function V.Refresh()
 		local t = TIER[farm.tier] or TIER.medium
 		row.badge:SetText(L[t.label])
 		row.badge:SetTextColor(t.color[1], t.color[2], t.color[3])
+		local ret = V.EstimateText(farm.key)
+		row.est:SetText(ret and ret.short or "")
+		if ret and ret.kind == "none" then row.est:SetTextColor(0.6, 0.53, 0.38) else row.est:SetTextColor(1, 0.85, 0.5) end
+		local rightW = 84 + TextWidth(row.est, 10) + 10
+		-- the name shares its line with the type (top right), the subtitle with the estimate and rating
+		row.name:SetPoint("RIGHT", row, "RIGHT", -math.max(84, TextWidth(row.kind, 10) + 18), 0)
+		row.sub:SetPoint("RIGHT", row, "RIGHT", -rightW, 0)
 		row.selected = farm == selected
 		if row.selected then
 			row.bg:SetColorTexture(0.30, 0.22, 0.10, 0.85)

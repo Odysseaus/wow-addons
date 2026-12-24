@@ -352,6 +352,218 @@ function C.Pin(f, which)
 end
 
 --------------------------------------------------------------------------------
+-- (1.2.134) Gold per hour estimates. Inputs: G.EST in Data/Forever/GoldFarms.lua.
+--   live: kills/hr x (coin per kill + sum of chance x average stack x value(item)), per timed mob;
+--         the farm's range is the lowest to highest mob value.
+--   value(item) = the higher of the vendor price and the lowest AH buyout from your scans x (1 - cut)
+--         of the house that price is on. No scan price: vendor price. Neither: left out and counted.
+--------------------------------------------------------------------------------
+
+local function Scan()
+	local inv = ns.Invest
+	return inv and inv.Scan or nil
+end
+
+-- price of one unit, copper. Returns copper, from ("ah" | "vendor"), t (scan time), missing (true)
+function C.ItemValue(id, vendorHint)
+	local vendor = C.VendorPrice(id)
+	if not vendor and type(vendorHint) == "number" and vendorHint > 0 then vendor = vendorHint end
+	local ah, house = C.AHPrice(id)
+	local net, t
+	if ah then
+		local S = Scan()
+		local cut = (S and S.Cut and S.Cut(house)) or (house == "Neutral" and 0.15 or 0.05)
+		net = ah * (1 - cut)
+		local c = S and S.Cur and S.Cur(house, id)
+		t = c and c.t or nil
+	end
+	if net and net > (vendor or 0) then return net, "ah", t, false end
+	if vendor then return vendor, "vendor", nil, false end
+	if net then return net, "ah", t, false end
+	return nil, nil, nil, true
+end
+
+-- what a unit costs to buy for a craft: the lowest AH buyout from your scans (a vendor sell price is not a buy price)
+local function BuyCost(id)
+	local ah, house = C.AHPrice(id)
+	if ah then
+		local S = Scan()
+		local c = S and S.Cur and S.Cur(house, id)
+		return ah, "ah", c and c.t or nil
+	end
+	return nil
+end
+
+local function MobCopperPerHour(m, acc)
+	local per = m.coin or 0
+	for _, d in ipairs(m.drops or {}) do
+		local v, from, t, missing = C.ItemValue(d[1], d[4])
+		if missing then acc.missing[d[1]] = true
+		else
+			per = per + (d[2] / 100) * (d[3] or 1) * v
+			if from == "ah" then acc.ah = true if t and (not acc.oldest or t < acc.oldest) then acc.oldest = t end end
+		end
+	end
+	return (m.kph or 0) * per
+end
+
+-- estimate for a farm key. Always returns a table: kind, plus the numbers for display.
+function C.Estimate(key)
+	local G = G()
+	local e = G.EST and G.EST[key]
+	if not e then return { kind = "none", key = key, missing = "no estimate data for this farm" } end
+	local r = { kind = e.kind, key = key, source = e.source, note = e.note, reported = e.reported, basis = e.basis }
+	if e.kind == "live" then
+		local acc = { missing = {}, ah = false }
+		local lo, hi, n = nil, nil, 0
+		local mobs = {}
+		for _, m in ipairs(e.mobs or {}) do
+			local v = MobCopperPerHour(m, acc)
+			n = n + 1
+			mobs[#mobs + 1] = { name = m.name, copper = v }
+			if not lo or v < lo then lo = v end
+			if not hi or v > hi then hi = v end
+		end
+		r.min, r.max, r.mobCount, r.mobs = lo or 0, hi or 0, n, mobs
+		local miss = 0
+		for _ in pairs(acc.missing) do miss = miss + 1 end
+		r.missingCount = miss
+		r.usedAH = acc.ah
+		r.vendorOnly = not acc.ah
+		r.oldest = acc.oldest
+		local S = Scan()
+		r.ageText = (acc.oldest and S and S.Age) and S.Age(acc.oldest) or nil
+	elseif e.kind == "fixed" then
+		r.min, r.max = e.min * 10000, e.max * 10000
+	elseif e.kind == "week" then
+		r.gold = e.gold
+	elseif e.kind == "craft" then
+		local acc = { ah = false }
+		local outV, from, t, missOut = C.ItemValue(e.out[1])
+		local cost, miss = 0, {}
+		for _, mt in ipairs(e.mats) do
+			local c, cf, ct = BuyCost(mt[1])
+			if not c then miss[#miss + 1] = mt[1] else
+				cost = cost + c * mt[2]
+				acc.ah = true if ct and (not acc.oldest or ct < acc.oldest) then acc.oldest = ct end
+			end
+		end
+		if missOut then miss[#miss + 1] = e.out[1] end
+		if from == "ah" then acc.ah = true if t and (not acc.oldest or t < acc.oldest) then acc.oldest = t end end
+		r.missingCount = #miss
+		if #miss == 0 then r.profit = outV * e.out[2] - cost end
+		r.usedAH = acc.ah
+		r.vendorOnly = not acc.ah
+		local S = Scan()
+		r.ageText = (acc.oldest and S and S.Age) and S.Age(acc.oldest) or nil
+		r.out, r.mats = e.out, e.mats
+	elseif e.kind == "none" then
+		r.missing = e.missing
+	end
+	return r
+end
+
+local function Whole(c) return math.floor(c / 10000 + 0.5) end
+
+-- one copper amount as display text: whole gold from 1g up, silver under 1g (copper under 1s), never 0 for a nonzero value
+function C.EstAmount(c)
+	c = math.abs(c or 0)
+	if c >= 10000 then return tostring(Whole(c)) .. " gold" end
+	if c >= 100 then
+		local s = math.floor(c / 100 + 0.5)
+		if s < 1 then s = 1 end
+		return tostring(s) .. " silver"
+	end
+	if c > 0 then return tostring(math.max(1, math.floor(c + 0.5))) .. " copper" end
+	return "0"
+end
+
+local function RangeAmount(lo, hi)
+	if lo < 10000 and hi >= 10000 then return C.EstAmount(lo) .. "-" .. C.EstAmount(hi) end
+	if lo >= 10000 and hi >= 10000 then
+		local a, b = Whole(lo), Whole(hi)
+		if a < 1 then a = 1 end
+		if b < 1 then b = 1 end
+		if a == b then return a .. " gold" end
+		return a .. "-" .. b .. " gold"
+	end
+	if hi < 10000 then
+		local a, b = C.EstAmount(lo), C.EstAmount(hi)
+		if a == b then return a end
+		-- same unit: "40-60 silver"
+		local ua, na = a:match("^(%d+) (%a+)$")
+		local ub, nb = b:match("^(%d+) (%a+)$")
+		if nb and na == nb then return ua .. "-" .. ub .. " " .. na end
+		return a .. "-" .. b
+	end
+	return C.EstAmount(lo) .. "-" .. C.EstAmount(hi)
+end
+
+-- display strings: main (detail badge), short (list row), lines (small text under the badge)
+function C.EstimateText(key)
+	local r = C.Estimate(key)
+	local out = { kind = r.kind, est = r }
+	local lines = {}
+	if r.kind == "live" or r.kind == "fixed" then
+		local amt = RangeAmount(r.min, r.max)
+		local tag = "(est.)"
+		out.main = "~" .. amt .. "/hr " .. tag
+		local shortAmt
+		if r.min >= 10000 or r.max >= 10000 then
+			local a, b = math.max(1, Whole(r.min)), math.max(1, Whole(r.max))
+			shortAmt = (a == b) and (a .. "g") or (a .. "-" .. b .. "g")
+			if r.max < 10000 then shortAmt = a .. "g" end
+			if r.min < 10000 then shortAmt = C.EstAmount(r.min):gsub(" silver", "s"):gsub(" copper", "c") .. "-" .. b .. "g" end
+		else
+			shortAmt = amt:gsub(" silver", "s"):gsub(" copper", "c")
+		end
+		out.short = "~" .. shortAmt .. "/hr est."
+		if r.kind == "fixed" and r.basis == "reported" then out.short = "~" .. shortAmt .. "/hr reported" end
+		if r.kind == "live" then
+			if r.vendorOnly then lines[#lines + 1] = "vendor prices only (no scan price for these drops)"
+			elseif r.ageText then lines[#lines + 1] = "scan prices from " .. r.ageText end
+			if r.missingCount and r.missingCount > 0 then
+				lines[#lines + 1] = r.missingCount .. (r.missingCount == 1 and " drop" or " drops") .. " with no known price left out"
+			end
+			if r.mobCount and r.mobCount > 1 and Whole(r.min) ~= Whole(r.max) then
+				lines[#lines + 1] = "range across " .. r.mobCount .. " timed mobs"
+			end
+		else
+			if r.basis == "reported" then lines[#lines + 1] = "player reported" end
+			if r.note then lines[#lines + 1] = r.note end
+		end
+	elseif r.kind == "week" then
+		out.main = "~" .. r.gold .. " gold per week (est.)"
+		out.short = "~" .. r.gold .. "g/week est."
+		lines[#lines + 1] = "weekly reward, average"
+	elseif r.kind == "craft" then
+		if r.profit then
+			local sign = r.profit < 0 and "-" or ""
+			out.main = sign .. C.EstAmount(r.profit) .. " profit per craft (est.)"
+			local a
+			if math.abs(r.profit) >= 10000 then a = Whole(math.abs(r.profit)) .. "g" else a = C.EstAmount(r.profit):gsub(" silver", "s"):gsub(" copper", "c") end
+			out.short = sign .. a .. "/craft est."
+		else
+			out.main = "Per craft: needs scan prices"
+			out.short = "per craft: scan needed"
+		end
+		if r.profit then
+			if r.ageText then lines[#lines + 1] = "scan prices from " .. r.ageText end
+		else
+			lines[#lines + 1] = "needs your Auction House scan price for the materials" .. (r.usedAH and "" or " and the crafted item")
+		end
+		lines[#lines + 1] = "material cost against the sale price after the Auction House cut"
+	elseif r.kind == "none" then
+		out.main = "No reliable estimate yet"
+		out.short = "no est. yet"
+		if r.missing then lines[#lines + 1] = "Missing: " .. r.missing end
+	end
+	if r.reported then lines[#lines + 1] = r.reported.text end
+	out.lines = lines
+	return out
+end
+
+--------------------------------------------------------------------------------
 -- Live refresh: level up, profession skill changes
 --------------------------------------------------------------------------------
 

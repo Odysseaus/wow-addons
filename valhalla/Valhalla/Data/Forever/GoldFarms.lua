@@ -151,11 +151,11 @@ G.FARMS = {
 	  drops = { { 3182, "Spider's Silk" } },
 	  steps = { "Go to the spiders at /way 53.6 66.4 or /way 50.2 75.0 in Hillsbrad Foothills.", "The spiders die fast, so the farm needs no special gear.", "Sell Spider's Silk on the Auction House." } },
 	{ key = "condor", name = "Dire Condors", zone = "Redridge Mountains", place = "Redridge Mountains", map = REDRIDGE, x = 0.415, y = 0.345,
-	  kind = "open", bracket = "20-30", pmin = 18, pmax = 25, mobs = "around 20", icon = 1080, tier = "low", sale = "mixed", gathering = true,
+	  kind = "open", bracket = "20-30", pmin = 18, pmax = 25, mobs = "around 20", icon = 1080, tier = "medium", sale = "mixed", gathering = true,
 	  drops = { { 1080, "Tough Condor Meat" } },
 	  steps = { "Go to the Dire Condors at /way 41.5 34.5 in Redridge Mountains.", "Kill the condors and loot the meat.", "Tough Condor Meat always sells." } },
 	{ key = "windshear", name = "Windshear Mine kobolds", zone = "Stonetalon Mountains", place = "Windshear Mine, Stonetalon Mountains", map = STONETALON,
-	  kind = "open", bracket = "20-30", pmin = 20, pmax = 30, mobs = "20-23", icon = 2592, tier = "high", sale = "ah", gathering = true,
+	  kind = "open", bracket = "20-30", pmin = 20, pmax = 30, mobs = "20-23", icon = 2592, tier = "medium", sale = "ah", gathering = true,
 	  drops = { { 2592, "Windshear Stonecutter 46.8%, Vermin 46.3%, Digger 25.3%" } },
 	  steps = { "Enter the Windshear Mine in the Stonetalon Mountains.", "Kill the kobolds inside: they drop Wool almost every other kill, the best Wool rate in the open world.", "Gather on the way and sell the Wool; it is the cloth players run short of." } },
 	{ key = "foulweald", name = "Foulweald furbolgs", zone = "Ashenvale", place = "Foulweald furbolg village, Ashenvale", map = ASHENVALE,
@@ -180,7 +180,7 @@ G.FARMS = {
 	  steps = { "Farm the kobolds at Drywhisker Gorge, the ogres at Boulderfist Hall or the Dabyrie farm.", "All three are close to Refuge Pointe and Hammerfall.", CLOTH_STEPS_TAIL } },
 	{ key = "arathi_exiles", name = "Arathi elemental Exiles", zone = "Arathi Highlands", place = "Four Circles of Binding, Arathi Highlands", map = ARATHI, x = 0.25, y = 0.30,
 	  pins = { { 0.36, 0.58, "earth" }, { 0.52, 0.50, "air" }, { 0.66, 0.29, "water" } },
-	  kind = "open", bracket = "30-40", pmin = 38, pmax = 45, mobs = "38+", icon = 7068, tier = "medium", sale = "ah",
+	  kind = "open", bracket = "30-40", pmin = 38, pmax = 45, mobs = "38+", icon = 7068, tier = "high", sale = "ah",
 	  drops = { { 7068, "fire, west circle" }, { 7067, "earth, middle circle" }, { 7069, "air, south circle" }, { 7070, "water, east circle" } },
 	  steps = { "Each of the four Circles of Binding holds one kind of elemental.", "Fire is in the west (/way 25 30), earth in the middle (/way 36 58), air in the south (/way 52 50) and water in the east (/way 66 29).", "Expect competition on every layer." } },
 
@@ -233,7 +233,7 @@ G.FARMS = {
 	  steps = { "Fly to Everlook and ride east to Winterfall Village.", "Circle the village, pulling the furbolgs in small groups; they drop Runecloth about one kill in three.", "Use this camp when Lake Kel'Theril is busy; the furbolgs are a level or two higher, so come at 58-60.", "Pick herbs and skin beasts between pulls if you have the profession.", "Sell Runecloth in stacks on the Auction House; keep Winterfall Firewater for the Auction House too." },
 	  alt = { name = "Lake Kel'Theril Highborne", farm = "keltheril", text = "Anguished and Suffering Highborne share spawns; loop around the lake. Rare bonus: Formula: Enchant Weapon - Icy Chill (0.7%)." } },
 	{ key = "keltheril", name = "Highborne at Lake Kel'Theril", zone = "Winterspring", place = "Lake Kel'Theril, Winterspring", map = WINTERSPRING, x = 0.503, y = 0.427,
-	  kind = "open", bracket = "60", pmin = 55, pmax = 60, mobs = "54-56", icon = 14047, tier = "high", sale = "ah", gathering = true,
+	  kind = "open", bracket = "60", pmin = 55, pmax = 60, mobs = "54-56", icon = 14047, tier = "medium", sale = "ah", gathering = true,
 	  drops = { { 14047, "Anguished and Suffering Highborne 24.6%" }, { 7972, "5.8-6.1%: vendor 4 silver, check the Auction House first" }, { 16223, "rare, 0.7%" } },
 	  steps = { "Go to Lake Kel'Theril in Winterspring (/way 50.3 42.7).", "The two kinds of ghost share one respawn timer, so a loop around the water keeps enough mobs up.", "Other players may be camping them for Tears of Anguish (a secret questline)." },
 	  alt = { name = "Winterfall furbolgs", farm = "winterfall", text = "When the lake is busy, the furbolgs near Everlook are the alternative; they drop Runecloth about one kill in three." } },
@@ -312,3 +312,178 @@ G.TIPS = {
 G.RETIRED = {
 	{ name = "Blackmaw Hold devotees", why = "Hotfixed: the Blackmaw Devotees no longer drop loot (Wowhead Forever news, 2026-11-16)." },
 }
+
+--------------------------------------------------------------------------
+-- (1.2.134) Gold per hour estimates. Inputs only; the math is in GoldFarm/Core.lua (C.Estimate).
+--   kind = "live"   : mobs = { { name, kph = timed kills/hr, coin = coin per kill (copper),
+--                    drops = { { itemID, chance % per kill, average stack, vendor price (copper) }, ... } } }
+--                    gear (weapons, armor) and drops under 1 % are left out
+--   kind = "fixed"  : min, max (gold/hr) from a source; basis = "fixed" | "reported"
+--   kind = "week"   : gold per week, average
+--   kind = "craft"  : out = { itemID, count }, mats = { { itemID, count }, ... }; profit per craft
+--   kind = "none"   : no reliable estimate; missing = what is missing
+--   reported = { min, max, text } : a player-reported figure with a source, shown in small text under the estimate
+--------------------------------------------------------------------------
+G.EST = {
+	southsea = { kind = "live", source = "ForeverGuideHub Gold Hunt loot recorded in game on WoW Forever (drop chances, coin per kill) and its timed kills per hour (at least 30 timed kills per mob); prices: vendor price or your own scan",
+	  mobs = {
+	    { name = "Southsea Brigand", kph = 71.7, coin = 13, drops = { {2589, 31.3, 1.98, 13}, {414, 3.9, 1, 6}, {1179, 2.3, 1, 6}, {5498, 2, 1, 200}, {858, 1.2, 1, 25} } },
+	    { name = "Southsea Cannoneer", kph = 80.3, coin = 14, drops = { {2589, 32.5, 2.02, 13}, {414, 3.9, 1, 6}, {1179, 2.3, 1, 6}, {5498, 1.5, 1, 200}, {858, 1, 1, 25} } },
+	    { name = "Southsea Cutthroat", kph = 74.7, coin = 15, drops = { {2589, 30.7, 2.04, 13}, {414, 3.2, 1, 6}, {5498, 1.8, 1, 200}, {1179, 1.7, 1, 6}, {858, 1.3, 1, 25}, {2455, 1, 1, 10} } },
+	    { name = "Southsea Privateer", kph = 91.2, coin = 16, drops = { {2589, 31.9, 1.96, 13}, {414, 4.7, 1, 6}, {1179, 2.2, 1, 6}, {5498, 2, 1, 200}, {858, 1, 1, 25} } },
+	  } },
+	razormane = { kind = "live", source = "ForeverGuideHub Gold Hunt loot recorded in game on WoW Forever (drop chances, coin per kill) and its timed kills per hour (at least 30 timed kills per mob); prices: vendor price or your own scan",
+	  mobs = {
+	    { name = "Razormane Hunter", kph = 156.8, coin = 12, drops = { {2589, 31.1, 2, 13}, {4537, 4.1, 1, 6}, {1179, 2.3, 1, 6} } },
+	    { name = "Razormane Defender", kph = 80.3, coin = 13, drops = { {2589, 30.6, 2.03, 13}, {4537, 3.9, 1, 6}, {1179, 1.7, 1, 6}, {858, 1.2, 1, 25} } },
+	    { name = "Razormane Water Seeker", kph = 122.1, coin = 8, drops = { {2589, 29.2, 2, 13}, {4537, 4.4, 1, 6}, {1179, 2, 1, 6}, {858, 1.4, 1, 25} } },
+	    { name = "Razormane Thornweaver", kph = 122.9, coin = 8, drops = { {2589, 31.4, 2, 13}, {4537, 4.1, 1, 6}, {1179, 2.2, 1, 6}, {858, 1.3, 1, 25} } },
+	    { name = "Razormane Geomancer", kph = 92, coin = 15, drops = { {2589, 33.4, 2.01, 13}, {4537, 4.2, 1, 6}, {1179, 2.2, 1, 6}, {818, 1.9, 1, 100}, {2455, 1, 1, 10} } },
+	  } },
+	defias = { kind = "live", source = "ForeverGuideHub Gold Hunt loot recorded in game on WoW Forever (drop chances, coin per kill) and its timed kills per hour (at least 30 timed kills per mob); prices: vendor price or your own scan",
+	  mobs = {
+	    { name = "Defias Smuggler", kph = 104.1, coin = 11, drops = { {2589, 32, 2.01, 13}, {414, 4.3, 1, 6}, {1179, 2.3, 1, 6}, {858, 1.4, 1, 25} } },
+	    { name = "Defias Trapper", kph = 98.8, coin = 12, drops = { {2589, 30.1, 2.01, 13}, {414, 3.9, 1, 6}, {1179, 2.1, 1, 6}, {858, 1.2, 1, 25} } },
+	    { name = "Defias Pillager", kph = 69.8, coin = 16, drops = { {2589, 31.7, 2.03, 13}, {414, 4.2, 1, 6}, {1179, 2.1, 1, 6}, {858, 1.2, 1, 25} } },
+	    { name = "Defias Looter", kph = 67.7, coin = 15, drops = { {2589, 31.6, 2.01, 13}, {414, 4, 1, 6}, {1179, 1.8, 1, 6}, {858, 1.5, 1, 25} } },
+	    { name = "Defias Raider", kph = 136.5, coin = 23, drops = { {2589, 27.7, 2.09, 13}, {414, 3.3, 1, 6} } },
+	    { name = "Defias Knuckleduster", kph = 74.3, coin = 20, drops = { {2592, 16.9, 1.5, 33}, {2589, 13.2, 2.06, 13}, {414, 3.6, 1, 6}, {858, 1.6, 1, 25}, {1179, 1.4, 1, 6} } },
+	    { name = "Defias Pathstalker", kph = 75.3, coin = 18, drops = { {2589, 30.1, 2.05, 13}, {414, 4, 1, 6}, {1179, 1.5, 1, 6}, {858, 1, 1, 25} } },
+	    { name = "Defias Highwayman", kph = 81.2, coin = 25, drops = { {2592, 18.8, 1.5, 33}, {2589, 14.8, 2.07, 13}, {414, 4.2, 1, 6}, {1179, 2, 1, 6}, {858, 1.5, 1, 25} } },
+	  } },
+	ravenclaw = { kind = "live", source = "ForeverGuideHub Gold Hunt loot recorded in game on WoW Forever (drop chances, coin per kill) and its timed kills per hour (at least 30 timed kills per mob); prices: vendor price or your own scan",
+	  mobs = {
+	    { name = "Ravenclaw Slave", kph = 72.4, coin = 11, drops = { {2589, 30, 2.01, 13}, {4605, 4, 1, 6}, {1179, 1.9, 1, 6}, {858, 1, 1, 25} } },
+	  } },
+	mosshide = { kind = "live", source = "ForeverGuideHub Gold Hunt loot recorded in game on WoW Forever (drop chances, coin per kill) and its timed kills per hour (at least 30 timed kills per mob); prices: vendor price or your own scan",
+	  mobs = {
+	    { name = "Mosshide Gnoll", kph = 88, coin = 34, drops = { {2592, 21.6, 1.5, 33}, {4306, 4.4, 1, 150}, {3770, 4.3, 1, 25}, {2589, 4.1, 1.95, 13}, {1205, 2.1, 1, 25}, {929, 1.3, 1, 75} } },
+	    { name = "Mosshide Mongrel", kph = 83.7, coin = 43, drops = { {2592, 22.3, 1.52, 33}, {4306, 4.4, 1, 150}, {2589, 4.2, 2.03, 13}, {3770, 3.7, 1, 25}, {1205, 2.4, 1, 25}, {929, 1.3, 1, 75} } },
+	    { name = "Mosshide Mistweaver", kph = 130.8, coin = 45, drops = { {2592, 21.4, 1.46, 33}, {2589, 4, 1.95, 13}, {4306, 4, 1, 150}, {3770, 3.9, 1, 25}, {1205, 1.9, 1, 25}, {929, 1.3, 1, 75} } },
+	    { name = "Mosshide Fenrunner", kph = 70.4, coin = 51, drops = { {2592, 22.9, 1.51, 33}, {2589, 4.7, 1.99, 13}, {4306, 4.4, 1, 150}, {3770, 4, 1, 25}, {1205, 1.9, 1, 25}, {929, 1.6, 1, 75} } },
+	    { name = "Mosshide Trapper", kph = 69.2, coin = 50, drops = { {2592, 21.2, 1.51, 33}, {2589, 4.3, 1.81, 13}, {4306, 4.1, 1, 150}, {3770, 3.2, 1, 25}, {1205, 2.1, 1, 25}, {929, 1, 1, 75} } },
+	    { name = "Mosshide Brute", kph = 81.1, coin = 76, drops = { {2592, 21.3, 1.52, 33}, {3770, 4.1, 1, 25}, {2589, 4, 1.98, 13}, {4306, 3.8, 1, 150}, {1205, 1.9, 1, 25}, {929, 1.2, 1, 75} } },
+	  } },
+	mossspider = { kind = "live", source = "ForeverGuideHub Gold Hunt loot recorded in game on WoW Forever (drop chances, coin per kill) and its timed kills per hour (at least 30 timed kills per mob); prices: vendor price or your own scan",
+	  mobs = {
+	    { name = "Forest Moss Creeper", kph = 42.9, coin = 0, drops = { {1081, 26.9, 1, 50}, {2251, 22.6, 1, 12}, {4428, 16.2, 1, 331}, {878, 7.5, 1, 56}, {1288, 4, 1, 185}, {3182, 4, 1, 387} } },
+	  } },
+	condor = { kind = "live", source = "ForeverGuideHub Gold Hunt loot recorded in game on WoW Forever (drop chances, coin per kill) and its timed kills per hour (at least 30 timed kills per mob); prices: vendor price or your own scan",
+	  mobs = {
+	    { name = "Dire Condor", kph = 65.6, coin = 0, drops = { {6889, 56.2, 1, 4}, {4775, 33.5, 1, 28}, {1080, 30.8, 1, 78}, {17056, 26.7, 1, 7}, {4776, 11.3, 1, 41}, {556, 9.4, 1, 106}, {1464, 8.6, 1, 71}, {5114, 6.7, 1, 96}, {250188, 4.5, 1, 0}, {5115, 2.1, 1, 101} } },
+	  } },
+	windshear = { kind = "live", source = "ForeverGuideHub Gold Hunt loot recorded in game on WoW Forever (drop chances, coin per kill) and its timed kills per hour (at least 30 timed kills per mob); prices: vendor price or your own scan",
+	  mobs = {
+	    { name = "Windshear Digger", kph = 93.8, coin = 40, drops = { {2592, 19.1, 1.52, 33}, {2589, 3.8, 1.95, 13}, {4306, 3.5, 1, 150}, {4538, 3.4, 1, 25}, {1205, 1.9, 1, 25}, {929, 1.1, 1, 75} } },
+	    { name = "Windshear Stonecutter", kph = 81, coin = 42, drops = {  } },
+	    { name = "Windshear Geomancer", kph = 98, coin = 35, drops = { {2592, 16.3, 1.53, 33}, {2589, 11.6, 2.02, 13}, {249880, 3.7, 1, 1875}, {4537, 3.3, 1, 6}, {1179, 1.4, 1, 6} } },
+	    { name = "Windshear Overlord", kph = 82.8, coin = 38, drops = { {2592, 18.3, 1.5, 33}, {4306, 6.6, 1, 150}, {2589, 3.9, 2.1, 13}, {4538, 3.1, 1, 25}, {929, 1.7, 1, 75}, {3385, 1.5, 1, 30} } },
+	  } },
+	foulweald = { kind = "live", source = "ForeverGuideHub Gold Hunt loot recorded in game on WoW Forever (drop chances, coin per kill) and its timed kills per hour (at least 30 timed kills per mob); prices: vendor price or your own scan",
+	  mobs = {
+	    { name = "Foulweald Warrior", kph = 68.1, coin = 46, drops = { {2592, 20.7, 1.49, 33}, {2589, 4.1, 2.06, 13}, {4306, 3.7, 1, 150}, {4538, 2.9, 1, 25}, {1205, 2.1, 1, 25}, {929, 1.3, 1, 75} } },
+	    { name = "Foulweald Totemic", kph = 70.2, coin = 47, drops = { {2592, 21.2, 1.49, 33}, {4306, 4.2, 1, 150}, {4538, 3.9, 1, 25}, {2589, 3.8, 2.03, 13}, {1205, 2.3, 1, 25}, {929, 1.4, 1, 75} } },
+	    { name = "Enraged Foulweald", kph = 91.2, coin = 29, drops = {  } },
+	  } },
+	riverglades = { kind = "live", source = "ForeverGuideHub Gold Hunt loot recorded in game on WoW Forever (drop chances, coin per kill) and its timed kills per hour (at least 30 timed kills per mob); prices: vendor price or your own scan",
+	  mobs = {
+	    { name = "Rog'mar Trainee", kph = 76.7, coin = 166, drops = { {4306, 25.7, 2.01, 150}, {4338, 4.4, 1, 250} } },
+	    { name = "Rog'mar Poacher", kph = 64.6, coin = 159, drops = { {4306, 26.4, 1.98, 150}, {4338, 4.1, 1, 250} } },
+	  } },
+	desolace = { kind = "live", source = "ForeverGuideHub Gold Hunt loot recorded in game on WoW Forever (drop chances, coin per kill) and its timed kills per hour (at least 30 timed kills per mob); prices: vendor price or your own scan",
+	  mobs = {
+	    { name = "Burning Blade Augur", kph = 60.7, coin = 88, drops = { {4306, 25.3, 1.47, 150}, {3771, 4.3, 1, 50}, {2592, 3.6, 2.06, 33}, {6986, 2.6, 1, 50}, {1708, 2, 1, 50} } },
+	    { name = "Burning Blade Reaver", kph = 58.9, coin = 82, drops = { {4306, 23.9, 1.49, 150}, {2592, 3.5, 1.93, 33}, {3771, 3.5, 1, 50}, {6986, 2.8, 1, 50}, {1708, 1.9, 1, 50}, {1710, 1.3, 1, 125}, {4338, 1, 1, 250} } },
+	    { name = "Burning Blade Adept", kph = 62, coin = 97, drops = { {4306, 24.9, 1.47, 150}, {2592, 3.4, 2.02, 33}, {3771, 3.3, 1, 50}, {6986, 3.1, 1, 50}, {1708, 2.1, 1, 50}, {1710, 1, 1, 125} } },
+	    { name = "Burning Blade Felsworn", kph = 64.6, coin = 86, drops = { {4306, 25.4, 1.5, 150}, {3771, 3.7, 1, 50}, {2592, 3.3, 1.97, 33}, {1708, 2.1, 1, 50}, {6986, 2.1, 1, 50}, {1710, 1.1, 1, 125} } },
+	    { name = "Hatefury Rogue", kph = 69.5, coin = 85, drops = { {4306, 25, 1.49, 150}, {3771, 3.4, 1, 50}, {2592, 3.1, 1.87, 33}, {1708, 1.5, 1, 50}, {4338, 1.2, 1, 250}, {1710, 1, 1, 125} } },
+	    { name = "Hatefury Trickster", kph = 70.4, coin = 93, drops = { {4306, 23, 1.49, 150}, {3771, 3.9, 1, 50}, {2592, 3.5, 2.08, 33}, {1708, 2.2, 1, 50}, {1710, 1.2, 1, 125} } },
+	    { name = "Hatefury Felsworn", kph = 65.2, coin = 96, drops = { {4306, 26, 1.5, 150}, {2592, 3.8, 1.96, 33}, {3771, 3.6, 1, 50}, {1708, 2.4, 1, 50}, {1710, 1.3, 1, 125}, {3385, 1, 1, 30} } },
+	    { name = "Hatefury Betrayer", kph = 83.6, coin = 95, drops = { {4306, 25.3, 1.52, 150}, {3771, 4.2, 1, 50}, {2592, 3.3, 2, 33}, {1708, 1.7, 1, 50}, {1710, 1.1, 1, 125} } },
+	    { name = "Hatefury Shadowstalker", kph = 82.2, coin = 87, drops = { {4306, 23, 1.48, 150}, {3771, 3.6, 1, 50}, {2592, 2.6, 2.14, 33}, {1708, 1.5, 1, 50}, {1710, 1.2, 1, 125} } },
+	    { name = "Hatefury Hellcaller", kph = 85.1, coin = 103, drops = { {4306, 24.7, 1.52, 150}, {3771, 3.9, 1, 50}, {2592, 3.8, 2.03, 33}, {1708, 2.4, 1, 50}, {1710, 1.4, 1, 125} } },
+	  } },
+	arathi_silk = { kind = "live", source = "ForeverGuideHub Gold Hunt loot recorded in game on WoW Forever (drop chances, coin per kill) and its timed kills per hour (at least 30 timed kills per mob); prices: vendor price or your own scan",
+	  mobs = {
+	    { name = "Drywhisker Kobold", kph = 56.6, coin = 126, drops = { {4306, 26.5, 1.49, 150}, {4539, 3.7, 1, 50}, {2592, 3.2, 1.97, 33}, {1708, 2, 1, 50}, {1710, 1.3, 1, 125} } },
+	    { name = "Drywhisker Surveyor", kph = 73.7, coin = 157, drops = { {4306, 27.5, 2, 150}, {4338, 4.6, 1, 250}, {4539, 4.1, 1, 50}, {1708, 2.3, 1, 50}, {1710, 1.3, 1, 125} } },
+	    { name = "Drywhisker Digger", kph = 66.8, coin = 149, drops = { {4306, 27.4, 2.02, 150}, {4338, 4.4, 1, 250}, {4539, 4.2, 1, 50}, {1708, 2.1, 1, 50}, {1710, 1.5, 1, 125} } },
+	    { name = "Boulderfist Ogre", kph = 61.9, coin = 86, drops = { {4306, 23.7, 1.47, 150}, {213422, 7.1, 1, 0}, {3771, 3.2, 1, 50}, {2592, 3.2, 2.01, 33}, {1708, 1.7, 1, 50}, {1710, 1.2, 1, 125} } },
+	    { name = "Boulderfist Enforcer", kph = 81, coin = 118, drops = { {4306, 26.7, 1.49, 150}, {213422, 7.7, 1, 0}, {3771, 3.9, 1, 50}, {2592, 3.2, 2.12, 33}, {1708, 1.9, 1, 50} } },
+	    { name = "Boulderfist Brute", kph = 61.5, coin = 121, drops = { {4306, 26.3, 1.51, 150}, {3771, 4.2, 1, 50}, {213422, 4, 1, 0}, {2592, 3.6, 2.05, 33}, {1708, 2.4, 1, 50}, {1710, 1.4, 1, 125} } },
+	    { name = "Boulderfist Magus", kph = 60.4, coin = 130, drops = { {4306, 23, 2.03, 150}, {4338, 5.3, 1, 250}, {3771, 4.4, 1, 50}, {213422, 3.7, 1, 0}, {1708, 1.8, 1, 50}, {1710, 1.6, 1, 125} } },
+	    { name = "Dabyrie Laborer", kph = 122.4, coin = 88, drops = { {4306, 25.7, 1.5, 150}, {1707, 3.9, 1, 62}, {2592, 3.8, 1.98, 33}, {1708, 1.7, 1, 50}, {1710, 1.5, 1, 125} } },
+	  } },
+	arathi_exiles = { kind = "live", source = "ForeverGuideHub Gold Hunt loot recorded in game on WoW Forever (drop chances, coin per kill) and its timed kills per hour (at least 30 timed kills per mob); prices: vendor price or your own scan",
+	  mobs = {
+	    { name = "Burning Exile", kph = 46.1, coin = 0, drops = { {4479, 34.4, 1, 178}, {4787, 33.3, 1, 577}, {3857, 13.3, 1, 125}, {7068, 12.1, 1, 400} } },
+	    { name = "Cresting Exile", kph = 39.5, coin = 0, drops = { {4791, 30.8, 2.95, 133}, {4481, 26.4, 1, 176}, {7070, 8.6, 1, 400} } },
+	  } },
+	tanaris_mageweave = { kind = "live", source = "ForeverGuideHub Gold Hunt loot recorded in game on WoW Forever (drop chances, coin per kill) and its timed kills per hour (at least 30 timed kills per mob); prices: vendor price or your own scan",
+	  mobs = {
+	    { name = "Dunemaul Enforcer", kph = 73.7, coin = 238, drops = { {4338, 28.6, 2.01, 250}, {4599, 3.8, 1, 100}, {1645, 1.9, 1, 100}, {3928, 1.2, 1, 250} } },
+	    { name = "Dunemaul Brute", kph = 73.2, coin = 255, drops = { {4338, 29.5, 2.02, 250}, {4599, 3.7, 1, 100}, {1645, 1.9, 1, 100}, {3928, 1.1, 1, 250} } },
+	    { name = "Southsea Pirate", kph = 69.6, coin = 239, drops = { {4338, 22.7, 1.5, 250}, {4306, 8.5, 1.52, 150}, {9260, 5.8, 1, 400}, {9276, 4.4, 1, 100}, {3927, 4.2, 1, 150}, {1645, 2, 1, 100}, {3928, 1.2, 1, 250}, {251397, 1.1, 1, 2500} } },
+	    { name = "Southsea Freebooter", kph = 74.9, coin = 227, drops = { {4338, 22.6, 1.49, 250}, {4306, 9.1, 1.49, 150}, {9260, 6.3, 1, 400}, {9276, 4.3, 1, 100}, {3927, 4, 1, 150}, {1645, 2, 1, 100}, {3928, 1.3, 1, 250} } },
+	    { name = "Southsea Dock Worker", kph = 81.8, coin = 214, drops = { {4338, 22, 1.51, 250}, {4306, 9.2, 1.49, 150}, {9260, 6.1, 1, 400}, {3927, 4.1, 1, 150}, {9276, 4.1, 1, 100}, {1645, 2, 1, 100}, {3928, 1.2, 1, 250} } },
+	    { name = "Southsea Swashbuckler", kph = 78.4, coin = 236, drops = { {4338, 22.7, 1.49, 250}, {4306, 8.4, 1.51, 150}, {9260, 6.6, 1, 400}, {9276, 4.5, 1, 100}, {3927, 4.2, 1, 150}, {1645, 2.2, 1, 100}, {3928, 1.3, 1, 250} } },
+	    { name = "Southsea Kidnapper", kph = 85.8, coin = 194, drops = { {4338, 18.3, 1.57, 250}, {4306, 7.4, 1.51, 150}, {9260, 5.5, 1, 400}, {9276, 4.1, 1, 100}, {3927, 3.3, 1, 150}, {1645, 1.2, 1, 100}, {6149, 1.2, 1, 120}, {3928, 1.1, 1, 250} } },
+	  } },
+	darkiron = { kind = "live", source = "ForeverGuideHub Gold Hunt loot recorded in game on WoW Forever (drop chances, coin per kill) and its timed kills per hour (at least 30 timed kills per mob); prices: vendor price or your own scan",
+	  mobs = {
+	    { name = "Dark Iron Geologist", kph = 52.2, coin = 212, drops = { {4338, 21, 1.53, 250}, {4306, 8.4, 1.54, 150}, {4601, 3.5, 1, 100}, {1645, 1.9, 1, 100}, {3928, 1.1, 1, 250} } },
+	    { name = "Dark Iron Steamsmith", kph = 63.4, coin = 249, drops = { {4338, 29.8, 2.07, 250}, {4601, 3.5, 1, 100}, {1645, 2.3, 1, 100} } },
+	    { name = "Dark Iron Slaver", kph = 51.4, coin = 213, drops = { {4338, 29.6, 2, 250}, {4601, 3.9, 1, 100}, {1645, 1.9, 1, 100}, {3928, 1.2, 1, 250} } },
+	    { name = "Dark Iron Taskmaster", kph = 53.3, coin = 240, drops = { {4338, 28.2, 2.01, 250}, {4601, 4.1, 1, 100}, {1645, 2.1, 1, 100}, {21547, 1, 1, 2500}, {3928, 1, 1, 250}, {252859, 1, 1, 3000} } },
+	    { name = "Dark Iron Lookout", kph = 51.6, coin = 226, drops = { {4338, 28.7, 2.04, 250}, {4601, 3.6, 1, 100}, {1645, 2.1, 1, 100}, {3928, 1.2, 1, 250} } },
+	    { name = "Dark Iron Watchman", kph = 57.5, coin = 243, drops = { {4338, 21.5, 1.5, 250}, {4306, 9.7, 1.52, 150}, {4601, 4.1, 1, 100}, {1645, 2.2, 1, 100} } },
+	    { name = "Dark Iron Kidnapper", kph = 69.5, coin = 0, drops = { {4338, 27.4, 1.97, 250}, {4601, 4.5, 1, 100}, {1645, 3.5, 1, 100}, {3928, 1.7, 1, 250} } },
+	    { name = "Dark Iron Steelshifter", kph = 66.1, coin = 206, drops = { {4338, 23.2, 1.5, 250}, {4306, 9.7, 1.47, 150}, {4601, 3.7, 1, 100}, {1645, 2.3, 1, 100}, {6149, 1, 1, 120} } },
+	  } },
+	hyjal = { kind = "live", source = "ForeverGuideHub Gold Hunt loot recorded in game on WoW Forever (drop chances, coin per kill) and its timed kills per hour (at least 30 timed kills per mob); prices: vendor price or your own scan",
+	  mobs = {
+	    { name = "Deadwood Den Guardian", kph = 63.9, coin = 145, drops = { {263439, 42.9, 1, 200}, {14047, 31.5, 2.02, 400}, {8952, 4, 1, 200}, {8766, 2.2, 1, 200}, {249796, 1.5, 1, 100}, {13446, 1.2, 1, 1000} } },
+	    { name = "Deadwood Fel-Tender", kph = 70.2, coin = 152, drops = { {263439, 43.7, 1, 200}, {14047, 31.5, 2, 400}, {8952, 4, 1, 200}, {8766, 2.3, 1, 200}, {249796, 1.3, 1, 100}, {13446, 1.1, 1, 1000} } },
+	    { name = "Deadwood Totemic", kph = 83, coin = 151, drops = { {263439, 42.7, 1, 200}, {14047, 31.7, 1.99, 400}, {8952, 4, 1, 200}, {8766, 2.1, 1, 200}, {249796, 1.3, 1, 100}, {13446, 1, 1, 1000} } },
+	    { name = "Ashen Acolyte", kph = 72.9, coin = 245, drops = { {14047, 30.2, 2.01, 400}, {8952, 3.7, 1, 200}, {8766, 2, 1, 200}, {13446, 1.2, 1, 1000} } },
+	    { name = "Fleshflay Ravener", kph = 61.1, coin = 534, drops = { {14047, 32.7, 1.99, 400}, {6530, 18.1, 1, 25}, {7972, 5.9, 1, 400}, {8948, 4.4, 1, 200}, {8766, 2.3, 1, 200}, {13446, 1.4, 1, 1000}, {12808, 1.1, 1, 1000} } },
+	  } },
+	wpl = { kind = "live", source = "ForeverGuideHub Gold Hunt loot recorded in game on WoW Forever (drop chances, coin per kill) and its timed kills per hour (at least 30 timed kills per mob); prices: vendor price or your own scan",
+	  mobs = {
+	    { name = "Skeletal Flayer", kph = 81, coin = 330, drops = { {14047, 23.5, 1.49, 400}, {7972, 4.8, 1, 400}, {8948, 4.3, 1, 200}, {8766, 2.2, 1, 200}, {13446, 1.5, 1, 1000} } },
+	    { name = "Slavering Ghoul", kph = 81.2, coin = 309, drops = { {14047, 22.2, 1.49, 400}, {6530, 18.3, 1, 25}, {7972, 4.4, 1, 400}, {8948, 4.2, 1, 200}, {8766, 2.2, 1, 200}, {13446, 1.2, 1, 1000} } },
+	  } },
+	winterfall = { kind = "live", source = "ForeverGuideHub Gold Hunt loot recorded in game on WoW Forever (drop chances, coin per kill) and its timed kills per hour (at least 30 timed kills per mob); prices: vendor price or your own scan",
+	  mobs = {
+	    { name = "Winterfall Ursa", kph = 66.1, coin = 375, drops = { {14047, 31, 2, 400}, {21383, 13.3, 1, 200}, {12820, 9.1, 1, 0}, {8953, 4.5, 1, 200}, {8766, 2.1, 1, 200}, {20742, 1.7, 1, 0}, {13446, 1.3, 1, 1000}, {15779, 1.2, 1, 15000} } },
+	    { name = "Winterfall Shaman", kph = 64.4, coin = 479, drops = { {14047, 31.2, 2.04, 400}, {21383, 11.6, 1, 200}, {12820, 9.1, 1, 0}, {8953, 4.5, 1, 200}, {20742, 2.3, 1, 0}, {8766, 2.3, 1, 200}, {13446, 1.4, 1, 1000} } },
+	  } },
+	keltheril = { kind = "live", source = "ForeverGuideHub Gold Hunt loot recorded in game on WoW Forever (drop chances, coin per kill) and its timed kills per hour (at least 30 timed kills per mob); prices: vendor price or your own scan",
+	  mobs = {
+	    { name = "Suffering Highborne", kph = 72.2, coin = 341, drops = { {14047, 20.9, 1.48, 400}, {7972, 4.7, 1, 400}, {8948, 3.6, 1, 200}, {8766, 1.5, 1, 200}, {254122, 1, 1, 6250} } },
+	    { name = "Anguished Highborne", kph = 77.3, coin = 333, drops = { {14047, 20, 1.48, 400}, {7972, 3.9, 1, 400}, {8948, 3.4, 1, 200}, {8766, 1.9, 1, 200}, {13446, 1.1, 1, 1000} } },
+	  } },
+	zf = { kind = "fixed", basis = "fixed", min = 60, max = 70, note = "vendor prices only, solo Balance Druid with world buffs",
+	  source = "stored Zul'Farrak figure (Nutri, Balance Druid, vendor prices only)" },
+	fishing_trunks = { kind = "fixed", basis = "reported", min = 12, max = 25,
+	  source = "Forever Stacks fishing gold: players report 12-25 g/hr (Fishing 300)" },
+	fishing_azshara = { kind = "fixed", basis = "reported", min = 20, max = 25, note = "with a Fishing Hut in the pools",
+	  source = "ConquestCapped WoW Forever fishing gold: Fishing Hut in the elemental water pools, Azshara, 20-25 g/hr" },
+	weekly = { kind = "week", gold = 31, source = "Vi.ki Gold Guide: about 31 g per week average (Nov 15-22 readings)" },
+	cd_arcanite = { kind = "craft", out = { 12360, 1 }, mats = { { 12359, 1 }, { 12363, 1 } }, source = "Wowhead Forever Transmute: Arcanite: 1 Thorium Bar + 1 Arcane Crystal" },
+	cd_legionite = { kind = "craft", out = { 251290, 1 }, mats = { { 251291, 1 }, { 248819, 1 } }, source = "Wowhead Forever Transmute: Legionite: 1 Heavy Thorium Bar + 1 Fel Crystal" },
+	cd_mooncloth = { kind = "craft", out = { 14342, 1 }, mats = { { 14256, 2 } }, source = "wowforever.be profession cooldowns: Mooncloth from 2 Felcloth" },
+	cd_salt = { kind = "craft", out = { 15409, 1 }, mats = { { 8150, 1 } }, tool = 15846, source = "Forever Atlas, live client SpellReagents: Salt Shaker turns 1 Deeprock Salt into Refined Deeprock Salt" },
+	nethergarde = { kind = "none", missing = "no Forever drop table for the Nethergarde Engineer, Foreman and Soldier (ForeverGuideHub has none; Wowhead Forever shows Classic Era loot), so no drop chances to calculate from" },
+	unseen = { kind = "none", missing = "no Forever drop table for The Unseen in Duskwood (not in the ForeverGuideHub loot data), so no drop chances to calculate from" },
+	shatterspear = { kind = "none", missing = "no Forever drop table for the Shatterspear trolls (not in the ForeverGuideHub loot data; other sites list Classic Era drops), so no drop chances to calculate from" },
+	twilight = { kind = "none", missing = "no Forever drop table for the Twilight Marauders (Wowhead Forever says its numbers are from Classic Era), so no drop chances to calculate from" },
+	herbalism = { kind = "none", missing = "no timed nodes per hour for herb routes (the only nodes/hr found is an untimed estimate of about 50 an hour with Classic node loot), and the route covers any zone" },
+	mining = { kind = "none", missing = "no sourced nodes per hour for ore routes, and the route covers any zone" },
+	skinning = { kind = "none", missing = "no sourced skins per hour for general beast camps, and the farm covers any zone" },
+	fishing_leveling = { kind = "none", missing = "no sourced gold per hour or casts per hour for fishing while leveling" },
+	cooking = { kind = "none", missing = "no sourced crafts per hour for cooking fish; profit is only known per dish" },
+}
+	G.EST.arathi_exiles.reported = { min = 14, max = 14, text = "Reported 14 gold/hr (Thundering and Rumbling Exiles, Nov 30 four-hour test, Forever Stacks)" }
+	G.EST.tanaris_mageweave.reported = { min = 14, max = 17, text = "Reported 14-17 gold/hr (Southsea Lost Rigger Cove, Nov, Forever Stacks; at launch-week prices)" }
+	G.EST.winterfall.reported = { min = 25, max = 45, text = "Reported 25-45 gold/hr (ConquestCapped level 60 gold farms)" }

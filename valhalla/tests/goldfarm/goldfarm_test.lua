@@ -16,7 +16,7 @@ end
 
 print("== 1. TOC, files, guardrails")
 local toc = ReadFile(root .. "Valhalla.toc")
-ok(toc and toc:find("## Version: 1.2.133", 1, true), "TOC version is 1.2.131")
+ok(toc and toc:find("## Version: 1.2.134", 1, true), "TOC version is 1.2.134")
 local pd, pc, pv, pi = toc:find("Data\\Forever\\GoldFarms.lua", 1, true), toc:find("GoldFarm\\Core.lua", 1, true), toc:find("GoldFarm\\View.lua", 1, true), toc:find("\nInit.lua", 1, true)
 ok(pd and pc and pv and pi and pd < pc and pc < pv and pv < pi, "GoldFarms data, GoldFarm core and view in the TOC, in order, before Init.lua")
 local files = { "Data/Forever/GoldFarms.lua", "GoldFarm/Core.lua", "GoldFarm/View.lua" }
@@ -232,7 +232,7 @@ if root then
   root.shownKey = "zf" root.userPicked = true V.Refresh()
   ok(root.selected.key == "zf" and root.gphBadge:IsShown() and root.gphBadge.text._text:find("60-70", 1, true), "Zul'Farrak detail: ~60-70 gold/hr (est.)", root.gphBadge.text._text)
   root.shownKey = "winterfall" V.Refresh()
-  ok(root.dTitle._text == "WINTERFALL FURBOLGS" and not root.gphBadge:IsShown(), "Winterfall detail title, no gold/hr badge")
+  ok(root.dTitle._text == "WINTERFALL FURBOLGS" and root.gphBadge:IsShown(), "Winterfall detail title, with its gold/hr estimate badge (1.2.134)")
   ok(root.drops[1] and root.drops[1].id == 14047, "target drops listed")
   inserted = {}
   IsShiftKeyDown = function() return true end
@@ -774,6 +774,151 @@ do
   ok(r.auto._text == "Character info read from the game", "label reads 'Character info read from the game'", r.auto._text)
   ok(r.farmDate._text == "Farm list updated Dec 21", "farm list date built from LAST_VERIFIED: 'Farm list updated Dec 21'", r.farmDate._text)
   r.filter = { mode = "mine" } r.shownKey = nil r.userPicked = nil V.Refresh()
+end
+
+
+-- ===== (1.2.134) gold/hr estimates =====
+do
+  local E = G.EST
+  ok(type(E) == "table", "1.2.134: estimate data G.EST present")
+  local covered, kinds = 0, {}
+  for _, f in ipairs(G.FARMS) do
+    local e = E[f.key]
+    if e then covered = covered + 1 kinds[e.kind] = (kinds[e.kind] or 0) + 1 end
+    local tx = C.EstimateText(f.key)
+    if not (tx.main and tx.main ~= "" and tx.short and tx.short ~= "") then ok(false, "estimate text for " .. f.key) end
+    if e and (e.kind == "live" or e.kind == "fixed") and not tx.main:find("(est.)", 1, true) then ok(false, "(est.) on " .. f.key, tx.main) end
+  end
+  ok(#G.FARMS == 36 and covered == 36, "all 36 farms have estimate data", covered)
+  ok(kinds.live == 19 and kinds.fixed == 3 and kinds.week == 1 and kinds.craft == 4 and kinds.none == 9, "19 live, 3 fixed/reported, 1 per week, 4 per craft, 9 without",
+    ("live %s fixed %s week %s craft %s none %s"):format(tostring(kinds.live), tostring(kinds.fixed), tostring(kinds.week), tostring(kinds.craft), tostring(kinds.none)))
+  local extra = 0
+  for k in pairs(E) do local found = false for _, f in ipairs(G.FARMS) do if f.key == k then found = true end end if not found then extra = extra + 1 end end
+  ok(extra == 0, "no estimate data for a farm that is not in the list (no new farms)", extra)
+  for _, e in pairs(E) do if e.kind == "live" then ok(type(e.source) == "string", "live farm has a source") break end end
+  -- tiers: only the four approved changes
+  local want = { windshear = "medium", keltheril = "medium", condor = "medium", arathi_exiles = "high",
+    southsea = "medium", razormane = "medium", defias = "medium", ravenclaw = "medium", mosshide = "medium", mossspider = "medium",
+    foulweald = "medium", riverglades = "medium", desolace = "medium", arathi_silk = "medium", nethergarde = "high", unseen = "high",
+    tanaris_mageweave = "medium", darkiron = "medium", shatterspear = "medium", hyjal = "medium", twilight = "medium", wpl = "low",
+    winterfall = "high", zf = "high", weekly = "varies", herbalism = "ah", mining = "ah", skinning = "ah", fishing_trunks = "medium",
+    fishing_leveling = "low", fishing_azshara = "medium", cooking = "ah", cd_arcanite = "ah", cd_legionite = "ah", cd_mooncloth = "ah", cd_salt = "ah" }
+  local badT
+  for _, f in ipairs(G.FARMS) do if want[f.key] ~= f.tier then badT = f.key .. "=" .. tostring(f.tier) end end
+  ok(badT == nil, "tiers: windshear, keltheril, condor Medium; arathi_exiles High; every other tier unchanged", badT)
+  ok(E.arathi_exiles.reported.min == 14 and E.tanaris_mageweave.reported.min == 14 and E.tanaris_mageweave.reported.max == 17
+    and E.winterfall.reported.min == 25 and E.winterfall.reported.max == 45, "reported figures: Arathi Exiles 14, Tanaris 14-17, Winterfall 25-45")
+  ok(E.fishing_trunks.min == 12 and E.fishing_trunks.max == 25 and E.zf.min == 60 and E.zf.max == 70 and E.weekly.gold == 31, "fixed: trunks 12-25, Zul'Farrak 60-70, weekly 31")
+
+  -- price choice
+  local S = ns.Invest.Scan
+  local keepL, keepC = S.Lowest, S.Cur
+  local prices, houses, when = {}, {}, {}
+  S.Lowest = function(house, id) local p = prices[house] return p and p[id] or nil end
+  S.Cur = function(house, id) local p = prices[house] if p and p[id] then return { min = p[id], t = when[id] or 0 } end end
+  prices = {}
+  local v, from = C.ItemValue(14047)
+  ok(v == 400 and from == "vendor", "no scan: vendor price (Runecloth 4s)", tostring(v) .. " " .. tostring(from))
+  prices = { Alliance = { [14047] = 1000 } }
+  v, from = C.ItemValue(14047)
+  ok(math.abs(v - 950) < 0.01 and from == "ah", "AH 10s after 5% faction cut = 9.5s, higher than vendor 4s", v)
+  prices = { Alliance = { [14047] = 410 } }
+  v, from = C.ItemValue(14047)
+  ok(v == 400 and from == "vendor", "AH 4.1s after cut is below vendor: vendor price used", v)
+  prices = { Neutral = { [14047] = 1000 } }
+  v, from = C.ItemValue(14047)
+  ok(math.abs(v - 850) < 0.01 and from == "ah", "Neutral house price after 15% cut = 8.5s", v)
+  prices = { Alliance = { [14047] = 900 }, Neutral = { [14047] = 800 } }
+  v = C.ItemValue(14047)
+  ok(math.abs(v - 680) < 0.01, "lowest buyout across faction and Neutral house (Neutral 8s x 0.85 cut)", v)
+  local _, _, _, missing = C.ItemValue(20742)
+  ok(missing == true, "Winterfall Ritual Totem: no vendor and no scan price = missing")
+  prices = {}
+
+  -- live math, hand computed for mossspider? use winterfall vendor-only
+  local r = C.Estimate("winterfall")
+  local function expect(mob)
+    local per = mob.coin
+    for _, d in ipairs(mob.drops) do
+      local vv = C.ItemValue(d[1], d[4])
+      if vv then per = per + d[2] / 100 * d[3] * vv end
+    end
+    return mob.kph * per
+  end
+  local lo, hi = math.huge, -math.huge
+  for _, m in ipairs(E.winterfall.mobs) do local x = expect(m) lo = math.min(lo, x) hi = math.max(hi, x) end
+  ok(math.abs(r.min - lo) < 0.01 and math.abs(r.max - hi) < 0.01, "live: kills/hr x (coin + sum chance x stack x value), range across timed mobs", r.min .. " " .. r.max)
+  ok(r.vendorOnly == true and r.missingCount == 2, "winterfall no scan: vendor prices only, 2 drops with no known price left out (Firewater, Ritual Totem)", tostring(r.missingCount))
+  local tx = C.EstimateText("winterfall")
+  ok(table.concat(tx.lines, " "):find("vendor prices only", 1, true) ~= nil, "winterfall no scan: says vendor prices only", table.concat(tx.lines, " ; "))
+  ok(table.concat(tx.lines, " "):find("Reported 25-45", 1, true) ~= nil, "winterfall: reported 25-45 underneath")
+  local before = r.min
+  prices = { Alliance = { [12820] = 20000, [14047] = 600 } }
+  when = { [12820] = time() - 7200, [14047] = time() - 600 }
+  r = C.Estimate("winterfall")
+  ok(r.min > before and r.usedAH == true and r.vendorOnly == false, "scan prices raise the Winterfall estimate", before .. " -> " .. r.min)
+  tx = C.EstimateText("winterfall")
+  ok(table.concat(tx.lines, " "):find("scan prices from", 1, true) ~= nil, "scan price age shown", table.concat(tx.lines, " ; "))
+
+  -- sub 1 gold shows silver, never 0
+  ok(C.EstAmount(4567) == "46 silver", "under 1 gold shown in silver", C.EstAmount(4567))
+  ok(C.EstAmount(30) == "30 copper", "under 1 silver shown in copper, not 0", C.EstAmount(30))
+  ok(C.EstAmount(12345) == "1 gold", "1 gold and up in whole gold", C.EstAmount(12345))
+  prices = {}
+  tx = C.EstimateText("southsea")
+  ok(tx.main:find("silver", 1, true) and not tx.main:find("~0 ", 1, true), "low farm shows silver, not 0", tx.main)
+
+  -- per craft
+  tx = C.EstimateText("cd_mooncloth")
+  ok(tx.main == "Per craft: needs scan prices", "mooncloth without scan prices: says scan prices needed", tx.main)
+  prices = { Alliance = { [14256] = 5000, [14342] = 30000 } }
+  r = C.Estimate("cd_mooncloth")
+  ok(r.profit and math.abs(r.profit - (30000 * 0.95 - 2 * 5000)) < 0.01, "mooncloth profit per craft = sale after 5% cut - 2 x Felcloth", r.profit)
+  tx = C.EstimateText("cd_mooncloth")
+  ok(tx.main:find("per craft", 1, true) and not tx.main:find("/hr", 1, true), "craft labelled per craft, not per hour", tx.main)
+  prices = { Alliance = { [14256] = 5000 } }
+  r = C.Estimate("cd_mooncloth")
+  ok(r.profit and math.abs(r.profit - (4000 - 10000)) < 0.01, "crafted item without scan price: vendor price for the sale", r.profit)
+  tx = C.EstimateText("cd_mooncloth")
+  ok(tx.main:sub(1, 1) == "-" and tx.short:sub(1, 2) == "-6", "loss per craft shown with one minus sign", tx.main .. " | " .. tx.short)
+  prices = { Alliance = { [8150] = 300, [15409] = 20000 } }
+  r = C.Estimate("cd_salt")
+  ok(r.profit and math.abs(r.profit - (19000 - 300)) < 0.01, "salt shaker: 1 Deeprock Salt per Refined Deeprock Salt", r.profit)
+  prices = { Alliance = { [12359] = 1000, [12363] = 150000, [12360] = 200000 } }
+  r = C.Estimate("cd_arcanite")
+  ok(r.profit and math.abs(r.profit - (190000 - 151000)) < 0.01, "arcanite: 1 Thorium Bar + 1 Arcane Crystal", r.profit)
+  prices = { Alliance = { [251291] = 1000, [248819] = 50000, [251290] = 90000 } }
+  r = C.Estimate("cd_legionite")
+  ok(r.profit and math.abs(r.profit - (85500 - 51000)) < 0.01, "legionite: 1 Heavy Thorium Bar + 1 Fel Crystal", r.profit)
+
+  -- fixed, weekly, none
+  ok(C.EstimateText("zf").main == "~60-70 gold/hr (est.)", "Zul'Farrak stays ~60-70 gold/hr (est.)", C.EstimateText("zf").main)
+  ok(C.EstimateText("weekly").main == "~31 gold per week (est.)", "weekly: ~31 gold per week", C.EstimateText("weekly").main)
+  tx = C.EstimateText("herbalism")
+  ok(tx.main == "No reliable estimate yet" and tx.lines[1]:find("Missing:", 1, true), "no estimate: says so and what is missing", tx.main)
+  ok(C.EstimateText("fishing_azshara").main == "~20-25 gold/hr (est.)", "Azshara pools: reported ~20-25 gold/hr", C.EstimateText("fishing_azshara").main)
+
+  -- view: badge, note and list rows; refresh after a scan
+  if root then
+    prices = { Alliance = { [12820] = 20000 } }
+    root.filter = { mode = "all" } root.shownKey = "winterfall" root.userPicked = true V.Refresh()
+    ok(root.gphBadge:IsShown() and root.gphBadge.text._text:find("(est.)", 1, true), "Winterfall detail shows an estimate badge", root.gphBadge.text._text)
+    ok(root.estNote:IsShown() and root.estNote:GetText():find("Reported 25-45", 1, true), "Winterfall detail: reported figure in small text under the badge", root.estNote:GetText())
+    local shownBefore = root.gphBadge.text._text
+    prices = { Alliance = { [12820] = 60000 } }
+    local I = ns.Invest
+    I.Changed()
+    ok(root.gphBadge.text._text ~= shownBefore, "estimate refreshes when a scan finishes (Investments change)", shownBefore .. " -> " .. root.gphBadge.text._text)
+    local rowOk, rowBad = 0, nil
+    for i, farm in ipairs(root.list) do
+      local row = root.rows[i]
+      if row and row.est and row.est:GetText() and row.est:GetText() ~= "" then rowOk = rowOk + 1 else rowBad = farm.key end
+    end
+    ok(rowBad == nil and rowOk == #root.list, "every list row shows a compact estimate beside the rating", rowBad)
+    root.shownKey = "nethergarde" V.Refresh()
+    ok(root.gphBadge.text._text == "No reliable estimate yet", "Nethergarde detail: No reliable estimate yet", root.gphBadge.text._text)
+  end
+  S.Lowest, S.Cur = keepL, keepC
 end
 
 print(("\n%d passed, %d failed"):format(pass, fail))
