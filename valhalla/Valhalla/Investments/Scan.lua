@@ -552,6 +552,13 @@ function S.Interest(house)
 	for id in pairs(I.char.bags or {}) do Add(id) end
 	if I.S.countBank ~= false then for id in pairs(I.char.bank or {}) do Add(id) end end
 	for _, id in ipairs(S.shown or {}) do Add(id) end
+	-- (1.2.136) then the Gold Farm items, so a quick scan (while the 15-minute full-scan cooldown runs) updates
+	-- them too. Added after your own items, so at the MAX_INTEREST cap yours are never pushed out.
+	local GF = ns.GoldFarm
+	if GF and type(GF.ItemIDs) == "function" then
+		local ok, ids = pcall(GF.ItemIDs)
+		if ok and type(ids) == "table" then for _, id in ipairs(ids) do Add(id) end end
+	end
 	table.sort(out, function(a, b) return a < b end)
 	return out
 end
@@ -567,7 +574,7 @@ local function Quick(r)
 	local ids = S.Interest(r.house)
 	r.phase, r.total, r.batch = "quick", #ids, 0
 	r.batches = math.ceil(#ids / S.BATCH)
-	if #ids == 0 then r.fail = L["Quick scan: nothing to look up (no shopping list, nothing in your bags or bank)."] return end
+	if #ids == 0 then r.fail = L["Quick scan: nothing to look up (no shopping list, nothing in your bags or bank, no Gold Farm items)."] return end
 	local got, over = {}, {}
 	for b = 1, r.batches do
 		r.batch = b
@@ -706,7 +713,7 @@ function S.Start(kind)
 	if not driver then driver = CreateFrame("Frame") end
 	driver:SetScript("OnUpdate", Tick)
 	ns:Print("%s", kind == "full" and L["Full scan started (%s): keep the Auction House open until \"Full scan done\" (about 15 seconds)."]:format(house)
-		or L["Quick scan started (%s): your items, %s"]:format(house, S.CooldownText()))
+		or L["Quick scan started (%s): your items and Gold Farm items, %s"]:format(house, S.CooldownText()))
 	I.Changed()
 	return true
 end

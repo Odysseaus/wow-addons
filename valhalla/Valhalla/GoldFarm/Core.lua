@@ -242,20 +242,54 @@ function C.VendorPrice(id)
 	return nil
 end
 
+-- (1.2.136) the auction house Investments' AH Market shows: the house picked with its buttons, else the last one
+-- visited or scanned, else Alliance (Market.House, the one shared accessor). Gold Farm reads that same house's
+-- stored lowest price, so an item's AH price and its age match Investments.
+function C.AHHouse()
+	local inv = ns.Invest
+	local M = inv and inv.Market
+	if M and type(M.House) == "function" then
+		local ok, h = pcall(M.House)
+		if ok and type(h) == "string" and h ~= "" then return h end
+	end
+	return (inv and inv.S and inv.S.marketHouse) or "Alliance"
+end
+
 function C.AHPrice(id)
 	local inv = ns.Invest
 	local S = inv and inv.Scan
 	if not S or type(S.Lowest) ~= "function" then return nil end
-	local houses = {}
-	local faction = Call(UnitFactionGroup, "player")
-	if faction then houses[#houses + 1] = faction end
-	houses[#houses + 1] = "Neutral"
-	local best, bestHouse
-	for _, h in ipairs(houses) do
-		local ok, low = pcall(S.Lowest, h, id)
-		if ok and type(low) == "number" and low > 0 and (not best or low < best) then best, bestHouse = low, h end
+	local house = C.AHHouse()
+	local ok, low = pcall(S.Lowest, house, id)
+	if ok and type(low) == "number" and low > 0 then return low, house end
+	return nil
+end
+
+-- every item Gold Farm shows or prices: G.ITEMS, the farms' drop rows, and the estimate drops, craft
+-- materials, craft outputs and tools. Used by quick scans (Investments/Scan.lua S.Interest).
+function C.ItemIDs()
+	local g = G()
+	local seen, out = {}, {}
+	local function Add(id)
+		id = tonumber(id)
+		if id and id > 0 and not seen[id] then seen[id] = true out[#out + 1] = id end
 	end
-	return best, bestHouse
+	for id in pairs(g and g.ITEMS or {}) do Add(id) end
+	for _, f in ipairs(g and g.FARMS or {}) do
+		for _, d in ipairs(f.drops or {}) do if type(d) == "table" then Add(d[1]) end end
+	end
+	for _, e in pairs(g and g.EST or {}) do
+		if type(e) == "table" then
+			for _, m in ipairs(e.mobs or {}) do
+				for _, d in ipairs(m.drops or {}) do if type(d) == "table" then Add(d[1]) end end
+			end
+			if type(e.out) == "table" then Add(e.out[1]) end
+			for _, m in ipairs(e.mats or {}) do if type(m) == "table" then Add(m[1]) end end
+			Add(e.tool)
+		end
+	end
+	table.sort(out)
+	return out
 end
 
 -- copper as text: "1g 23s 45c" (zero coins left out)

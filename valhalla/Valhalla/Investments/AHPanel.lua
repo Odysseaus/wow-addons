@@ -236,7 +236,7 @@ local function Build()
 		if not GameTooltip then return end
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:AddLine(L["Scan"], 1, 0.82, 0)
-		GameTooltip:AddLine(L["Full scan (the whole market, about 15 seconds) when its 15 minutes are up, else a quick scan of your items (shopping list, bags, bank). Keep the Auction House open. It only reads prices: nothing is posted, bid or bought. The quick scan uses the AH's own browse list (its results show there)."], 1, 1, 1, true)
+		GameTooltip:AddLine(L["Full scan (the whole market, about 15 seconds) when its 15 minutes are up, else a quick scan of your items (shopping list, watchlist, bags, bank) and the Gold Farm items. Keep the Auction House open. It only reads prices: nothing is posted, bid or bought. The quick scan uses the AH's own browse list (its results show there)."], 1, 1, 1, true)
 		GameTooltip:AddLine(I.Scan.CooldownText(), 0.7, 0.7, 0.7)
 		GameTooltip:Show()
 	end)

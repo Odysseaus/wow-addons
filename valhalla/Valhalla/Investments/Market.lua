@@ -2566,7 +2566,7 @@ function V.BuildMarket(page)
 	-- (v0.4.2.7) Alliance | Horde | Neutral, each lit when picked (a house with no scan yet: dimmer)
 	page.houseButtons = {}
 	for k, h in ipairs(M.HOUSES) do
-		local b = V.Button(page, L[h], 76, 20, function() I.S.marketHouse, M.house = h, nil page:Refresh() end)
+		local b = V.Button(page, L[h], 76, 20, function() I.S.marketHouse, M.house = h, nil page:Refresh() if I.Changed then I.Changed() end end)
 		b:SetPoint("TOPRIGHT", -10 - (#M.HOUSES - k) * 80, -8)
 		b.house = h
 		Tip(b, h)

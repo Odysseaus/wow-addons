@@ -16,7 +16,7 @@ end
 
 print("== 1. TOC, files, guardrails")
 local toc = ReadFile(root .. "Valhalla.toc")
-ok(toc and toc:find("## Version: 1.2.135", 1, true), "TOC version is 1.2.135")
+ok(toc and toc:find("## Version: 1.2.136", 1, true), "TOC version is 1.2.136")
 local pd, pc, pv, pi = toc:find("Data\\Forever\\GoldFarms.lua", 1, true), toc:find("GoldFarm\\Core.lua", 1, true), toc:find("GoldFarm\\View.lua", 1, true), toc:find("\nInit.lua", 1, true)
 ok(pd and pc and pv and pi and pd < pc and pc < pv and pv < pi, "GoldFarms data, GoldFarm core and view in the TOC, in order, before Init.lua")
 local files = { "Data/Forever/GoldFarms.lua", "GoldFarm/Core.lua", "GoldFarm/View.lua" }
@@ -186,7 +186,7 @@ if I.Scan then
   local keep = I.Scan.Lowest
   I.Scan.Lowest = function(house, id) if house == "Alliance" and id == 14047 then return 900 end end
   local ah, house = C.AHPrice(14047)
-  ok(ah == 900 and house == "Alliance", "AH price: lowest from your own scans at your faction's house", ah)
+  ok(ah == 900 and house == "Alliance", "AH price: the stored lowest price at the house Investments shows (Alliance)", ah)
   I.Scan.Lowest = keep
 end
 
@@ -805,7 +805,7 @@ do
     fishing_leveling = "low", fishing_azshara = "medium", cooking = "ah", cd_arcanite = "ah", cd_legionite = "ah", cd_mooncloth = "ah", cd_salt = "ah" }
   local badT
   for _, f in ipairs(G.FARMS) do if want[f.key] ~= f.tier then badT = f.key .. "=" .. tostring(f.tier) end end
-  ok(badT == nil, "tiers: windshear, keltheril, condor Medium; arathi_exiles Medium (1.2.135); every other tier unchanged", badT)
+  ok(badT == nil, "tiers: windshear, keltheril, condor Medium; arathi_exiles Medium (1.2.136); every other tier unchanged", badT)
   ok(E.arathi_exiles.reported.min == 14 and E.tanaris_mageweave.reported.min == 14 and E.tanaris_mageweave.reported.max == 17
     and E.winterfall.reported.min == 25 and E.winterfall.reported.max == 45, "reported figures: Arathi Exiles 14, Tanaris 14-17, Winterfall 25-45")
   ok(E.fishing_trunks.min == 12 and E.fishing_trunks.max == 25 and E.zf.min == 60 and E.zf.max == 70 and E.weekly.gold == 31, "fixed: trunks 12-25, Zul'Farrak 60-70, weekly 31")
@@ -827,10 +827,14 @@ do
   ok(v == 400 and from == "vendor", "AH 4.1s after cut is below vendor: vendor price used", v)
   prices = { Neutral = { [14047] = 1000 } }
   v, from = C.ItemValue(14047)
-  ok(math.abs(v - 850) < 0.01 and from == "ah", "Neutral house price after 15% cut = 8.5s", v)
+  ok(v == 400 and from == "vendor", "1.2.136: Investments shows Alliance, so a Neutral-only price is not used (vendor 4s)", tostring(v) .. " " .. tostring(from))
+  I.S.marketHouse = "Neutral"
+  v, from = C.ItemValue(14047)
+  ok(math.abs(v - 850) < 0.01 and from == "ah", "Investments set to Neutral: Neutral house price after 15% cut = 8.5s", v)
+  I.S.marketHouse = "Alliance"
   prices = { Alliance = { [14047] = 900 }, Neutral = { [14047] = 800 } }
   v = C.ItemValue(14047)
-  ok(math.abs(v - 680) < 0.01, "lowest buyout across faction and Neutral house (Neutral 8s x 0.85 cut)", v)
+  ok(math.abs(v - 855) < 0.01, "1.2.136: the Investments house price (Alliance 9s x 0.95 cut), not the cheaper Neutral one", v)
   local _, _, _, missing = C.ItemValue(20742)
   ok(missing == true, "Winterfall Ritual Totem: no vendor and no scan price = missing")
   prices = {}
@@ -922,7 +926,7 @@ do
 end
 
 
-print("== 15. (1.2.135) Gold Farm search lists every match with all three rows on All, even after scrolling")
+print("== 15. (1.2.136) Gold Farm search lists every match with all three rows on All, even after scrolling")
 do
   local _, F = debug.getupvalue(getmetatable(UIParent).__index, 1)
   F.GetVerticalScroll = function(self) return self._vscroll or 0 end
@@ -1036,7 +1040,7 @@ do
   r.search:SetText("")
 end
 
-print("== 16. (1.2.135) Auction House prices you look up yourself")
+print("== 16. (1.2.136) Auction House prices you look up yourself")
 do
   local S = I.Scan
   UnitFactionGroup = function() return "Alliance" end
@@ -1108,6 +1112,78 @@ do
   local after = dropText()
   ok(before:find("5s|r |cffeda55f36c", 1, true) ~= nil, "Winterfall drop row shows Runecloth AH 5s 36c before the lookup", before)
   ok(after:find("5s|r |cffeda55f24c", 1, true) ~= nil, "Winterfall drop row shows Runecloth AH 5s 24c right after the lookup", after)
+end
+
+
+print("== 17. (1.2.136) Gold Farm prices are the Investments house's stored prices; quick scans include Gold Farm items")
+do
+  local S = I.Scan
+  local C = ns.GoldFarm
+  local ids = C.ItemIDs()
+  local has = {} for _, id in ipairs(ids) do has[id] = true end
+  ok(#ids >= 100 and has[14047] and has[12360] and has[12359] and has[12363] and has[15846], "Gold Farm item list: G.ITEMS, drops, craft outputs, materials and tools", #ids)
+
+  local keepHouse = I.S.marketHouse
+  for hi, h in ipairs({ "Alliance", "Horde", "Neutral" }) do
+    local m = S.Market(h, true)
+    local tm = math.floor(os.time() / 60) - m.base - 30
+    for k, id in ipairs(ids) do m.cur[id] = S.CurLine(1000 * hi + k, 5, 2, tm) end
+  end
+  for _, h in ipairs({ "Alliance", "Horde", "Neutral" }) do
+    I.S.marketHouse = h
+    local bad, n = nil, 0
+    for _, id in ipairs(ids) do
+      local ah, house = C.AHPrice(id)
+      local low = S.Lowest(h, id)
+      n = n + 1
+      if ah ~= low or house ~= h then bad = bad or (id .. ": gold farm " .. tostring(ah) .. "@" .. tostring(house) .. " vs " .. tostring(low) .. "@" .. h) end
+    end
+    ok(bad == nil and C.AHHouse() == h, "Investments house " .. h .. ": every Gold Farm item's AH price is S.Lowest for that house (" .. n .. " items)", bad)
+  end
+  I.S.marketHouse = "Neutral"
+  local ahN, hN = C.AHPrice(12360)
+  ok(hN == "Neutral" and ahN == S.Lowest("Neutral", 12360), "craft output priced at the Investments house (Neutral)", tostring(ahN) .. "@" .. tostring(hN))
+  I.S.marketHouse = "Alliance"
+
+  local savedBags, savedBank, savedShown = I.char.bags, I.char.bank, S.shown
+  I.char.bags, I.char.bank, S.shown = {}, {}, {}
+  local savedList = I.ActiveList
+  I.ActiveList = function() return { items = {} } end
+  local savedWatch = I.Watch and I.Watch.InterestIDs
+  if I.Watch then I.Watch.InterestIDs = function() return {} end end
+  local interest = S.Interest("Alliance")
+  local inI = {} for _, id in ipairs(interest) do inI[id] = true end
+  local missing = nil
+  for _, id in ipairs(ids) do if not inI[id] then missing = missing or id end end
+  ok(inI[14047] and missing == nil, "quick scan list includes Runecloth and every Gold Farm item with no bags, bank or lists", missing or #interest)
+
+  local bags = {}
+  for id = 900000, 900000 + S.MAX_INTEREST + 20 do bags[id] = 1 end
+  I.char.bags = bags
+  interest = S.Interest("Alliance")
+  local own, farm = 0, 0
+  for _, id in ipairs(interest) do if id >= 900000 then own = own + 1 else farm = farm + 1 end end
+  ok(#interest == S.MAX_INTEREST and own == S.MAX_INTEREST and farm == 0, "at the cap his own items fill the quick scan; Gold Farm items never push them out", own .. "/" .. farm)
+  bags = {}
+  for id = 900000, 900000 + 9 do bags[id] = 1 end
+  I.char.bags = bags
+  interest = S.Interest("Alliance")
+  own = 0 for _, id in ipairs(interest) do if id >= 900000 then own = own + 1 end end
+  ok(own == 10 and #interest > 10, "below the cap: his 10 items plus the Gold Farm items", own .. "/" .. #interest)
+  I.char.bags, I.char.bank, S.shown = savedBags, savedBank, savedShown
+  I.ActiveList = savedList
+  if I.Watch then I.Watch.InterestIDs = savedWatch end
+  I.S.marketHouse = keepHouse
+
+  local r = V.root
+  local n = 0
+  local keepRefresh = V.Refresh
+  V.Refresh = function(...) n = n + 1 return keepRefresh(...) end
+  I.Changed()
+  ok(n >= 1, "an Investments change (finished full or quick scan) redraws Gold Farm", n)
+  V.Refresh = keepRefresh
+  local fh = io.open((arg[1] or (here .. "../../Valhalla/")) .. "Investments/Market.lua") local src = fh:read("*a") fh:close()
+  ok(src:find("M.house = h, nil page:Refresh() if I.Changed then I.Changed() end", 1, true) ~= nil, "changing the house in Investments notifies Gold Farm")
 end
 
 print(("\n%d passed, %d failed"):format(pass, fail))
