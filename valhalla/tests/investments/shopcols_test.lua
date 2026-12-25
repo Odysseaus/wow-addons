@@ -33,7 +33,7 @@ end
 print("== 1. TOC")
 local toc = assert(io.open(root .. "Valhalla.toc")):read("*a")
 ok(toc:find("Investments\\Craft.lua\n# Shopping List columns[^\n]*\nInvestments\\ShopCols.lua", 1) ~= nil or toc:find("Investments\\ShopCols.lua", 1, true) ~= nil, "TOC loads ShopCols.lua")
-ok(toc:find("## Version: 1.2.136", 1, true) ~= nil, "TOC: version 1.2.96")
+ok(toc:find("## Version: 1.2.137", 1, true) ~= nil, "TOC: version 1.2.96")
 
 ValhallaInvestDB = nil
 mod.db, mod.char, mod.enabled = { enabled = true }, {}, true

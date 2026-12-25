@@ -76,7 +76,7 @@ ok(ValhallaDB.blockedDiag[30].action == "F40", "newest kept")
 
 local toc = io.open(root .. "Valhalla.toc") local tt = toc and toc:read("*a") if toc then toc:close() end
 ok(tt and tt:find("\nBlockedDiag.lua", 1, true) ~= nil, "toc loads BlockedDiag.lua")
-ok(tt and tt:find("## Version: 1.2.136", 1, true) ~= nil, "toc version 1.2.136")
+ok(tt and tt:find("## Version: 1.2.137", 1, true) ~= nil, "toc version 1.2.136")
 
 -- behaviour elsewhere unchanged: the map's own battleground notice still listens
 local combat = io.open(root .. "Map/Combat.lua") local ct = combat and combat:read("*a") if combat then combat:close() end
