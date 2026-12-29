@@ -367,7 +367,7 @@ function K.Diag()
 	local t = K.DB()
 	local d = {
 		at = date and date("%Y-%m-%d %H:%M:%S") or nil,
-		version = "1.2.139",
+		version = "1.2.140",
 		state = t.state,
 		elapsed = K.Elapsed(),
 		coin = t.coin,
@@ -387,6 +387,10 @@ function K.Diag()
 		},
 		events = K.eventCounts or {},
 	}
+	if ns.GoldTrackerView and ns.GoldTrackerView.LauncherDiag then
+		local ok, ld = pcall(ns.GoldTrackerView.LauncherDiag)
+		d.launcher = ok and ld or { error = tostring(ld) }
+	end
 	for i, e in ipairs(t.recent) do
 		if i > 15 then break end
 		d.recent[i] = { kind = e.kind, id = e.id, name = e.name, count = e.count, value = e.value, from = e.from, group = e.group,
@@ -396,6 +400,22 @@ function K.Diag()
 	if ns.Print then ns:Print(L["Gold Tracker diagnostic saved. Type /reload, then it can be read from your saved settings."]) end
 	return d
 end
+
+function K.RegisterSlash()
+	SlashCmdList = SlashCmdList or {}
+	SLASH_VALHALLAGOLD1 = "/vgold"
+	SlashCmdList.VALHALLAGOLD = function(msg)
+		msg = (msg or ""):lower():match("^%s*(.-)%s*$")
+		local view = ns.GoldTrackerView
+		if msg == "diag" then K.Diag()
+		elseif msg == "" and view then view.Toggle()
+		elseif msg == "show" and view then view.Show()
+		elseif msg == "hide" and view then view.Hide()
+		elseif msg ~= "" and ns.Print then ns:Print(L["/vgold opens or hides the Gold Tracker. /vgold diag saves a diagnostic report."])
+		end
+	end
+end
+K.RegisterSlash()
 
 K.EVENTS = { "CHAT_MSG_LOOT", "CHAT_MSG_MONEY", "GET_ITEM_INFO_RECEIVED" }
 function K.Enable()
@@ -410,15 +430,5 @@ function K.Enable()
 		elseif event == "CHAT_MSG_MONEY" then K.OnMoney(a1)
 		elseif event == "GET_ITEM_INFO_RECEIVED" then K.RetryPending() end
 	end)
-	SlashCmdList = SlashCmdList or {}
-	if SlashCmdList then
-		SLASH_VALHALLAGOLD1 = "/vgold"
-		SlashCmdList.VALHALLAGOLD = function(msg)
-			msg = (msg or ""):lower():match("^%s*(.-)%s*$")
-			if msg == "diag" or msg == "" then K.Diag()
-			elseif msg == "show" and ns.GoldTrackerView then ns.GoldTrackerView.Show()
-			elseif msg == "hide" and ns.GoldTrackerView then ns.GoldTrackerView.Hide()
-			end
-		end
-	end
+	K.RegisterSlash()
 end

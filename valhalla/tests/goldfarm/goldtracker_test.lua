@@ -1,4 +1,4 @@
--- Box tests for the Valhalla Gold Tracker popup (1.2.139). Lua 5.1.
+-- Box tests for the Valhalla Gold Tracker popup (1.2.140). Lua 5.1.
 local here = (arg[0] or ""):match("^(.*[/\\])") or "./"
 local root = arg[1] or (here .. "../../Valhalla/")
 dofile(here .. "../investments/stubs.lua")
@@ -11,11 +11,11 @@ end
 local function ReadFile(path) local f = io.open(path, "r") if not f then return nil end local s = f:read("*a") f:close() return s end
 
 local toc = ReadFile(root .. "Valhalla.toc")
-ok(toc and toc:find("## Version: 1.2.139", 1, true), "TOC version is 1.2.139")
+ok(toc and toc:find("## Version: 1.2.140", 1, true), "TOC version is 1.2.140")
 local pv, pt, ptv = toc:find("GoldFarm\\View.lua", 1, true), toc:find("GoldFarm\\Tracker.lua", 1, true), toc:find("GoldFarm\\TrackerView.lua", 1, true)
 ok(pv and pt and ptv and pv < pt and pt < ptv, "Tracker.lua and TrackerView.lua in the TOC after GoldFarm\\View.lua")
 
-local ns = { modules = {}, version = "v1.2.139", Media = { path = "" } }
+local ns = { modules = {}, version = "v1.2.140", Media = { path = "" } }
 ns.L = setmetatable({}, { __index = function(_, k) return k end })
 ns.Safe = { Value = function(v) return v end }
 ns.Look = { Font = function(_, fs, size) fs._size = size return fs end }
@@ -201,7 +201,7 @@ TV.popup.breakdownBtn:GetScript("OnClick")(TV.popup.breakdownBtn)
 
 print("== diagnostic")
 local d = K.Diag()
-ok(gm.char.trackerDiag == d and d.version == "1.2.139", "/vgold diag saved in ValhallaCharDB.goldfarm.trackerDiag")
+ok(gm.char.trackerDiag == d and d.version == "1.2.140", "/vgold diag saved in ValhallaCharDB.goldfarm.trackerDiag")
 ok(SlashCmdList and SlashCmdList.VALHALLAGOLD ~= nil, "/vgold registered")
 
 print(("\n%d passed, %d failed"):format(pass, fail))

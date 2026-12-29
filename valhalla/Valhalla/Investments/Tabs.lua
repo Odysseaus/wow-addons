@@ -428,6 +428,7 @@ function T.Select(key, page)
 	if wm and wm.TabAway then pcall(wm.TabAway, key ~= "map") end   -- (Valhalla's own map menu: away on the other tabs)
 	for _, b in ipairs(buttons) do Paint(b) end
 	T.UpdateMinimizeButton()
+	if ns.GoldTrackerView and ns.GoldTrackerView.initialized then ns.GoldTrackerView.UpdateLauncher() end   -- (1.2.140)
 	return true
 end
 

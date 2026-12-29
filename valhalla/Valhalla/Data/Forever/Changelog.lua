@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.140", date = "2026-12-29", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aGold Tracker button|r: the coin button now shows on the Gold Farm tab, just left of Valhalla's close button, and only on that tab. In 1.2.139 it was drawn underneath the window's title bar border. If the close button is missing, the coin button shows at the top right of Gold Farm instead, and /vgold diag records that. /vgold now opens or hides the Gold Tracker popup; /vgold diag saves the diagnostic report.",
+	} },
 	{ version = "1.2.139", date = "2026-12-29", heads = { [1] = "Added", }, items = {
 		"|cff6e2c0aGold Tracker|r: a small coin button on the Gold Farm tab, left of the close button, opens a Gold Tracker popup. Start begins a new count of looted coin and the value of items you loot yourself, with an elapsed timer and gold per hour. Stop keeps the results, and Reset clears them. The popup stays open when Valhalla closes, and the session is kept per character across /reload. Items use the full saved Auction House price, or the vendor price when there is none. Soulbound items use the vendor price. Items with no known price are listed but add nothing. Vendor sales, mail, Auction House income, trades, quest rewards and crafted items are not counted. A Breakdown button splits item value into Herbs, Ore, Skinning and Other, and that choice is remembered per character. /vgold saves a diagnostic report.",
 	} },

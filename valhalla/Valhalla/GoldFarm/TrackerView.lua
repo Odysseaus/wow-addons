@@ -91,44 +91,183 @@ local function Tabs()
 	return inv and inv.I and inv.I.Tabs
 end
 
+local function IsFrame(f)
+	return type(f) == "table"
+end
+
+local function Field(f, key)
+	if not IsFrame(f) then return nil end
+	local v = f[key]
+	if type(v) == "table" then return v end
+	return nil
+end
+
+local function Level(f)
+	if not f or not f.GetFrameLevel then return 0 end
+	local v = f:GetFrameLevel()
+	return type(v) == "number" and v or 0
+end
+
+local function LauncherHost()
+	local T = Tabs()
+	local host = T and T.Host and T.Host()
+	if not IsFrame(host) then host = _G.ValhallaViews end
+	return IsFrame(host) and host or nil
+end
+
+local launcherLog = {}
+local function LogLauncher(mode, detail)
+	if TV.launcherMode == mode and TV.launcherDetail == detail then return end
+	TV.launcherMode, TV.launcherDetail = mode, detail
+	local c = ns.GoldFarm and ns.GoldFarm.DB and ns.GoldFarm.DB()
+	local log = launcherLog
+	if type(c) == "table" then
+		if type(c.trackerLauncher) ~= "table" then c.trackerLauncher = {} end
+		log = c.trackerLauncher
+	end
+	log[#log + 1] = { at = K.Now and K.Now() or nil, mode = mode, detail = detail }
+	while #log > 10 do table.remove(log, 1) end
+end
+
 function TV.LauncherShouldShow()
 	local T = Tabs()
 	if not T or not T.Current then return false end
 	local map = _G.WorldMapFrame
 	if not (map and map:IsShown()) then return false end
-	return T.Current() == "goldfarm"
+	if T.Current() ~= "goldfarm" then return false end
+	local host = LauncherHost()
+	if host and not host:IsShown() then return false end
+	return true
+end
+
+-- 1.2.140: Blizzard draws the map's border (BorderFrame.NineSlice) at frame level 500 and its close and
+-- minimize buttons at 510. ValhallaViews starts at 9920. 1.2.139 put the launcher at BorderFrame + 10,
+-- underneath the border, so it was never seen.
+local function PlaceLauncher(b)
+	local map = _G.WorldMapFrame
+	local T = Tabs()
+	local host = LauncherHost()
+	local parent = host or map
+	if not parent then return end
+	if b.GetParent and b.SetParent and b:GetParent() ~= parent then b:SetParent(parent) end
+
+	local border = Field(map, "BorderFrame")
+	local close = Field(border, "CloseButton")
+	local closeName = "WorldMapFrame.BorderFrame.CloseButton"
+	if not close then
+		close = Field(map, "CloseButton")
+		closeName = "WorldMapFrame.CloseButton"
+	end
+
+	local target, mode, detail, point, relPoint, x, y
+	if close and (not close.IsShown or close:IsShown() ~= false) then
+		target = close
+		mode = "close"
+		detail = closeName
+		local mm = Field(border, "MaximizeMinimizeFrame")
+		if mm and mm.IsShown and mm:IsShown() == true then
+			target = mm
+			detail = detail .. "; left of WorldMapFrame.BorderFrame.MaximizeMinimizeFrame"
+		end
+		point, relPoint, x, y = "RIGHT", "LEFT", -3, 0
+	else
+		local V = ns.GoldFarmView
+		local content = IsFrame(V and V.root) and V.root or nil
+		mode = "fallback"
+		detail = "Valhalla's close button (WorldMapFrame.BorderFrame.CloseButton) is missing or hidden; launcher placed at the top right of the Gold Farm content"
+		point, relPoint, x, y = "TOPRIGHT", "TOPRIGHT", -4, -4
+		if content then
+			target = content
+			detail = detail .. " (GoldFarmView.root)"
+		elseif host then
+			target = host
+			detail = detail .. " (ValhallaViews)"
+		else
+			target = map
+			detail = detail .. " (WorldMapFrame)"
+		end
+	end
+
+	if b.anchorTarget ~= target or b.anchorMode ~= mode or (b.GetNumPoints and b:GetNumPoints() == 0) then
+		b:ClearAllPoints()
+		b:SetPoint(point, target, relPoint, x, y)
+		b.anchorTarget, b.anchorMode = target, mode
+	end
+	LogLauncher(mode, detail)
+
+	local strata = "HIGH"
+	if host and host.GetFrameStrata and host:GetFrameStrata() then strata = host:GetFrameStrata() end
+	if not b.GetFrameStrata or b:GetFrameStrata() ~= strata then
+		if b.SetFrameStrata then b:SetFrameStrata(strata) end
+	end
+	local want = ((T and tonumber(T.LEVEL)) or 9920) + 60
+	for _, f in ipairs({ host or false, close or false, parent or false, Field(border, "NineSlice") or false,
+		Field(border, "TitleContainer") or false, Field(border, "MaximizeMinimizeFrame") or false }) do
+		if f and Level(f) + 1 > want then want = Level(f) + 1 end
+	end
+	if want > 9999 then want = 9999 end
+	if Level(b) ~= want then b:SetFrameLevel(want) end
 end
 
 function TV.UpdateLauncher()
+	if not TV.launcher then
+		if not TV.initialized then return end
+		TV.BuildLauncher()
+	end
 	local b = TV.launcher
 	if not b then return end
-	b:SetShown(TV.LauncherShouldShow())
+	local show = TV.LauncherShouldShow()
+	if show or not b.anchorTarget then PlaceLauncher(b) end
+	if b:IsShown() ~= show then b:SetShown(show) end
+end
+
+function TV.LauncherDiag()
+	if TV.initialized then TV.UpdateLauncher() end
+	local b = TV.launcher
+	local c = ns.GoldFarm and ns.GoldFarm.DB and ns.GoldFarm.DB()
+	local d = {
+		exists = b ~= nil,
+		mode = TV.launcherMode or "not created",
+		detail = TV.launcherDetail,
+		log = (type(c) == "table" and c.trackerLauncher) or launcherLog,
+		shouldShow = TV.LauncherShouldShow() and true or false,
+	}
+	local T = Tabs()
+	d.tab = T and T.Current and T.Current() or nil
+	if b then
+		d.shown = b:IsShown() and true or false
+		d.visible = b.IsVisible and b:IsVisible() and true or false
+		d.strata = b.GetFrameStrata and b:GetFrameStrata() or nil
+		d.level = Level(b)
+		local p = b.GetParent and b:GetParent()
+		d.parent = p and p.GetName and p:GetName() or (p and "unnamed frame") or nil
+	end
+	return d
 end
 
 function TV.BuildLauncher()
 	if TV.launcher then return TV.launcher end
 	local map = _G.WorldMapFrame
-	if not map then return nil end
-	local border = map.BorderFrame
-	local parent = border or map
+	local parent = LauncherHost() or map
+	if not parent then
+		LogLauncher("waiting", "WorldMapFrame and ValhallaViews are not available yet; will retry")
+		return nil
+	end
 	local b = CreateFrame("Button", "ValhallaGoldTrackerButton", parent)
 	b:SetSize(22, 22)
-	local close = border and border.CloseButton
-	if close then
-		b:SetPoint("RIGHT", close, "LEFT", -3, 0)
-	else
-		b:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -32, -5)
-	end
-	b:SetFrameLevel((parent.GetFrameLevel and parent:GetFrameLevel() or 1) + 10)
+	if b.EnableMouse then b:EnableMouse(true) end
 	local icon = b:CreateTexture(nil, "ARTWORK")
 	icon:SetPoint("CENTER")
 	icon:SetSize(18, 18)
 	icon:SetTexture("Interface\\Icons\\INV_Misc_Coin_01")
 	if icon.SetTexCoord then icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
 	b.icon = icon
+	-- the same ring and alignment as Valhalla's minimap button (Map/Launcher.lua): its 53 px border
+	-- surrounds a 17 px icon whose centre is 15.5 px right and 14.5 px below the border's top left
 	local ring = b:CreateTexture(nil, "OVERLAY")
-	ring:SetPoint("CENTER")
-	ring:SetSize(24, 24)
+	local scale = 18 / 17
+	ring:SetSize(53 * scale, 53 * scale)
+	ring:SetPoint("TOPLEFT", icon, "CENTER", -15.5 * scale, 14.5 * scale)
 	ring:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
 	b.ring = ring
 	local hl = b:CreateTexture(nil, "HIGHLIGHT")
@@ -140,10 +279,12 @@ function TV.BuildLauncher()
 	b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 	b:Hide()
 	TV.launcher = b
-	-- follow the tab and the window
-	if border and border.HookScript then
-		-- nothing
-	end
+	PlaceLauncher(b)
+	return b
+end
+
+local function StartWatch()
+	if TV.watch then return end
 	local watch = CreateFrame("Frame")
 	watch:SetScript("OnUpdate", function(self, elapsed)
 		self.t = (self.t or 0) + (elapsed or 0)
@@ -152,7 +293,6 @@ function TV.BuildLauncher()
 		TV.UpdateLauncher()
 	end)
 	TV.watch = watch
-	return b
 end
 
 --------------------------------------------------------------------------------
@@ -466,6 +606,9 @@ end
 
 function TV.Init()
 	K.Enable()
+	TV.initialized = true
+	StartWatch()
 	TV.BuildLauncher()
+	TV.UpdateLauncher()
 	if K.DB().shown then TV.Show() end
 end
