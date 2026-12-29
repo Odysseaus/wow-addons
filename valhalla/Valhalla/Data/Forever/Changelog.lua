@@ -4,6 +4,10 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.141", date = "2026-12-29", heads = { [1] = "Changed", [2] = "Fixed", }, items = {
+		"|cff6e2c0aGold Tracker popup|r: restyled to match the mockup, with Valhalla's bronze frame and corner brackets, a drag grip, gold-bordered buttons, coin icons drawn as textures, a status dot, Gold per hour in the breakdown, and item icons in Recent Loot. A button on the title bar switches between the full view and a mini view with Status, Elapsed time, Total collected, and Start, Stop and Reset. The mini or full choice is saved per character.",
+		"|cff6e2c0aGold Tracker in a group|r: coin looted in a group or raid (Your share of the loot is ...), including the guild bank and bonus variants, is counted. If a coin line cannot be read, coin gained while the loot window is open is still counted from your money, and never twice. Roll wins and bonus rolls count as your loot. Loot and coin lines that could not be read are saved in /vgold diag.",
+	} },
 	{ version = "1.2.140", date = "2026-12-29", heads = { [1] = "Fixed", }, items = {
 		"|cff6e2c0aGold Tracker button|r: the coin button now shows on the Gold Farm tab, just left of Valhalla's close button, and only on that tab. In 1.2.139 it was drawn underneath the window's title bar border. If the close button is missing, the coin button shows at the top right of Gold Farm instead, and /vgold diag records that. /vgold now opens or hides the Gold Tracker popup; /vgold diag saves the diagnostic report.",
 	} },

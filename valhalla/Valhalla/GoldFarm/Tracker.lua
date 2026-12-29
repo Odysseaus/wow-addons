@@ -154,37 +154,69 @@ local function Pattern(fmt)
 end
 K.Pattern = Pattern
 
+-- 1.2.141: your own loot lines, solo and in a group. Roll wins and bonus rolls are your loot too.
+-- Pushed items ("You receive item") are quest rewards, mail and trades: not counted. Created items
+-- (crafting) and refunds are not counted either.
+local LOOT_KEYS = {
+	"LOOT_ITEM_SELF_MULTIPLE", "LOOT_ITEM_SELF",
+	"LOOT_ITEM_BONUS_ROLL_SELF_MULTIPLE", "LOOT_ITEM_BONUS_ROLL_SELF",
+	"LOOT_ROLL_YOU_WON", "LOOT_ROLL_YOU_WON_NO_SPAM_NEED", "LOOT_ROLL_YOU_WON_NO_SPAM_NEED_OFF_SPEC",
+	"LOOT_ROLL_YOU_WON_NO_SPAM_GREED", "LOOT_ROLL_YOU_WON_NO_SPAM_DE", "LOOT_ROLL_YOU_WON_NO_SPAM_TRANSMOG",
+}
+-- coin lines: solo ("You loot ..."), group / raid share ("Your share of the loot is ..."), and the
+-- guild-bank and bonus variants of both. Longest formats first so a plain format never swallows a variant.
+local MONEY_KEYS = {
+	"YOU_LOOT_MONEY_GUILD", "YOU_LOOT_MONEY_MOD", "YOU_LOOT_MONEY",
+	"LOOT_MONEY_SPLIT_GUILD", "LOOT_MONEY_SPLIT_MOD", "LOOT_MONEY_SPLIT",
+}
 local lootPats, moneyPats
-local function LootPatterns()
-	if lootPats then return lootPats end
-	lootPats = {}
-	-- multiple first: "You receive loot: %sx%d." also fits the single pattern otherwise
-	-- pushed / created items (quest rewards, crafting) are not counted
-	for _, f in ipairs({ _G.LOOT_ITEM_SELF_MULTIPLE, _G.LOOT_ITEM_SELF }) do
-		local p = Pattern(f)
-		if p then lootPats[#lootPats + 1] = p end
+local function Build(keys)
+	local out = {}
+	for _, k in ipairs(keys) do
+		local p = Pattern(_G[k])
+		if p then out[#out + 1] = { pat = p, key = k } end
 	end
+	return out
+end
+local function LootPatterns()
+	if not lootPats then lootPats = Build(LOOT_KEYS) end
 	return lootPats
 end
 local function MoneyPatterns()
-	if moneyPats then return moneyPats end
-	moneyPats = {}
-	for _, f in ipairs({ _G.YOU_LOOT_MONEY, _G.LOOT_MONEY_SPLIT }) do
-		local p = Pattern(f)
-		if p then moneyPats[#moneyPats + 1] = p end
-	end
+	if not moneyPats then moneyPats = Build(MONEY_KEYS) end
 	return moneyPats
+end
+K.ResetPatterns = function() lootPats, moneyPats = nil, nil end
+
+local function Clean(msg)
+	if type(msg) ~= "string" then return nil end
+	msg = msg:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+	return (msg:match("^%s*(.-)%s*$"))
 end
 
 -- returns item link, count for your own loot line
 function K.ParseLoot(msg)
-	if type(msg) ~= "string" then return nil end
-	for _, p in ipairs(LootPatterns()) do
-		local a, b = msg:match(p)
+	msg = Clean(msg)
+	if not msg then return nil end
+	for _, e in ipairs(LootPatterns()) do
+		local a, b, c = msg:match(e.pat)
 		if a then
-			if type(a) == "string" and a:find("|H", 1, true) then return a, tonumber(b) or 1 end
-			if type(b) == "string" and b:find("|H", 1, true) then return b, tonumber(a) or 1 end
-			return a, tonumber(b) or 1
+			for _, v in ipairs({ a, b or false, c or false }) do
+				if type(v) == "string" and v:find("|Hitem:", 1, true) then
+					local n = 1
+					-- roll lines also capture the loot-history id and the roll number: the item count is the
+					-- number written right after the item link ("...|h[Name]|hx2"), otherwise 1
+					if e.key:find("^LOOT_ROLL_YOU_WON") then
+						local q = v:match("|h%w*(%d+)%s*$") or msg:match("|h%w*(%d+)%s*$")
+						if q then n = tonumber(q) end
+					else
+						for _, w in ipairs({ a, b or false, c or false }) do
+							if type(w) == "string" and w ~= v and tonumber(w) then n = tonumber(w) end
+						end
+					end
+					return v, n, e.key
+				end
+			end
 		end
 	end
 	return nil
@@ -210,12 +242,18 @@ function K.ParseCoins(text)
 	return total
 end
 
+-- returns copper, format key
 function K.ParseMoney(msg)
-	if type(msg) ~= "string" then return nil end
-	for _, p in ipairs(MoneyPatterns()) do
-		local a, b = msg:match(p)
+	msg = Clean(msg)
+	if not msg then return nil end
+	for _, e in ipairs(MoneyPatterns()) do
+		local a, b = msg:match(e.pat)
+		-- the guild variants capture the share first and the guild deposit second
 		local text = (type(a) == "string" and a) or (type(b) == "string" and b) or nil
-		if text then return K.ParseCoins(text) end
+		if text then
+			local copper = K.ParseCoins(text)
+			if copper then return copper, e.key end
+		end
 	end
 	return nil
 end
@@ -281,11 +319,11 @@ local function AddRecent(t, entry)
 	while #t.recent > RECENT do table.remove(t.recent) end
 end
 
-function K.AddCoin(copper)
+function K.AddCoin(copper, source)
 	local t = K.DB()
 	if t.state ~= "running" or not copper or copper <= 0 then return false end
 	t.coin = t.coin + copper
-	AddRecent(t, { kind = "coin", value = copper, at = Now() })
+	AddRecent(t, { kind = "coin", value = copper, at = Now(), source = source })
 	Changed()
 	return true
 end
@@ -334,14 +372,106 @@ function K.RetryPending()
 	if any then Changed() end
 end
 
+--------------------------------------------------------------------------------
+-- Loot window and the money delta (1.2.141)
+-- A coin chat line can be missed (a format we don't know, a secret string). While a loot window is
+-- open, and for a few seconds after, a rise in your money (PLAYER_MONEY / GetMoney) that no coin line
+-- accounted for is counted as looted coin. Coin lines and the delta share one tally per window, so
+-- the same coins are never counted twice, whichever arrives first.
+--------------------------------------------------------------------------------
+
+local LW = { open = false, until_ = 0, base = nil, credited = 0, deltaCounted = 0, chatCounted = 0 }
+K.lootWindow = LW
+local AFTER_CLOSE = 3
+
+local function Money()
+	if type(GetMoney) ~= "function" then return nil end
+	local ok, m = pcall(GetMoney)
+	m = ok and tonumber(Safe(m)) or nil
+	return m
+end
+K.Money = Money
+
+local function WindowActive()
+	if LW.open then return true end
+	return LW.until_ > 0 and Now() <= LW.until_
+end
+
+function K.LootOpened()
+	LW.open = true
+	LW.base = Money()
+	LW.credited, LW.deltaCounted, LW.chatCounted = 0, 0, 0
+	LW.until_ = 0
+end
+
+function K.LootClosed()
+	if not LW.open then return end
+	K.CheckMoneyDelta()
+	LW.open = false
+	LW.until_ = Now() + AFTER_CLOSE
+end
+
+-- a rise in money since the window opened, beyond what was already credited
+function K.CheckMoneyDelta()
+	if not WindowActive() or not LW.base then return 0 end
+	local m = Money()
+	if not m then return 0 end
+	local rise = m - LW.base
+	local extra = rise - LW.credited
+	if extra > 0 and K.DB().state == "running" then
+		LW.credited = LW.credited + extra
+		LW.deltaCounted = LW.deltaCounted + extra
+		K.AddCoin(extra, "delta")
+		return extra
+	end
+	return 0
+end
+
+local function CreditChatCoin(copper)
+	if WindowActive() then
+		-- coins the delta already counted are not added again
+		local already = LW.credited - LW.chatCounted
+		LW.chatCounted = LW.chatCounted + copper
+		local add = copper - math.max(0, math.min(copper, already))
+		LW.credited = LW.credited + math.max(0, add)
+		if add > 0 then K.AddCoin(add, "chat") end
+		return
+	end
+	K.AddCoin(copper, "chat")
+end
+
+local function LogLine(list, event, msg)
+	local t = K.DB()
+	if type(t[list]) ~= "table" then t[list] = {} end
+	local l = t[list]
+	l[#l + 1] = { at = Now(), event = event, msg = type(msg) == "string" and msg:sub(1, 200) or tostring(msg), state = t.state }
+	while #l > 20 do table.remove(l, 1) end
+end
+
 function K.OnLoot(msg)
 	msg = Safe(msg)
 	if type(msg) ~= "string" then K.NoteUnreadable("CHAT_MSG_LOOT") return end
-	local link, n = K.ParseLoot(msg)
-	if not link then return end
+	-- a coin line that arrives on the loot channel is still coin
+	local coinLine = K.ParseMoney(msg)
+	if coinLine then CreditChatCoin(coinLine) return end
+	local link, n, key = K.ParseLoot(msg)
+	if not link then
+		-- your own lines that didn't parse are kept for the diagnostic; other players' lines are not
+		if type(msg) == "string" and (msg:find("^You ") or msg:find("You won", 1, true)) then LogLine("unparsedLoot", "CHAT_MSG_LOOT", msg) end
+		return
+	end
 	local id = type(link) == "string" and tonumber(link:match("|Hitem:(%d+)")) or tonumber(link)
 	local name = type(link) == "string" and link:match("%[(.-)%]") or nil
 	if not id then return end
+	-- a roll win is announced once by the roll and again when the item is received: count it once
+	local t = K.DB()
+	local isRoll = key and key:find("^LOOT_ROLL_YOU_WON") ~= nil
+	local seen = K.lastItem
+	if seen and seen.id == id and seen.count == (n or 1) and (seen.roll ~= isRoll) and Now() - seen.at <= 10 then
+		K.lastItem = nil
+		return
+	end
+	K.lastItem = { id = id, count = n or 1, roll = isRoll, at = Now() }
 	K.AddItem(id, n or 1, name)
 end
 
@@ -349,7 +479,12 @@ function K.OnMoney(msg)
 	msg = Safe(msg)
 	if type(msg) ~= "string" then K.NoteUnreadable("CHAT_MSG_MONEY") return end
 	local copper = K.ParseMoney(msg)
-	if copper then K.AddCoin(copper) end
+	if copper then
+		CreditChatCoin(copper)
+	else
+		LogLine("unparsedMoney", "CHAT_MSG_MONEY", msg)
+		K.CheckMoneyDelta()
+	end
 end
 
 --------------------------------------------------------------------------------
@@ -367,7 +502,8 @@ function K.Diag()
 	local t = K.DB()
 	local d = {
 		at = date and date("%Y-%m-%d %H:%M:%S") or nil,
-		version = "1.2.140",
+		version = "1.2.141",
+		mini = t.mini and true or false,
 		state = t.state,
 		elapsed = K.Elapsed(),
 		coin = t.coin,
@@ -380,11 +516,17 @@ function K.Diag()
 		unreadable = t.unreadable or 0,
 		lastUnreadable = t.lastUnreadable,
 		recent = {},
-		strings = {
-			LOOT_ITEM_SELF = tostring(_G.LOOT_ITEM_SELF), LOOT_ITEM_SELF_MULTIPLE = tostring(_G.LOOT_ITEM_SELF_MULTIPLE),
-			LOOT_ITEM_PUSHED_SELF = tostring(_G.LOOT_ITEM_PUSHED_SELF), LOOT_ITEM_PUSHED_SELF_MULTIPLE = tostring(_G.LOOT_ITEM_PUSHED_SELF_MULTIPLE),
-			YOU_LOOT_MONEY = tostring(_G.YOU_LOOT_MONEY), LOOT_MONEY_SPLIT = tostring(_G.LOOT_MONEY_SPLIT),
-		},
+		strings = (function()
+			local out = {}
+			for _, k in ipairs(LOOT_KEYS) do out[k] = tostring(_G[k]) end
+			for _, k in ipairs(MONEY_KEYS) do out[k] = tostring(_G[k]) end
+			out.LOOT_ITEM_PUSHED_SELF = tostring(_G.LOOT_ITEM_PUSHED_SELF)
+			out.LOOT_ITEM_PUSHED_SELF_MULTIPLE = tostring(_G.LOOT_ITEM_PUSHED_SELF_MULTIPLE)
+			return out
+		end)(),
+		unparsedLoot = t.unparsedLoot or {},
+		unparsedMoney = t.unparsedMoney or {},
+		lootWindow = { open = LW.open, credited = LW.credited, fromChat = LW.chatCounted, fromDelta = LW.deltaCounted },
 		events = K.eventCounts or {},
 	}
 	if ns.GoldTrackerView and ns.GoldTrackerView.LauncherDiag then
@@ -417,7 +559,7 @@ function K.RegisterSlash()
 end
 K.RegisterSlash()
 
-K.EVENTS = { "CHAT_MSG_LOOT", "CHAT_MSG_MONEY", "GET_ITEM_INFO_RECEIVED" }
+K.EVENTS = { "CHAT_MSG_LOOT", "CHAT_MSG_MONEY", "GET_ITEM_INFO_RECEIVED", "LOOT_OPENED", "LOOT_CLOSED", "PLAYER_MONEY" }
 function K.Enable()
 	if K.events then return end
 	local ev = CreateFrame("Frame")
@@ -428,7 +570,10 @@ function K.Enable()
 		K.eventCounts[event] = (K.eventCounts[event] or 0) + 1
 		if event == "CHAT_MSG_LOOT" then K.OnLoot(a1)
 		elseif event == "CHAT_MSG_MONEY" then K.OnMoney(a1)
-		elseif event == "GET_ITEM_INFO_RECEIVED" then K.RetryPending() end
+		elseif event == "GET_ITEM_INFO_RECEIVED" then K.RetryPending()
+		elseif event == "LOOT_OPENED" then K.LootOpened()
+		elseif event == "LOOT_CLOSED" then K.LootClosed()
+		elseif event == "PLAYER_MONEY" then K.CheckMoneyDelta() end
 	end)
 	K.RegisterSlash()
 end
