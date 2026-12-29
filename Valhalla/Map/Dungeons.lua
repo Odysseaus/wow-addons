@@ -1144,6 +1144,18 @@ function mod.DungeonJournalAway(away)
 			local okOn, on = pcall(dj.IsWorldMapOverlayAttached)
 			if okOn and on and pcall(dj.DetachWorldMapOverlay) then st.put = true end
 		end
+		-- 1.2.138: its small map icon (ForeverDungeonJournalSmallMapButton, "minimize the map"), which
+		-- Dungeon Journal shows beside its World Map button on dungeon maps
+		local small = _G.ForeverDungeonJournalSmallMapButton
+		if type(small) == "table" and small.HookScript and st.smallHooked ~= small then
+			st.smallHooked = small
+			small:HookScript("OnShow", function(self)
+				if st.away then
+					self:Hide()
+					st.hidden[self] = true
+				end
+			end)
+		end
 		local list = { _G.ForeverDungeonJournalWorldMapToggle }
 		if map.GetChildren then
 			for _, c in ipairs({ map:GetChildren() }) do if type(c) == "table" and c.fdjWing then list[#list + 1] = c end end
@@ -1151,6 +1163,7 @@ function mod.DungeonJournalAway(away)
 		for _, b in pairs(list) do
 			if type(b) == "table" and b.IsShown and b:IsShown() then b:Hide() st.hidden[b] = true end
 		end
+		if type(small) == "table" and small.IsShown and small:IsShown() then small:Hide() st.hidden[small] = true end
 	end
 	if away then
 		if not st.hooked and type(dj.RefreshWorldMapOverlay) == "function" and hooksecurefunc then

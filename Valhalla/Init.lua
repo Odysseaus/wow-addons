@@ -17,7 +17,7 @@
 --   /valhalla invest [vendor|list|market|settings|on|off|diag [ah|replicate]]  the Investments tab (Investments/Invest.lua)
 --   /valhalla questitems   the quest items in your bags, bank and keyring, each with its verdict (1.2.85)
 --   /valhalla questtip   a read-only report of quest item tooltip lines, saved in ValhallaDB.objectives.questTip (1.2.66)
---   /valhalla tab map|invest|talents|professions   the window's tabs (Investments/Tabs.lua)
+--   /valhalla tab map|invest|gear|goldfarm|settings   the window's tabs (Investments/Tabs.lua)
 --   /valhalla want <item> [count], unwant <item>, list   the Shopping List's builder; the active list (v0.3.2)
 --   /valhalla undo   put back the last line bought off a list, or a deleted list (v0.3.1, v0.3.2)
 --------------------------------------------------------------------------------
@@ -42,7 +42,7 @@ local function Options()
 	local invest = ns:GetModule("invest")
 	if invest then
 		args.invest = { type = "toggle", name = ns.L["Window tabs and Investments (Shopping Lists)"], order = 0.3, width = "full",
-			desc = ns.L["Tabs on the map window: Map & Quest Log, Investments, Gear Tracker, Professions (coming soon), and Settings. Off: the map as before. Also /valhalla invest on|off."],
+			desc = ns.L["Tabs on the map window: Map & Quest Log, Investments, Gear Tracker, Gold Farm, and Settings. Off: the map as before. Also /valhalla invest on|off."],
 			get = function() return invest.db.enabled end,
 			set = function(_, v) invest.I.SetOn(v) end }
 	end
