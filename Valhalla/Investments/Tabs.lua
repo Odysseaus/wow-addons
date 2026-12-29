@@ -32,7 +32,7 @@ T.LIST = {
 	{ key = "map", label = L["Map & Quest Log"], icon = "Interface\\Icons\\INV_Misc_Map_01" },
 	{ key = "invest", label = L["Investments"], icon = "Interface\\Icons\\INV_Misc_Coin_01" },
 	{ key = "gear", label = L["Gear Tracker"], icon = "Interface\\Icons\\INV_Helmet_06" },
-	{ key = "professions", label = L["Professions"], icon = "Interface\\Icons\\Trade_BlackSmithing", soon = true },
+	{ key = "goldfarm", label = L["Gold Farm"], icon = "Interface\\Icons\\INV_Misc_Coin_05" },   -- (1.2.131: replaces the Professions placeholder)
 	{ key = "settings", label = L["Settings"], icon = "Interface\\Icons\\Trade_Engineering" },
 }
 T.TITLE = L["Valhalla"]
@@ -177,6 +177,8 @@ local function View(key)
 			return ns.GearView.Build(inner)
 		elseif key == "settings" and I.Views then
 			return I.Views.BuildSettings(inner)
+		elseif key == "goldfarm" and ns.GoldFarmView then
+			return ns.GoldFarmView.Build(inner)
 		end
 		return Placeholder(inner, entry)
 	end)
@@ -319,6 +321,94 @@ end
 -- Switching
 --------------------------------------------------------------------------------
 
+-- The map's minimize / maximize button (BorderFrame.MaximizeMinimizeFrame, left of the close button)
+-- belongs only on Map & Quest Log. 1.2.133: the state is worked out fresh every time, never from a
+-- remembered "was it shown before" value (1.2.132 kept mmHiddenByUs / mmWasShown, and once the button
+-- had been hidden on another tab it stayed hidden on Map & Quest Log too).
+--   Map & Quest Log: shown, unless the game itself turns it off (the MaximizeWorldMapDisabled game rule,
+--     or the gamepad UI, which hides it in WorldMapMixin:InitializeGamepad). One of the two inner buttons
+--     (MaximizeButton / MinimizeButton) is made visible to match the map's real state, with
+--     SetMaximizedLook / SetMinimizedLook only: those just show and hide the inner buttons, while
+--     Maximize() / Minimize() would change the map itself, so they are never called here.
+--   The other tabs: hidden.
+-- Blizzard can show it again itself (leaving the gamepad map), so its OnShow and Show are hooked and the
+-- state is applied again. It isn't a protected frame; if it ever is and we're in combat, the change waits
+-- for PLAYER_REGEN_ENABLED.
+local mmHooked, mmWaitRegen = false, false
+local regen = CreateFrame("Frame")
+local function MaxMinFrame()
+	local b = map and map.BorderFrame
+	local mm = b and b.MaximizeMinimizeFrame
+	return type(mm) == "table" and mm or nil
+end
+local function CombatLocked(f)
+	return InCombatLockdown() and f.IsProtected and f:IsProtected()
+end
+-- does the game itself keep the button off?
+local function GameHidesMaxMin()
+	if C_GameRules and C_GameRules.IsGameRuleActive and Enum and Enum.GameRule and Enum.GameRule.MaximizeWorldMapDisabled then
+		local ok, v = pcall(C_GameRules.IsGameRuleActive, Enum.GameRule.MaximizeWorldMapDisabled)
+		if ok and v then return true end
+	end
+	if InputUtil and InputUtil.IsGamepadUIEnabled then
+		local ok, v = pcall(InputUtil.IsGamepadUIEnabled)
+		if ok and v then return true end
+	end
+	return false
+end
+local function WantMaxMin()
+	if not attached then return nil end
+	if current ~= "map" and not Maximized() then return false end
+	return not GameHidesMaxMin()
+end
+-- one inner button visible, matching the map's state (windowed: the maximize arrow; full screen: minimize)
+local function SyncInnerButtons(mm)
+	local maxB, minB = mm.MaximizeButton, mm.MinimizeButton
+	if type(maxB) ~= "table" or type(minB) ~= "table" then return end
+	local full = Maximized()
+	local shownMax = maxB:IsShown() and true or false
+	local shownMin = minB:IsShown() and true or false
+	if shownMax == (not full) and shownMin == full then return end
+	if full then
+		if mm.SetMinimizedLook then pcall(mm.SetMinimizedLook, mm) end
+	else
+		if mm.SetMaximizedLook then pcall(mm.SetMaximizedLook, mm) end
+	end
+end
+local applying = false
+function T.UpdateMinimizeButton()
+	if not attached or applying then return end
+	local mm = MaxMinFrame()
+	if not mm then return end
+	if not mmHooked and mm.HookScript then
+		mmHooked = true
+		mm:HookScript("OnShow", function() T.UpdateMinimizeButton() end)
+		if hooksecurefunc and mm.Show then
+			hooksecurefunc(mm, "Show", function() T.UpdateMinimizeButton() end)
+		end
+	end
+	local want = WantMaxMin()
+	if want == nil then return end
+	if CombatLocked(mm) then
+		mmWaitRegen = true
+		regen:RegisterEvent("PLAYER_REGEN_ENABLED")
+		return
+	end
+	applying = true
+	if want then
+		if not mm:IsShown() then mm:Show() end
+		SyncInnerButtons(mm)
+	elseif mm:IsShown() then
+		mm:Hide()
+	end
+	applying = false
+end
+function T.MinimizeButtonHiddenByTab() return attached and current ~= "map" and not Maximized() or false end
+regen:SetScript("OnEvent", function(self)
+	self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+	if mmWaitRegen then mmWaitRegen = false T.UpdateMinimizeButton() end
+end)
+
 function T.Select(key, page)
 	if not attached then return false end
 	if Maximized() then key = "map" end
@@ -337,6 +427,8 @@ function T.Select(key, page)
 	local wm = ns:GetModule("worldmap")
 	if wm and wm.TabAway then pcall(wm.TabAway, key ~= "map") end   -- (Valhalla's own map menu: away on the other tabs)
 	for _, b in ipairs(buttons) do Paint(b) end
+	T.UpdateMinimizeButton()
+	if ns.GoldTrackerView and ns.GoldTrackerView.initialized then ns.GoldTrackerView.UpdateLauncher() end   -- (1.2.140)
 	return true
 end
 
@@ -420,7 +512,7 @@ local function Attach()
 	if not hooked then
 		hooked = true
 		map:HookScript("OnShow", function() T.OnMapShow() end)
-		if map.HookScript then map:HookScript("OnSizeChanged", function() if attached then T.Layout() end end) end
+		if map.HookScript then map:HookScript("OnSizeChanged", function() if attached then T.Layout() T.UpdateMinimizeButton() end end) end
 		for _, method in ipairs({ "Maximize", "Minimize" }) do
 			if map[method] then hooksecurefunc(map, method, function() sizedAt = GetTime() if attached then T.Refresh() end end) end
 		end
@@ -434,6 +526,7 @@ local function Attach()
 	T.Title()
 	T.Refresh()
 	if host then host:Hide() end
+	T.UpdateMinimizeButton()
 end
 T.Attach = Attach
 
@@ -455,6 +548,7 @@ function T.Disable()
 	-- the game's own title back
 	local b = map and map.BorderFrame
 	if b and b.SetTitle then pcall(b.SetTitle, b, Maximized() and (_G.WORLD_MAP or "World Map") or (_G.MAP_AND_QUEST_LOG or "Map & Quest Log")) end
+	T.UpdateMinimizeButton()   -- (current is "map": the minimize button back as it was)
 	attached = false
 end
 

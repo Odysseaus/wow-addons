@@ -1532,6 +1532,12 @@ function I.OnEvent(event, a1, a2)
 		if I.AddMail(a1, a2) then I.Changed() end
 	elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" or event == "AUCTION_HOUSE_BROWSE_FAILURE" then
 		if I.AH and I.AH.OnBrowse then I.AH.OnBrowse(event) end
+		-- (1.2.135) a browse you did yourself updates the looked-up items' now price
+		if event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" and I.Scan and I.Scan.OnPlayerBrowse then pcall(I.Scan.OnPlayerBrowse) end
+	elseif event == "COMMODITY_SEARCH_RESULTS_UPDATED" then
+		if I.Scan and I.Scan.OnCommoditySearch then pcall(I.Scan.OnCommoditySearch, a1) end
+	elseif event == "ITEM_SEARCH_RESULTS_UPDATED" then
+		if I.Scan and I.Scan.OnItemSearch then pcall(I.Scan.OnItemSearch, a1) end
 	elseif event == "MAIL_SHOW" or event == "MAIL_INBOX_UPDATE" then
 		I.mailOpen = true
 		if I.ReadInbox() then I.Changed() end
@@ -2497,8 +2503,8 @@ function mod:Slash(word, arg)
 		local what = I.Undo()
 		if what then Say(L["Put back: %s."], what) else Say("%s", L["Nothing to undo."]) end
 	elseif word == "tab" then
-		local key = ({ map = "map", invest = "invest", investments = "invest", gear = "gear", professions = "professions", settings = "settings" })[low]
-		if not key then Say(L["/valhalla tab map|invest|gear|professions|settings"]) return end
+		local key = ({ map = "map", invest = "invest", investments = "invest", gear = "gear", professions = "goldfarm", goldfarm = "goldfarm", settings = "settings" })[low]   -- (1.2.131: professions -> Gold Farm)
+		if not key then Say(L["/valhalla tab map|invest|gear|goldfarm|settings"]) return end
 		if I.Tabs then I.Tabs.Open(key, key == "invest" and "market" or nil) end   -- (1.2.16)
 	elseif word == "want" then
 		-- into the Shopping List's builder (the draft): the item may be a link (with spaces), then a count
