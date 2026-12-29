@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.139", date = "2026-12-29", heads = { [1] = "Added", }, items = {
+		"|cff6e2c0aGold Tracker|r: a small coin button on the Gold Farm tab, left of the close button, opens a Gold Tracker popup. Start begins a new count of looted coin and the value of items you loot yourself, with an elapsed timer and gold per hour. Stop keeps the results, and Reset clears them. The popup stays open when Valhalla closes, and the session is kept per character across /reload. Items use the full saved Auction House price, or the vendor price when there is none. Soulbound items use the vendor price. Items with no known price are listed but add nothing. Vendor sales, mail, Auction House income, trades, quest rewards and crafted items are not counted. A Breakdown button splits item value into Herbs, Ore, Skinning and Other, and that choice is remembered per character. /vgold saves a diagnostic report.",
+	} },
 	{ version = "1.2.138", date = "2026-12-29", heads = { [1] = "Fixed", [2] = "Changed", }, items = {
 		"|cff6e2c0aDungeon map minimize button|r: Dungeon Journal's small map icon, which minimizes a dungeon map to the screen, now shows only on Map & Quest Log. It is hidden on Investments, Gear Tracker, Gold Farm and Settings, and comes back on Map & Quest Log while that dungeon map is showing. The maximize / minimize arrow next to the close button is unchanged.",
 		"|cff6e2c0aGold Farm target drops|r: the vendor and Auction House prices of target drops now use the game's gold, silver and copper coin icons. Gold/hr estimates and their (est.) labels are unchanged.",

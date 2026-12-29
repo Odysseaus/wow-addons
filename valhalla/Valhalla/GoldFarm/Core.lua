@@ -633,4 +633,5 @@ end
 function mod:OnEnable()
 	C.DB()
 	C.Enable()
+	if ns.GoldTrackerView and ns.GoldTrackerView.Init then ns.GoldTrackerView.Init() end   -- (1.2.139)
 end

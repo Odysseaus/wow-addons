@@ -5127,7 +5127,7 @@ do
   T.Select("invest")
   ok(T.Current() == "map" and n.detach == d and On(), "8. full screen: no other tab, its map untouched")
   map:Minimize()
-  -- 9. (1.2.138) Dungeon Journal's separate small map icon, created only on a later refresh
+  -- 9. (1.2.139) Dungeon Journal's separate small map icon, created only on a later refresh
   inDungeon, wantWorld = true, false
   local small
   local oldRefresh = dj.RefreshWorldMapOverlay
@@ -5144,7 +5144,7 @@ do
   end
   dj.RefreshWorldMapOverlay()
   T.Select("goldfarm")
-  ok(not small and not toggle:IsShown(), "9. (1.2.138) Gold Farm before Dungeon Journal has made its small map icon")
+  ok(not small and not toggle:IsShown(), "9. (1.2.139) Gold Farm before Dungeon Journal has made its small map icon")
   createLater = false
   dj.RefreshWorldMapOverlay()   -- entering a dungeon while another tab is open creates it
   ok(small ~= nil and not small:IsShown() and not toggle:IsShown(), "   small map icon created while on Gold Farm is hidden")

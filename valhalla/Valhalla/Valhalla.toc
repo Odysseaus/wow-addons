@@ -16,7 +16,7 @@
 ## AddonCompartmentFunc: Valhalla_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: Valhalla_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: Valhalla_OnAddonCompartmentLeave
-## Version: 1.2.138
+## Version: 1.2.139
 ## SavedVariables: ValhallaDB, ValhallaInvestDB
 ## SavedVariablesPerCharacter: ValhallaCharDB
 ## OptionalDeps: Questie, Leatrix_Maps, BetterMaps, HighFidelityWorldMap, HiddenMaps, Mapster, Magnify
@@ -182,5 +182,8 @@ Gear\Phase2Views.lua
 Data\Forever\GoldFarms.lua
 GoldFarm\Core.lua
 GoldFarm\View.lua
+# Gold Tracker popup (1.2.139): launcher on the Gold Farm tab, Start / Stop / Reset session
+GoldFarm\Tracker.lua
+GoldFarm\TrackerView.lua
 
 Init.lua
