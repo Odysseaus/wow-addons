@@ -150,7 +150,7 @@ ok(popup.shown and popup.addon == "Valhalla", "other blocked functions: their po
 local toc = io.open(root .. "Valhalla.toc"); local tt = toc and toc:read("*a"); if toc then toc:close() end
 ok(tt and tt:find("\nGuildPopupGuard.lua", 1, true) ~= nil, "toc loads GuildPopupGuard.lua")
 ok(tt and tt:find("\nBlockedDiag.lua", 1, true) ~= nil, "toc still loads BlockedDiag.lua")
-ok(tt and tt:find("## Version: 1.2.137", 1, true) ~= nil, "toc version 1.2.137")
+ok(tt and tt:find("## Version: 1.2.138", 1, true) ~= nil, "toc version 1.2.137")
 
 -- loads later: guild control not loaded yet, then ADDON_LOADED
 print(pass .. " passed, " .. fail .. " failed")

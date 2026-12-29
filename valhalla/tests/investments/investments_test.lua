@@ -5127,10 +5127,52 @@ do
   T.Select("invest")
   ok(T.Current() == "map" and n.detach == d and On(), "8. full screen: no other tab, its map untouched")
   map:Minimize()
+  -- 9. (1.2.138) Dungeon Journal's separate small map icon, created only on a later refresh
+  inDungeon, wantWorld = true, false
+  local small
+  local oldRefresh = dj.RefreshWorldMapOverlay
+  -- (fresh state so the replacement refresh below is hooked)
+  wm.djAway = nil
+  local createLater = true
+  dj.RefreshWorldMapOverlay = function()
+    oldRefresh()
+    if attached and not createLater and not small then
+      small = CreateFrame("Button", "ForeverDungeonJournalSmallMapButton", map)
+      small:Hide()
+    end
+    if small then if attached then small:Show() else small:Hide() end end
+  end
+  dj.RefreshWorldMapOverlay()
+  T.Select("goldfarm")
+  ok(not small and not toggle:IsShown(), "9. (1.2.138) Gold Farm before Dungeon Journal has made its small map icon")
+  createLater = false
+  dj.RefreshWorldMapOverlay()   -- entering a dungeon while another tab is open creates it
+  ok(small ~= nil and not small:IsShown() and not toggle:IsShown(), "   small map icon created while on Gold Farm is hidden")
+  T.Select("map")
+  ok(small:IsShown() and toggle:IsShown(), "   back on Map & Quest Log: small map icon shown again")
+  for _, key in ipairs({ "invest", "gear", "goldfarm", "settings" }) do
+    T.Select(key)
+    ok(T.Current() == key and not small:IsShown(), "   " .. key .. ": Dungeon Journal's small map icon hidden")
+    small:Show()
+    ok(not small:IsShown(), "   " .. key .. ": it stays hidden if Dungeon Journal shows it again")
+    T.Select("map")
+    ok(small:IsShown(), "   back from " .. key .. ": small map icon shown on Map & Quest Log")
+  end
+  T.Select("goldfarm")
+  inDungeon = false
+  dj.RefreshWorldMapOverlay()
+  T.Select("map")
+  ok(not small:IsShown(), "   leaving the dungeon while on another tab: no small map icon back on the map")
+  inDungeon = true
+  dj.RefreshWorldMapOverlay()
+  ok(small:IsShown(), "   entering again on Map & Quest Log: small map icon shown")
+  map:Minimize()
+
   -- (the box's own again)
   wm.TabAway, wm.DungeonJournalAway, wm.djAway = keepAway, nil, nil
   map.GetChildren = nil
   _G.ForeverDungeonJournal_NS, _G.ForeverDungeonJournalWorldMapToggle = nil, nil
+  _G.ForeverDungeonJournalSmallMapButton = nil
   T.Select("map")
 end
 

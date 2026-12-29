@@ -304,6 +304,19 @@ function C.Money(c)
 	return table.concat(parts, " ")
 end
 
+-- 1.2.138: a target drop's price with the game's coin icons (the textures GetCoinTextureString uses).
+-- Same rounding, colours and zero rules as C.Money; gold/hr and the other estimates keep C.Money's text.
+function C.MoneyCoins(c)
+	if type(c) ~= "number" then return "-" end
+	c = math.floor(c + 0.5)
+	local g, s, k = math.floor(c / 10000), math.floor(c / 100) % 100, c % 100
+	local parts = {}
+	if g > 0 then parts[#parts + 1] = "|cffffd700" .. g .. "|TInterface\\MoneyFrame\\UI-GoldIcon:11:11:1:0|t|r" end
+	if s > 0 then parts[#parts + 1] = "|cffc7c7cf" .. s .. "|TInterface\\MoneyFrame\\UI-SilverIcon:11:11:1:0|t|r" end
+	if k > 0 or #parts == 0 then parts[#parts + 1] = "|cffeda55f" .. k .. "|TInterface\\MoneyFrame\\UI-CopperIcon:11:11:1:0|t|r" end
+	return table.concat(parts, " ")
+end
+
 --------------------------------------------------------------------------------
 -- Shift-click a drop into chat (the Gear Tracker 1.2.129 way)
 --------------------------------------------------------------------------------

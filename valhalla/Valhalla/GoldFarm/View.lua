@@ -82,7 +82,9 @@ local function TextWidth(fs, size)
 	end
 	-- no measurement (never in the game): estimate from the plain text
 	local t = tostring(fs.GetText and fs:GetText() or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-	return #t * (size or 11) * 0.6
+	local coins = 0
+	t = t:gsub("|TInterface\\MoneyFrame\\UI%-%a+Icon[^|]*|t", function() coins = coins + 1 return "" end)
+	return #t * (size or 11) * 0.6 + coins * 12
 end
 
 -- a small rounded-looking filter chip (a short button)
@@ -1449,8 +1451,8 @@ function V.RefreshDetail(f, player)
 			local vendor = C.VendorPrice(d[1])
 			local ah = C.AHPrice(d[1])
 			local parts = {}
-			if vendor then parts[#parts + 1] = "|cffb39e73" .. L["Vendor"] .. "|r " .. C.Money(vendor) end
-			if ah then parts[#parts + 1] = "|cffb39e73" .. L["AH"] .. "|r " .. C.Money(ah) end
+			if vendor then parts[#parts + 1] = "|cffb39e73" .. L["Vendor"] .. "|r " .. C.MoneyCoins(vendor) end
+			if ah then parts[#parts + 1] = "|cffb39e73" .. L["AH"] .. "|r " .. C.MoneyCoins(ah) end
 			row.price:SetText(table.concat(parts, "   "))
 			row:Show()
 		end

@@ -16,7 +16,7 @@ end
 
 print("== 1. TOC, files, guardrails")
 local toc = ReadFile(root .. "Valhalla.toc")
-ok(toc and toc:find("## Version: 1.2.137", 1, true), "TOC version is 1.2.136")
+ok(toc and toc:find("## Version: 1.2.138", 1, true), "TOC version is 1.2.136")
 local pd, pc, pv, pi = toc:find("Data\\Forever\\GoldFarms.lua", 1, true), toc:find("GoldFarm\\Core.lua", 1, true), toc:find("GoldFarm\\View.lua", 1, true), toc:find("\nInit.lua", 1, true)
 ok(pd and pc and pv and pi and pd < pc and pc < pv and pv < pi, "GoldFarms data, GoldFarm core and view in the TOC, in order, before Init.lua")
 local files = { "Data/Forever/GoldFarms.lua", "GoldFarm/Core.lua", "GoldFarm/View.lua" }
@@ -283,7 +283,7 @@ do
   -- 1.2.131 screenshots (about 0.62 em per character).
   local FM = debug.getmetatable(UIParent)
   local function Full(self)
-    local t = tostring(self._text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    local t = tostring(self._text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "  ")
     local size = (self._font and self._font[2]) or self._size or 12
     return #t * size * 0.62
   end
@@ -1110,8 +1110,8 @@ do
   CA.GetBrowseResults = function() return { { itemKey = { itemID = 14047 }, totalQuantity = 380, minPrice = 524 } } end
   W.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
   local after = dropText()
-  ok(before:find("5s|r |cffeda55f36c", 1, true) ~= nil, "Winterfall drop row shows Runecloth AH 5s 36c before the lookup", before)
-  ok(after:find("5s|r |cffeda55f24c", 1, true) ~= nil, "Winterfall drop row shows Runecloth AH 5s 24c right after the lookup", after)
+  ok(before:find(C.MoneyCoins(536), 1, true) ~= nil, "Winterfall drop row shows Runecloth AH 5s 36c before the lookup", before)
+  ok(after:find(C.MoneyCoins(524), 1, true) ~= nil, "Winterfall drop row shows Runecloth AH 5s 24c right after the lookup", after)
 end
 
 
@@ -1184,6 +1184,52 @@ do
   V.Refresh = keepRefresh
   local fh = io.open((arg[1] or (here .. "../../Valhalla/")) .. "Investments/Market.lua") local src = fh:read("*a") fh:close()
   ok(src:find("M.house = h, nil page:Refresh() if I.Changed then I.Changed() end", 1, true) ~= nil, "changing the house in Investments notifies Gold Farm")
+end
+
+print("== (1.2.138) target drop prices with coin icons")
+do
+  local gold = "|TInterface\\MoneyFrame\\UI-GoldIcon:11:11:1:0|t"
+  local silver = "|TInterface\\MoneyFrame\\UI-SilverIcon:11:11:1:0|t"
+  local copper = "|TInterface\\MoneyFrame\\UI-CopperIcon:11:11:1:0|t"
+  local function expected(g, s, c)
+    local out = {}
+    if g then out[#out + 1] = "|cffffd700" .. g .. gold .. "|r" end
+    if s then out[#out + 1] = "|cffc7c7cf" .. s .. silver .. "|r" end
+    if c then out[#out + 1] = "|cffeda55f" .. c .. copper .. "|r" end
+    return table.concat(out, " ")
+  end
+  ok(C.MoneyCoins(12345) == expected(1, 23, 45), "coin icons: 1 gold 23 silver 45 copper", C.MoneyCoins(12345))
+  ok(C.MoneyCoins(10005) == expected(1, nil, 5), "coin icons: zero silver left out", C.MoneyCoins(10005))
+  ok(C.MoneyCoins(450.2) == expected(nil, 4, 50), "coin icons: rounded to whole copper", C.MoneyCoins(450.2))
+  ok(C.MoneyCoins(0) == expected(nil, nil, 0), "coin icons: zero is 0 copper", C.MoneyCoins(0))
+  ok(C.MoneyCoins(nil) == "-", "coin icons: no value stays a dash")
+
+  local r = V.root
+  local keepV, keepA = C.VendorPrice, C.AHPrice
+  local f = keys.winterfall
+  ok(f ~= nil and f.drops and #f.drops > 0, "(Winterfall farm with target drops)")
+  local estBefore = V.EstimateText("zf")
+  C.VendorPrice = function() return 12345 end
+  C.AHPrice = function() return 20500 end
+  V.RefreshDetail(f, C.Player())
+  local row = r.drops[1]
+  local want = "|cffb39e73" .. "Vendor|r " .. expected(1, 23, 45) .. "   |cffb39e73AH|r " .. expected(2, 5, nil)
+  ok(row.price:GetText() == want, "target drop: vendor and Auction House prices use coin icons", row.price:GetText())
+  C.VendorPrice = function() return nil end
+  V.RefreshDetail(f, C.Player())
+  ok(row.price:GetText() == "|cffb39e73AH|r " .. expected(2, 5, nil), "target drop: only the Auction House price when there is no vendor price", row.price:GetText())
+  C.AHPrice = function() return nil end
+  C.VendorPrice = function() return 33 end
+  V.RefreshDetail(f, C.Player())
+  ok(row.price:GetText() == "|cffb39e73Vendor|r " .. expected(nil, nil, 33), "target drop: only the vendor price when there is no Auction House price", row.price:GetText())
+  C.VendorPrice = function() return nil end
+  V.RefreshDetail(f, C.Player())
+  ok(row.price:GetText() == "", "target drop: no price shown when neither price is known", row.price:GetText())
+  C.VendorPrice, C.AHPrice = keepV, keepA
+  local estAfter = V.EstimateText("zf")
+  ok(estBefore and estAfter and estBefore.main == estAfter.main and not tostring(estAfter.main):find("|T", 1, true),
+     "gold/hr estimate text unchanged", estAfter and estAfter.main)
+  V.Refresh()
 end
 
 print(("\n%d passed, %d failed"):format(pass, fail))

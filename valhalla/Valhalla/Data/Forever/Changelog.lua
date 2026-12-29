@@ -4,6 +4,10 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.138", date = "2026-12-29", heads = { [1] = "Fixed", [2] = "Changed", }, items = {
+		"|cff6e2c0aDungeon map minimize button|r: Dungeon Journal's small map icon, which minimizes a dungeon map to the screen, now shows only on Map & Quest Log. It is hidden on Investments, Gear Tracker, Gold Farm and Settings, and comes back on Map & Quest Log while that dungeon map is showing. The maximize / minimize arrow next to the close button is unchanged.",
+		"|cff6e2c0aGold Farm target drops|r: the vendor and Auction House prices of target drops now use the game's gold, silver and copper coin icons. Gold/hr estimates and their (est.) labels are unchanged.",
+	} },
 	{ version = "1.2.137", date = "2026-12-24", heads = { [1] = "Fixed", }, items = {
 		"|cff6e2c0aBlocked action popup|r: the popup '<addon> has been blocked from an action only available to the Blizzard UI', which named Valhalla, came from Blizzard's guild control window. That window stays loaded but hidden, and for anyone who is not the guild leader it refreshes its Discord settings whenever the guild ranks or your party change, for example on a loading screen into a dungeon, after a party change, or after login or /reload. Those Discord calls are only allowed from the Blizzard UI, so the game showed the popup. While that window is hidden, Valhalla now turns off those hidden refreshes, so they no longer make the Discord calls. When you open the guild control window, its refreshes are turned back on, so guild leaders and officers see it update as before. Your Key Bindings labels are unchanged, and the blocked action record from 1.2.136 is still kept.",
 	} },
