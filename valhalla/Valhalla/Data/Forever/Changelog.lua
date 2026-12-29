@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.142", date = "2026-12-29", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aGold Tracker popup|r: the title bar is inside the bordered frame in both the full and mini views, and dragging it or its grip moves the whole popup. The position is saved per character, and switching views keeps the top-left corner in place. The Start, Stop, close and collapse icons are now textures, so they no longer show as missing-symbol boxes.",
+	} },
 	{ version = "1.2.141", date = "2026-12-29", heads = { [1] = "Changed", [2] = "Fixed", }, items = {
 		"|cff6e2c0aGold Tracker popup|r: restyled to match the mockup, with Valhalla's bronze frame and corner brackets, a drag grip, gold-bordered buttons, coin icons drawn as textures, a status dot, Gold per hour in the breakdown, and item icons in Recent Loot. A button on the title bar switches between the full view and a mini view with Status, Elapsed time, Total collected, and Start, Stop and Reset. The mini or full choice is saved per character.",
 		"|cff6e2c0aGold Tracker in a group|r: coin looted in a group or raid (Your share of the loot is ...), including the guild bank and bonus variants, is counted. If a coin line cannot be read, coin gained while the loot window is open is still counted from your money, and never twice. Roll wins and bonus rolls count as your loot. Loot and coin lines that could not be read are saved in /vgold diag.",

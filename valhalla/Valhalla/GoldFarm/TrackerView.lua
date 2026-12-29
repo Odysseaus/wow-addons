@@ -299,8 +299,20 @@ end
 -- Popup (1.2.141: restyled to the approved mockup, plus the mini view)
 --------------------------------------------------------------------------------
 
+-- 1.2.142: the whole popup is anchored by its top-left corner, so resizing or switching views keeps that corner.
+-- Only this outer frame is placed on the screen; everything inside it is anchored within it.
 local function SavePos(f)
 	local t = K.DB()
+	local left, top = f:GetLeft(), f:GetTop()
+	if type(left) == "number" and type(top) == "number" then
+		local point, _, rel, x, y = f:GetPoint(1)
+		if point ~= "TOPLEFT" or rel ~= "BOTTOMLEFT" or x ~= left or y ~= top then
+			f:ClearAllPoints()
+			f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+		end
+		t.pos = { "TOPLEFT", "BOTTOMLEFT", left, top }
+		return
+	end
 	local point, _, rel, x, y = f:GetPoint(1)
 	if point then t.pos = { point, rel, x, y } end
 end
@@ -379,14 +391,46 @@ local function SetMoney(m, copper, always)
 	m:SetWidth(math.max(10, x))
 end
 
-local function SquareButton(parent, glyph, size, onClick)
+-- Small icons drawn with textures: the game's fonts do not have every symbol.
+local function IconPart(parent, parts, w, h, x, y, rotation)
+	local t = parent:CreateTexture(nil, "OVERLAY")
+	t:SetSize(w, h)
+	t:SetPoint("CENTER", parent, "CENTER", x or 0, y or 0)
+	t:SetColorTexture(1, 1, 1, 1)
+	t:SetColorTexture(0.92, 0.76, 0.42, 1)
+	if rotation then t:SetRotation(rotation) end
+	parts[#parts + 1] = t
+	return t
+end
+
+local function SquareButton(parent, kind, size, onClick)
 	local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
 	b:SetSize(size, size)
 	Skin(b, 1, { 0.72, 0.55, 0.28 })
 	if b.SetBackdropColor then b:SetBackdropColor(0.08, 0.06, 0.04, 1) end
 	b.text = Label(b, size - 8, { 0.92, 0.76, 0.42 })
-	b.text:SetPoint("CENTER", 0, 0)
-	b.text:SetText(glyph)
+	b.text:SetPoint("CENTER", b, "CENTER", 0, 0)
+	b.text:SetText("")
+	b.iconParts = {}
+	if kind == "close" then
+		IconPart(b, b.iconParts, 10, 1.5, 0, 0, math.pi / 4)
+		IconPart(b, b.iconParts, 10, 1.5, 0, 0, -math.pi / 4)
+	else
+		IconPart(b, b.iconParts, 9, 1.5)
+		b.vertical = IconPart(b, b.iconParts, 1.5, 9)
+	end
+	local function Colors(c)
+		for _, t in ipairs(b.iconParts) do t:SetColorTexture(c[1], c[2], c[3], 1) end
+	end
+	b:SetScript("OnEnter", function()
+		Colors({ 1, 0.90, 0.60 })
+		if b.SetBackdropBorderColor then b:SetBackdropBorderColor(1, 0.82, 0.42, 1) end
+	end)
+	b:SetScript("OnLeave", function()
+		Colors({ 0.92, 0.76, 0.42 })
+		if b.SetBackdropBorderColor then b:SetBackdropBorderColor(0.72, 0.55, 0.28, 1) end
+		if GameTooltip then GameTooltip:Hide() end
+	end)
 	b:SetScript("OnClick", onClick)
 	return b
 end
@@ -405,29 +449,72 @@ local function PaintControl(b, kind, enabled)
 	if b.SetBackdropBorderColor then b:SetBackdropBorderColor(edge[1], edge[2], edge[3], 1) end
 	if b.SetBackdropColor then b:SetBackdropColor(fill[1], fill[2], fill[3], 1) end
 	b.text:SetTextColor(text[1], text[2], text[3])
+	for _, t in ipairs(b.iconParts or {}) do t:SetColorTexture(text[1], text[2], text[3], 1) end
 	if enabled then b:Enable() else b:Disable() end
 	b:SetAlpha(1)
 end
 
-local function Control(parent, text, onClick)
+local function Control(parent, text, onClick, icon)
 	local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
 	b:SetSize(96, 28)
 	Skin(b, 1, BRONZE)
 	b.text = Label(b, 13, GOLD)
-	b.text:SetPoint("LEFT", 4, 0)
-	b.text:SetPoint("RIGHT", -4, 0)
 	b.text:SetJustifyH("CENTER")
 	b.text:SetText(text)
+	if icon then
+		b.text:SetPoint("CENTER", b, "CENTER", 7, 0)
+		local ic = CreateFrame("Frame", nil, b)
+		ic:SetSize(icon == "start" and 7 or 8, 9)
+		ic:SetPoint("RIGHT", b.text, "LEFT", -5, 0)
+		ic:EnableMouse(false)
+		b.icon = ic
+		b.iconParts = {}
+		if icon == "start" then
+			for i = 0, 6 do
+				local t = IconPart(ic, b.iconParts, 1, 9 - i * 9 / 7)
+				t:ClearAllPoints()
+				t:SetPoint("LEFT", ic, "LEFT", i, 0)
+			end
+		else
+			IconPart(ic, b.iconParts, 8, 8)
+		end
+	else
+		b.text:SetPoint("LEFT", b, "LEFT", 4, 0)
+		b.text:SetPoint("RIGHT", b, "RIGHT", -4, 0)
+	end
 	b:SetScript("OnClick", onClick)
 	return b
 end
 
+-- The popup is the only movable frame. Its title bar and grip forward their drags to it.
 local function Drag(f)
 	f:SetMovable(true)
 	f:EnableMouse(true)
+	f:SetClampedToScreen(true)
 	f:RegisterForDrag("LeftButton")
-	f:SetScript("OnDragStart", function() f:StartMoving() end)
-	f:SetScript("OnDragStop", function() f:StopMovingOrSizing() SavePos(f) end)
+	f:SetScript("OnDragStart", function()
+		if f.dragging then return end
+		f.dragging = true
+		f:StartMoving()
+	end)
+	f:SetScript("OnDragStop", function()
+		if not f.dragging then return end
+		f.dragging = false
+		f:StopMovingOrSizing()
+		f:SetUserPlaced(false)
+		SavePos(f)
+	end)
+	f:SetScript("OnHide", function()
+		if f.dragging then f:GetScript("OnDragStop")(f) end
+	end)
+end
+
+local function DragHandle(handle, f)
+	handle:SetMovable(false)
+	handle:EnableMouse(true)
+	handle:RegisterForDrag("LeftButton")
+	handle:SetScript("OnDragStart", function() f:GetScript("OnDragStart")(f) end)
+	handle:SetScript("OnDragStop", function() f:GetScript("OnDragStop")(f) end)
 end
 
 
@@ -443,55 +530,63 @@ function TV.Build()
 	f:Hide()
 	TV.popup = f
 
+	-- The title bar sits inside the bordered frame, above the content, in both views.
 	local head = CreateFrame("Frame", nil, f)
-	head:SetPoint("TOPLEFT", 6, -6)
-	head:SetPoint("TOPRIGHT", -6, -6)
+	head:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -6)
+	head:SetPoint("TOPRIGHT", f, "TOPRIGHT", -8, -6)
 	head:SetHeight(32)
-	Drag(head)
+	head:SetFrameLevel(f:GetFrameLevel() + 10)
+	DragHandle(head, f)
+	f.head = head
+	local band = head:CreateTexture(nil, "BACKGROUND")
+	band:SetAllPoints(head)
+	band:SetColorTexture(0.16, 0.11, 0.05, 0.55)
 	-- drag grip: six small squares (a font glyph may be missing from the game font)
 	local grip = CreateFrame("Frame", nil, head)
 	grip:SetSize(10, 16)
-	grip:SetPoint("LEFT", 10, 0)
+	grip:SetPoint("LEFT", grip:GetParent(), "LEFT", 10, 0)
 	for row = 0, 2 do
 		for col = 0, 1 do
 			local d = grip:CreateTexture(nil, "OVERLAY")
 			d:SetSize(3, 3)
-			d:SetPoint("TOPLEFT", col * 6, -row * 6)
+			d:SetPoint("TOPLEFT", d:GetParent(), "TOPLEFT", col * 6, -row * 6)
 			d:SetColorTexture(0.62, 0.48, 0.26, 1)
 		end
 	end
+	DragHandle(grip, f)
 	f.grip = grip
 	local title = Label(head, 15, TITLE, true)
-	title:SetPoint("CENTER", 0, 0)
+	title:SetPoint("CENTER", title:GetParent(), "CENTER", 0, 0)
 	title:SetText(L["GOLD TRACKER"])
 	f.title = title
-	local close = SquareButton(head, "×", 22, function() TV.Hide() end)
-	close:SetPoint("RIGHT", -6, 0)
+	local close = SquareButton(head, "close", 20, function() TV.Hide() end)
+	close:SetPoint("RIGHT", head, "RIGHT", -8, 0)
 	f.close = close
-	local fold = SquareButton(head, "–", 22, function() TV.SetMini(not K.DB().mini) end)
+	local fold = SquareButton(head, "fold", 20, function() TV.SetMini(not K.DB().mini) end)
 	fold:SetPoint("RIGHT", close, "LEFT", -4, 0)
+	local foldEnter = fold:GetScript("OnEnter")
 	fold:SetScript("OnEnter", function(self)
+		foldEnter(self)
 		Tip(self, L["Mini view"], K.DB().mini and L["Show the full Gold Tracker."] or L["Show the mini Gold Tracker."])
 	end)
-	fold:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 	f.fold = fold
 	local rule = f:CreateTexture(nil, "ARTWORK")
 	rule:SetHeight(1)
-	rule:SetPoint("TOPLEFT", 10, -38)
-	rule:SetPoint("TOPRIGHT", -10, -38)
+	rule:SetPoint("TOPLEFT", rule:GetParent(), "TOPLEFT", 10, -38)
+	rule:SetPoint("TOPRIGHT", rule:GetParent(), "TOPRIGHT", -10, -38)
 	rule:SetColorTexture(0.55, 0.40, 0.20, 0.9)
 	f.rule = rule
 
 	local full = CreateFrame("Frame", nil, f)
-	full:SetAllPoints()
+	full:SetAllPoints(f)
 	f.full = full
 	local mini = CreateFrame("Frame", nil, f)
-	mini:SetAllPoints()
+	mini:SetAllPoints(f)
 	f.mini = mini
 
 	local dot = full:CreateTexture(nil, "OVERLAY")
 	dot:SetSize(10, 10)
-	dot:SetPoint("TOPLEFT", 18, -52)
+	dot:SetPoint("TOPLEFT", dot:GetParent(), "TOPLEFT", 18, -52)
 	dot:SetColorTexture(0.3, 0.85, 0.3, 1)
 	dot:SetVertexColor(0.3, 0.85, 0.3, 1)
 	f.dot = dot
@@ -499,36 +594,36 @@ function TV.Build()
 	status:SetPoint("LEFT", dot, "RIGHT", 5, 0)
 	f.status = status
 	local timerCap = Label(full, 9, DIM)
-	timerCap:SetPoint("TOPRIGHT", -18, -46)
+	timerCap:SetPoint("TOPRIGHT", timerCap:GetParent(), "TOPRIGHT", -18, -46)
 	timerCap:SetWidth(120)
 	timerCap:SetJustifyH("RIGHT")
 	timerCap:SetText(L["ELAPSED TIME"])
 	local timer = Label(full, 24, LIGHT, true)
-	timer:SetPoint("TOPRIGHT", -18, -58)
+	timer:SetPoint("TOPRIGHT", timer:GetParent(), "TOPRIGHT", -18, -58)
 	timer:SetWidth(160)
 	timer:SetJustifyH("RIGHT")
 	f.timer = timer
 
 	local total = CreateFrame("Frame", nil, full, "BackdropTemplate")
-	total:SetPoint("TOPLEFT", PAD, -94)
-	total:SetPoint("TOPRIGHT", -PAD, -94)
+	total:SetPoint("TOPLEFT", total:GetParent(), "TOPLEFT", PAD, -94)
+	total:SetPoint("TOPRIGHT", total:GetParent(), "TOPRIGHT", -PAD, -94)
 	total:SetHeight(86)
 	Skin(total, 1, { 0.60, 0.45, 0.25 })
 	if total.SetBackdropColor then total:SetBackdropColor(0.15, 0.11, 0.06, 1) end
 	local cap = Label(total, 10, { 0.85, 0.69, 0.42 }, true)
-	cap:SetPoint("TOP", 0, -12)
+	cap:SetPoint("TOP", cap:GetParent(), "TOP", 0, -12)
 	cap:SetText(L["TOTAL COLLECTED SINCE START"])
 	local big = MoneyWidget(total, 28, 24, true)
-	big:SetPoint("CENTER", 0, -4)
+	big:SetPoint("CENTER", big:GetParent(), "CENTER", 0, -4)
 	f.big = big
 	local sub = Label(total, 9, DIM)
-	sub:SetPoint("BOTTOM", 0, 9)
+	sub:SetPoint("BOTTOM", sub:GetParent(), "BOTTOM", 0, 9)
 	sub:SetText(L["Includes item values"])
 	f.sub = sub
 
 	local br = CreateFrame("Frame", nil, full, "BackdropTemplate")
-	br:SetPoint("TOPLEFT", PAD, -188)
-	br:SetPoint("TOPRIGHT", -PAD, -188)
+	br:SetPoint("TOPLEFT", br:GetParent(), "TOPLEFT", PAD, -188)
+	br:SetPoint("TOPRIGHT", br:GetParent(), "TOPRIGHT", -PAD, -188)
 	br:SetHeight(76)
 	Skin(br, 1, { 0.35, 0.25, 0.13 })
 	f.br = br
@@ -540,8 +635,8 @@ function TV.Build()
 		f.brLines[i] = row
 	end
 
-	local start = Control(f, "▸ " .. L["Start"], function() K.Start() end)
-	local stop = Control(f, "■ " .. L["Stop"], function() K.Stop() end)
+	local start = Control(f, L["Start"], function() K.Start() end, "start")
+	local stop = Control(f, L["Stop"], function() K.Stop() end, "stop")
 	local reset = Control(f, L["Reset"], function() K.Reset() end)
 	f.start, f.stop, f.reset = start, stop, reset
 
@@ -550,11 +645,11 @@ function TV.Build()
 	Skin(bd, 1, { 0.40, 0.30, 0.16 })
 	bd.box = CreateFrame("Frame", nil, bd, "BackdropTemplate")
 	bd.box:SetSize(11, 11)
-	bd.box:SetPoint("LEFT", 5, 0)
+	bd.box:SetPoint("LEFT", bd.box:GetParent(), "LEFT", 5, 0)
 	Skin(bd.box, 1, { 0.62, 0.48, 0.26 })
 	bd.mark = bd.box:CreateTexture(nil, "OVERLAY")
-	bd.mark:SetPoint("TOPLEFT", 2, -2)
-	bd.mark:SetPoint("BOTTOMRIGHT", -2, 2)
+	bd.mark:SetPoint("TOPLEFT", bd.mark:GetParent(), "TOPLEFT", 2, -2)
+	bd.mark:SetPoint("BOTTOMRIGHT", bd.mark:GetParent(), "BOTTOMRIGHT", -2, 2)
 	bd.mark:SetColorTexture(0.95, 0.76, 0.32, 1)
 	bd.text = Label(bd, 11, { 0.85, 0.72, 0.46 })
 	bd.text:SetPoint("LEFT", bd.box, "RIGHT", 5, 0)
@@ -584,7 +679,7 @@ function TV.Build()
 		row:SetHeight(ROW_H)
 		row.icon = row:CreateTexture(nil, "ARTWORK")
 		row.icon:SetSize(28, 28)
-		row.icon:SetPoint("LEFT", 2, 0)
+		row.icon:SetPoint("LEFT", row.icon:GetParent(), "LEFT", 2, 0)
 		row.iconEdge = row:CreateTexture(nil, "BACKGROUND")
 		row.iconEdge:SetPoint("TOPLEFT", row.icon, "TOPLEFT", -1, 1)
 		row.iconEdge:SetPoint("BOTTOMRIGHT", row.icon, "BOTTOMRIGHT", 1, -1)
@@ -594,7 +689,7 @@ function TV.Build()
 		row.tag = Label(row, 9, { 0.66, 0.58, 0.42 })
 		row.tag:SetPoint("BOTTOMLEFT", row.icon, "BOTTOMRIGHT", 8, 2)
 		row.value = MoneyWidget(row, 12, 12)
-		row.value:SetPoint("RIGHT", -2, 0)
+		row.value:SetPoint("RIGHT", row.value:GetParent(), "RIGHT", -2, 0)
 		row.line = row:CreateTexture(nil, "ARTWORK")
 		row.line:SetHeight(1)
 		row.line:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
@@ -663,6 +758,7 @@ function TV.RefreshTimer()
 end
 
 function TV.SetMini(on)
+	if TV.popup and TV.popup:IsShown() and not TV.popup.dragging then SavePos(TV.popup) end
 	K.DB().mini = on and true or false
 	if TV.popup then TV.Refresh() end
 end
@@ -684,7 +780,12 @@ function TV.Refresh()
 	local mini = t.mini and true or false
 	f.full:SetShown(not mini)
 	f.mini:SetShown(mini)
-	f.fold.text:SetText(mini and "+" or "–")
+	f.fold.vertical:SetShown(mini)
+	-- Also covers positions saved by earlier versions, which used the centre or another anchor.
+	if f:IsShown() and not f.dragging and f.layoutMini ~= mini then
+		SavePos(f)
+		f.layoutMini = mini
+	end
 
 	local label, dotc, textc = StatusLook(running, t.state)
 	f.status:SetText(label)
@@ -699,7 +800,7 @@ function TV.Refresh()
 	SetMoney(f.big, K.Total())
 	SetMoney(f.miniTotal, K.Total())
 	if (t.unpriced or 0) > 0 then
-		f.sub:SetText(L["Includes item values"] .. "  ·  " .. L["%d with no known price, not added"]:format(t.unpriced))
+		f.sub:SetText(L["Includes item values"] .. "  -  " .. L["%d with no known price, not added"]:format(t.unpriced))
 	else
 		f.sub:SetText(L["Includes item values"])
 	end
@@ -711,18 +812,18 @@ function TV.Refresh()
 		local cw = (MINI_W - 2 * PAD) / 3
 		for i, c in ipairs(f.miniCols) do
 			c.cap:ClearAllPoints()
-			c.cap:SetPoint("TOPLEFT", PAD + 6 + (i - 1) * cw, top)
+			c.cap:SetPoint("TOPLEFT", c.cap:GetParent(), "TOPLEFT", PAD + 6 + (i - 1) * cw, top)
 			if i == 1 then
 				c.dot:ClearAllPoints()
-				c.dot:SetPoint("TOPLEFT", PAD + 6, top - 18)
+				c.dot:SetPoint("TOPLEFT", c.dot:GetParent(), "TOPLEFT", PAD + 6, top - 18)
 				c.val:ClearAllPoints()
 				c.val:SetPoint("LEFT", c.dot, "RIGHT", 5, 0)
 			elseif i == 2 then
 				c.val:ClearAllPoints()
-				c.val:SetPoint("TOPLEFT", PAD + 6 + cw, top - 16)
+				c.val:SetPoint("TOPLEFT", c.val:GetParent(), "TOPLEFT", PAD + 6 + cw, top - 16)
 			else
 				c.val:ClearAllPoints()
-				c.val:SetPoint("TOPLEFT", PAD + 6 + 2 * cw, top - 18)
+				c.val:SetPoint("TOPLEFT", c.val:GetParent(), "TOPLEFT", PAD + 6 + 2 * cw, top - 18)
 			end
 		end
 		local y = top - 46
@@ -730,10 +831,10 @@ function TV.Refresh()
 		for i, b in ipairs({ f.start, f.stop, f.reset }) do
 			b:ClearAllPoints()
 			b:SetSize(bw, 28)
-			b:SetPoint("TOPLEFT", PAD + (i - 1) * (bw + 8), y)
+			b:SetPoint("TOPLEFT", b:GetParent(), "TOPLEFT", PAD + (i - 1) * (bw + 8), y)
 		end
 		f.miniNote:ClearAllPoints()
-		f.miniNote:SetPoint("TOPLEFT", PAD + 4, y - 36)
+		f.miniNote:SetPoint("TOPLEFT", f.miniNote:GetParent(), "TOPLEFT", PAD + 4, y - 36)
 		f:SetHeight(-(y - 36) + 22)
 	else
 		local lines = { { L["Looted coin"], t.coin }, { L["Item value"], t.items } }
@@ -750,7 +851,7 @@ function TV.Refresh()
 			if ln then
 				local oy = (f.br:GetHeight() / 2) - 4 - (i - 1) * rowH - rowH / 2 + 4
 				row.k:ClearAllPoints()
-				row.k:SetPoint("LEFT", 12, oy)
+				row.k:SetPoint("LEFT", row.k:GetParent(), "LEFT", 12, oy)
 				row.v:ClearAllPoints()
 				row.v:SetPoint("RIGHT", f.br, "RIGHT", -12, oy)
 				row.k:SetText(ln[1])
@@ -764,7 +865,7 @@ function TV.Refresh()
 
 		local y = -188 - f.br:GetHeight() - 6
 		f.breakdownBtn:ClearAllPoints()
-		f.breakdownBtn:SetPoint("TOPRIGHT", -PAD, y)
+		f.breakdownBtn:SetPoint("TOPRIGHT", f.breakdownBtn:GetParent(), "TOPRIGHT", -PAD, y)
 		f.breakdownBtn.mark:SetShown(t.breakdown and true or false)
 		y = y - 18 - 8
 
@@ -772,25 +873,25 @@ function TV.Refresh()
 		for i, b in ipairs({ f.start, f.stop, f.reset }) do
 			b:ClearAllPoints()
 			b:SetSize(bw, 28)
-			b:SetPoint("TOPLEFT", PAD + (i - 1) * (bw + 8), y)
+			b:SetPoint("TOPLEFT", b:GetParent(), "TOPLEFT", PAD + (i - 1) * (bw + 8), y)
 		end
 
 		y = y - 28 - 16
 		f.rh:ClearAllPoints()
-		f.rh:SetPoint("TOPLEFT", 16, y)
+		f.rh:SetPoint("TOPLEFT", f.rh:GetParent(), "TOPLEFT", 16, y)
 		f.rn:ClearAllPoints()
-		f.rn:SetPoint("TOPRIGHT", -16, y)
+		f.rn:SetPoint("TOPRIGHT", f.rn:GetParent(), "TOPRIGHT", -16, y)
 		y = y - 16
 		f.rline:ClearAllPoints()
-		f.rline:SetPoint("TOPLEFT", PAD, y)
-		f.rline:SetPoint("TOPRIGHT", -PAD, y)
+		f.rline:SetPoint("TOPLEFT", f.rline:GetParent(), "TOPLEFT", PAD, y)
+		f.rline:SetPoint("TOPRIGHT", f.rline:GetParent(), "TOPRIGHT", -PAD, y)
 		y = y - 4
 		local n = 0
 		for i = 1, ROWS do
 			local row = f.rows[i]
 			local e = t.recent[i]
 			row:ClearAllPoints()
-			row:SetPoint("TOPLEFT", PAD, y - (i - 1) * ROW_H)
+			row:SetPoint("TOPLEFT", row:GetParent(), "TOPLEFT", PAD, y - (i - 1) * ROW_H)
 			row:SetPoint("RIGHT", f, "RIGHT", -PAD, 0)
 			if e then
 				n = n + 1
@@ -801,14 +902,14 @@ function TV.Refresh()
 					SetMoney(row.value, e.value)
 				else
 					row.icon:SetTexture(e.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
-					row.name:SetText((e.name or ("#" .. tostring(e.id))) .. " × " .. (e.count or 1))
+					row.name:SetText((e.name or ("#" .. tostring(e.id))) .. " x" .. (e.count or 1))
 					local tag
 					if e.pending then tag = L["price loading"]
 					elseif e.unpriced then tag = L["no known price"]
 					elseif e.from == "ah" then tag = L["AH"]
 					else tag = L["Vendor"] end
 					if e.group and e.group ~= "other" and not e.pending and not e.unpriced then
-						tag = tag .. " · " .. L[GROUP_LABEL[e.group]]
+						tag = tag .. " / " .. L[GROUP_LABEL[e.group]]
 					end
 					row.tag:SetText(tag)
 					SetMoney(row.value, e.pending and 0 or (e.value or 0))
@@ -819,14 +920,14 @@ function TV.Refresh()
 			end
 		end
 		f.empty:ClearAllPoints()
-		f.empty:SetPoint("TOP", 0, y - 16)
+		f.empty:SetPoint("TOP", f.empty:GetParent(), "TOP", 0, y - 16)
 		f.empty:SetShown(n == 0)
 
 		local shownRows = math.max(n, 2)
 		local bottom = y - shownRows * ROW_H - 12
 		f.foot:ClearAllPoints()
-		f.foot:SetPoint("TOPLEFT", PAD, bottom)
-		f.foot:SetPoint("TOPRIGHT", -PAD, bottom)
+		f.foot:SetPoint("TOPLEFT", f.foot:GetParent(), "TOPLEFT", PAD, bottom)
+		f.foot:SetPoint("TOPRIGHT", f.foot:GetParent(), "TOPRIGHT", -PAD, bottom)
 		f:SetHeight(-bottom + 34)
 	end
 
