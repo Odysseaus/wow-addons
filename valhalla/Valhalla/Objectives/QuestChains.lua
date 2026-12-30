@@ -702,13 +702,17 @@ local function ReadyRow(parent, i)
 	r.Icon:SetPoint("TOPLEFT", 6, -4)
 	r.Icon:SetAtlas("QuestTurnin")
 	r.Text = r:CreateFontString(nil, "OVERLAY", "GameFontNormalLeft")
-	r.Text:SetPoint("TOPLEFT", 31, -8)
-	r.Text:SetPoint("RIGHT", r, "RIGHT", -26, 0)
+	r.Text:SetPoint("TOPLEFT", r, "TOPLEFT", 31, -8)
+	r.Text:SetWidth(QC.READY_W - 31 - 26)
+	r.Text:SetWordWrap(true)
+	r.Text:SetJustifyV("TOP")
 	r.Text:SetTextColor(0.75, 0.61, 0)
 	if r.Text.SetJustifyH then r.Text:SetJustifyH("LEFT") end
 	r.Sub = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	r.Sub:SetPoint("TOPLEFT", r.Text, "BOTTOMLEFT", 0, -3)
-	r.Sub:SetPoint("RIGHT", r, "RIGHT", -26, 0)
+	r.Sub:SetWidth(QC.READY_W - 31 - 26)
+	r.Sub:SetWordWrap(true)
+	r.Sub:SetJustifyV("TOP")
 	r.Sub:SetTextColor(0.8, 0.8, 0.8)
 	if r.Sub.SetJustifyH then r.Sub:SetJustifyH("LEFT") end
 	r.Glow = r:CreateTexture(nil, "HIGHLIGHT")
@@ -730,6 +734,7 @@ local function Note(parent, h)
 	n:SetSize(QC.READY_W, 20)
 	n.leftPadding = 31
 	n.valhallaReady = true
+	n.valhallaReadyNote = true
 	n.Text = n:CreateFontString(nil, "OVERLAY", "GameFontDisableSmallLeft")
 	n.Text:SetPoint("TOPLEFT", 0, -4)
 	n.Text:SetPoint("RIGHT", n, "RIGHT", -10, 0)
@@ -800,6 +805,129 @@ local function SetRowShown(row, show)
 		HideFromLayout(row)
 		Each(function(f) if f:IsShown() then hiddenByUs[f] = true HideFromLayout(f) end end)
 	end
+end
+
+-- 1.2.143: measure the wrapped text only after its width is explicit. A FontString whose width comes only
+-- from two anchors can report an unwrapped height before the game lays it out.
+local function Positive(v)
+	if ns.Safe and ns.Safe.Value then v = ns.Safe.Value(v) end
+	if type(v) == "number" and v > 0 and v < math.huge then return v end
+	return nil
+end
+
+local function WidthOf(o)
+	return type(o) == "table" and o.GetWidth and Positive(o:GetWidth()) or nil
+end
+
+local function Measured(fs, width, fallback)
+	if width and fs.SetWidth then fs:SetWidth(width) end
+	local h = fs.GetStringHeight and Positive(fs:GetStringHeight())
+	return math.ceil(h or fallback or 12)
+end
+
+local recorded = setmetatable({}, { __mode = "k" })   -- our own record; no fields added to the game's frames
+local function RowHeight(r)
+	return (r.GetHeight and Positive(r:GetHeight())) or recorded[r]
+end
+
+local function SetRowHeight(r, h)
+	local old = RowHeight(r)
+	if old and math.abs(old - h) < 0.5 then return false end
+	r:SetHeight(h)
+	recorded[r] = h
+	return true
+end
+
+local function FitReady(r)
+	local rw = WidthOf(r) or QC.READY_W
+	local width = math.max(40, rw - 31 - 26)
+	local th = Measured(r.Text, width, 12)
+	local sh = 4
+	if r.Sub:IsShown() then sh = Measured(r.Sub, width, 12) + 3 end
+	return SetRowHeight(r, 8 + th + sh + 6)
+end
+
+-- The game's own rows under the zone headers (and the same rows when Ready to Turn In is off).
+-- Only grow them: the game may already have given them more room.
+local function FitZone(r, SF)
+	local title = rawget(r, "Text")
+	if type(title) ~= "table" or not title.GetStringHeight then return false end
+	if r.IsProtected and r:IsProtected() then return false end
+
+	local x = 31
+	if title.GetNumPoints and title.GetPoint then
+		local n = Positive(title:GetNumPoints()) or 0
+		for i = 1, n do
+			local point, rel, _, ox = title:GetPoint(i)
+			if point == "TOPLEFT" then
+				if type(rel) == "number" then ox = rel end
+				if type(ox) == "number" then x = ox end
+			end
+		end
+	end
+	local rw = WidthOf(r) or QC.READY_W
+	local tw = WidthOf(title) or math.max(40, rw - x - 26)
+	if not title:GetText() or title:GetText() == "" then return false end
+	title:SetWidth(tw)
+	local th = Positive(title:GetStringHeight())
+	-- keep the game's title flexible between its own left and right anchors (pins and tags change them)
+	title:SetWidth(0)
+	if not th then return false end
+	local total = 8 + math.ceil(th)
+	local count = 0
+	local q = rawget(r, "questID")
+	local op = SF.objectiveFramePool
+	if op and op.EnumerateActive and q then
+		for o in op:EnumerateActive() do
+			local t = rawget(o, "Text")
+			if rawget(o, "questID") == q and o:IsShown() and type(t) == "table" and t.GetStringHeight then
+				local ow = WidthOf(t) or 205
+				t:SetWidth(ow)
+				local measured = Positive(t:GetStringHeight())
+				if not measured then return false end
+				local h = math.ceil(measured)
+				count = count + 1
+				total = total + h + (count == 1 and 3 or 2)
+				if o.GetHeight and (Positive(o:GetHeight()) or 0) < h then o:SetHeight(h) end
+			end
+		end
+	end
+	if count == 0 then total = total + 4 end
+	total = total + 6
+	local old = RowHeight(r)
+	if not old or total > old + 0.5 then
+		return SetRowHeight(r, total)
+	end
+	return false
+end
+
+local function FitNote(n)
+	local t = rawget(n, "Text")
+	if type(t) ~= "table" then return false end
+	local width = math.max(40, (WidthOf(n) or QC.READY_W) - 10)
+	local h = math.max(20, Measured(t, width, 12) + 8)
+	return SetRowHeight(n, h)
+end
+
+function QC.FitRows()
+	if not QC.LogVisible() then return false end
+	local changed = false
+	local SF = rawget(_G, "QuestScrollFrame")
+	if not SF then return false end
+	for _, s in ipairs(QC.lastSeq or {}) do
+		local f = s.f
+		if f:IsShown() then
+			local c = false
+			if rawget(f, "valhallaReady") then
+				if type(rawget(f, "Sub")) == "table" then c = FitReady(f)
+				elseif rawget(f, "valhallaReadyNote") then c = FitNote(f) end
+			elseif s.kind == "Quest" then
+				c = FitZone(f, SF)
+			end
+			if c then changed = true end
+		end
+	end
+	return changed
 end
 
 -- after the game's update (and on our setting / collapse changes): the order, the Ready section
@@ -882,6 +1010,7 @@ function QC.Arrange()
 	for h, n in pairs(ours.notes) do if not used[n] then HideFromLayout(n) end end
 	-- the Ready section
 	local nShown = 0
+	local readyResized = false
 	if readyOn then
 		local hdr = ReadyHeader(contents)
 		local collapsed = mod.db and mod.db.readyLogCollapsed and true or false
@@ -906,10 +1035,8 @@ function QC.Arrange()
 				local sub = showObj and (Call(rawget(_G, "GetQuestLogCompletionText"), e.idx) or rawget(_G, "QUEST_WATCH_QUEST_READY") or L["Ready for turn-in"]) or ""
 				r.Sub:SetText(sub)
 				r.Sub:SetShown(sub ~= "")
-				local th = (r.Text.GetStringHeight and r.Text:GetStringHeight()) or 12
-				local sh = sub ~= "" and (((r.Sub.GetStringHeight and r.Sub:GetStringHeight()) or 12) + 3) or 4
-				r:SetHeight(8 + (tonumber(th) or 12) + sh + 6)
 				ShowInLayout(r)
+				if FitReady(r) then readyResized = true end
 				Add(r, "Quest")
 				nShown = i
 				-- the chain button, as on the game's rows (Chain quest view on)
@@ -946,7 +1073,12 @@ function QC.Arrange()
 		end
 		return true
 	end
-	if not showedOrHid and Placed() then return true end
+	local resized = QC.FitRows()
+	resized = resized or readyResized
+	if not showedOrHid and not resized and Placed() then
+		QC.FitLater()
+		return true
+	end
 	local prev
 	for i, s in ipairs(seq) do
 		local f = s.f
@@ -955,7 +1087,25 @@ function QC.Arrange()
 		prev = s.kind
 	end
 	if type(contents.Layout) == "function" then pcall(contents.Layout, contents) end
+	-- layout may have changed the width of the log or its rows: measure once more
+	if QC.FitRows() and type(contents.Layout) == "function" then pcall(contents.Layout, contents) end
+	QC.FitLater()
 	return true
+end
+
+-- newly shown rows can finish laying out after this pass; check once on the next frame
+local fitPending = false
+function QC.FitLater()
+	if fitPending or not (C_Timer and C_Timer.After) then return end
+	fitPending = true
+	C_Timer.After(0, function()
+		fitPending = false
+		Defer("questlog:fit", function()
+			if not mod.enabled or not QC.LogVisible() then return end
+			local c = Contents()
+			if QC.FitRows() and c and type(c.Layout) == "function" then pcall(c.Layout, c) end
+		end)
+	end)
 end
 
 --------------------------------------------------------------------------------

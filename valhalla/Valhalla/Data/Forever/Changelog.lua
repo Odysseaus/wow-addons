@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.143", date = "2026-12-30", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aQuest log|r: rows now grow to fit wrapped quest titles and descriptions, so text no longer overlaps the next quest in the Ready to Turn In section or in the zone sections, with Show Ready to Turn In on or off.",
+	} },
 	{ version = "1.2.142", date = "2026-12-29", heads = { [1] = "Fixed", }, items = {
 		"|cff6e2c0aGold Tracker popup|r: the title bar is inside the bordered frame in both the full and mini views, and dragging it or its grip moves the whole popup. The position is saved per character, and switching views keeps the top-left corner in place. The Start, Stop, close and collapse icons are now textures, so they no longer show as missing-symbol boxes.",
 	} },
