@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.145", date = "2026-12-31", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aItem levels|r: the average item level in the Character window, Gear Tracker's Character Gear and the Inspect window now reads Gear Lvl.",
+	} },
 	{ version = "1.2.144", date = "2026-12-31", heads = { [1] = "Added", }, items = {
 		"|cff6e2c0aItem levels|r: the Character window's item level numbers now also appear beside every item icon in the Gear Tracker (Character Gear, Mockup Builder and Where to Farm) and beside the gear slots of the Inspect window, scaled to the icon size. The average item level is shown in the Character window, in Gear Tracker's Character Gear, and in the Inspect window. New Settings checkboxes for item levels in the Gear Tracker and in the Inspect window (both on by default); the Character window's numbers and average follow its existing checkbox.",
 	} },

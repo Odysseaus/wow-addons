@@ -249,7 +249,7 @@ mod.db.charItemLevel = true
 
 print("== 8. wiring, defaults, version")
 local toc = read("Valhalla.toc")
-ok(toc:find("## Version: 1.2.144", 1, true) ~= nil, "TOC: version 1.2.87")
+ok(toc:find("## Version: 1.2.145", 1, true) ~= nil, "TOC: version 1.2.87")
 ok(toc:find("Objectives\\CharItemLevel.lua", 1, true) ~= nil, "TOC loads Objectives\\CharItemLevel.lua")
 ok(read("Objectives/Objectives.lua"):find("charItemLevel = true", 1, true) ~= nil, "default charItemLevel = true in Objectives.lua")
 local views = read("Investments/Views.lua")
@@ -332,7 +332,7 @@ do
 	ok(C.InspectAverage("target") == 62, "inspect average uses GetInspectItemLevel, floored", C.InspectAverage("target"))
 	PaperDollLevelInfo = PaperDollLevelInfo or New("FontString", CharacterFrame)
 	C.RefreshCharacterAverage()
-	ok(C.charAvg ~= nil and C.charAvg:IsShown() and tostring(C.charAvg.text:GetText()):match("^Avg %d+$") ~= nil, "Character window average badge exists", C.charAvg and C.charAvg.text:GetText())
+	ok(C.charAvg ~= nil and C.charAvg:IsShown() and tostring(C.charAvg.text:GetText()):match("^Gear Lvl %d+$") ~= nil, "Character window average badge exists", C.charAvg and C.charAvg.text:GetText())
 
 	-- inspect
 	local names = { "InspectHeadSlot", "InspectNeckSlot", "InspectShoulderSlot", "InspectBackSlot", "InspectChestSlot", "InspectWristSlot",
@@ -356,7 +356,7 @@ do
 	ok(gp and gp[1] == "RIGHT" and gp[2] == InspectHandsSlot and gp[3] == "LEFT", "inspect hands: number to the left")
 	local mp = C.insp.labels[16] and C.insp.labels[16]._points[1]
 	ok(mp and mp[1] == "BOTTOM" and mp[2] == InspectMainHandSlot and mp[3] == "TOP", "inspect main hand: number above")
-	ok(C.insp.avg and C.insp.avg:IsShown() and C.insp.avg.text:GetText() == "Avg 62", "inspect average under the level", C.insp.avg and C.insp.avg.text:GetText())
+	ok(C.insp.avg and C.insp.avg:IsShown() and C.insp.avg.text:GetText() == "Gear Lvl 62", "inspect average under the level", C.insp.avg and C.insp.avg.text:GetText())
 	C.OnInspectEvent("INSPECT_READY", "Player-B")
 	shownN = 0
 	for _, l in pairs(C.insp.labels) do if l:IsShown() then shownN = shownN + 1 end end
@@ -386,6 +386,20 @@ do
 	ok(not view:find("sb%.ilvl"), "old in-slot Gear Tracker item level labels removed")
 	ok(view:find("modelBox:SetSize(166, 284)", 1, true) ~= nil, "Character Gear model narrowed to 166")
 	ok(read("Gear/Phase2Views.lua"):find("modelBox:SetSize(164, 272)", 1, true) ~= nil, "Mockup Builder model narrowed to 164")
+end
+
+do
+	local host = New("Frame", CharacterFrame)
+	host._w = 166
+	local model = New("Frame", host)
+	C.GearAverage(model, "BOTTOM", model, "BOTTOM", 0, 4)
+	local gb
+	for _, f in ipairs(created) do if f._parent == model and f._kind == "Frame" then gb = f end end
+	ok(gb and gb:IsShown() and gb.text:GetText():match("^Gear Lvl %d+$") ~= nil, "Gear Tracker average reads Gear Lvl", gb and gb.text:GetText())
+	for _, f in pairs({ gb, C.charAvg, C.insp.avg }) do
+		ok(f and f._w >= f.text:GetStringWidth() + 2 * C.PAD_X and f._w < 166, "Gear Lvl badge fits its text and the 166 px model: " .. tostring(f and f.text:GetText()), f and f._w)
+	end
+	ok(not read("Objectives/CharItemLevel.lua"):find('"Avg ', 1, true), "no Avg label remains")
 end
 
 print(("charitemlevel_test: %d passed, %d failed"):format(pass, fail))

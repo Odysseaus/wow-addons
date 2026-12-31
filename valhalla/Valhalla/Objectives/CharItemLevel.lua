@@ -364,9 +364,9 @@ function C.InspectAverage(unit)
 	return C.ComputeAverage(unit)
 end
 
-local function AvgText(v) return "Avg " .. tostring(v) end
+local function AvgText(v) return "Gear Lvl " .. tostring(v) end -- (1.2.145)
 
--- the average badge: same look, a little label "Avg 61"
+-- the average badge: same look, a little label "Gear Lvl 61"; FitBadge widens the badge to the text
 local function PaintAverage(f, v)
 	if not v then f:Hide() return end
 	f.text:SetText(AvgText(v))
