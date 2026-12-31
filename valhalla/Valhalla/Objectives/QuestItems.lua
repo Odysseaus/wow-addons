@@ -4,6 +4,9 @@
 -- (any other key, e.g. a quest key). A class 13 item the table does not know shows "Keep: key", read from the game's own item class.
 -- The list also reads the keyring (Enum.BagIndex.Keyring, -1) and gives its items their own "keyring" count. Role "q" in the
 -- table: Wowhead's search data names that quest as the item's source.
+-- (1.2.147) Q.KeyQuestItems: gold "Keep: needed for <quest>" or "Keep: needed for later quests", with a second
+-- line naming a confirmed replacement NPC. Other items with a Use effect and no known quest: white
+-- "Usable item: no linked quest recorded".
 -- (1.2.85) What a quest item is for, and whether a lingering one still matters.
 -- Data/Forever/QuestItems.lua (generated from Wowhead WoW Forever tooltips) says, per item id, which quest(s) it is
 -- for and its kind. Q.Line(id) turns that, the quest log and the completed-quest flags into one tooltip line:
@@ -415,13 +418,325 @@ function Q.StillNeeded(id, doneQuest, tooltipUse)
 	return nil
 end
 
+--------------------------------------------------------------------------------
+-- (1.2.147) Key quest tools that the generated quest item data does not fully link.
+-- Verified on Wowhead WoW Forever. Each inner group is one step; its variants are alternatives
+-- (faction, class or race versions). Replacement NPCs are listed only when Wowhead confirms them.
+--------------------------------------------------------------------------------
+Q.KeyQuestItems = {
+	[22115] = {
+		name = "Extra-Dimensional Ghost Revealer",
+		source = "https://www.wowhead.com/forever/item=22115",
+		sequential = true,
+		finishedBy = { 8997, 8998 }, -- Back to the Beginning, given by Bodley
+		quests = {
+			{ { id = 8977, name = "Return to Deliana", side = "A" }, { id = 8978, name = "Return to Mokvar", side = "H" } },
+			{ { id = 8929, name = "In Search of Anthion", side = "A" }, { id = 8930, name = "In Search of Anthion", side = "H" } },
+			{ { id = 8946, name = "Proof of Life" } },
+			{ { id = 8947, name = "Anthion's Strange Request" } },
+			{ { id = 8948, name = "Anthion's Old Friend" } },
+			{ { id = 9015, name = "The Challenge" } },
+			{
+				{ id = 8951, name = "Anthion's Parting Words" },
+				{ id = 8952, name = "Anthion's Parting Words" },
+				{ id = 8953, name = "Anthion's Parting Words" },
+				{ id = 8954, name = "Anthion's Parting Words" },
+				{ id = 8955, name = "Anthion's Parting Words" },
+				{ id = 8956, name = "Anthion's Parting Words" },
+				{ id = 8957, name = "Anthion's Parting Words" },
+				{ id = 8958, name = "Anthion's Parting Words" },
+				{ id = 8959, name = "Anthion's Parting Words" },
+				{ id = 9016, name = "Anthion's Parting Words" },
+				{ id = 9017, name = "Anthion's Parting Words" },
+				{ id = 9018, name = "Anthion's Parting Words" },
+				{ id = 9019, name = "Anthion's Parting Words" },
+				{ id = 9020, name = "Anthion's Parting Words" },
+				{ id = 9021, name = "Anthion's Parting Words" },
+				{ id = 9022, name = "Anthion's Parting Words" },
+				{ id = 84179, name = "Anthion's Parting Words" },
+				{ id = 84180, name = "Anthion's Parting Words" },
+				{ id = 84181, name = "Anthion's Parting Words" },
+				{ id = 84182, name = "Anthion's Parting Words" },
+				{ id = 84183, name = "Anthion's Parting Words" },
+				{ id = 84184, name = "Anthion's Parting Words" },
+				{ id = 84186, name = "Anthion's Parting Words" },
+				{ id = 84187, name = "Anthion's Parting Words" },
+				{ id = 84188, name = "Anthion's Parting Words" },
+				{ id = 84189, name = "Anthion's Parting Words" },
+				{ id = 84190, name = "Anthion's Parting Words" },
+				{ id = 84191, name = "Anthion's Parting Words" },
+				{ id = 84192, name = "Anthion's Parting Words" },
+				{ id = 84193, name = "Anthion's Parting Words" },
+				{ id = 84194, name = "Anthion's Parting Words" },
+				{ id = 97413, name = "Anthion's Parting Words" },
+				{ id = 97449, name = "Anthion's Parting Words" },
+			},
+			{ { id = 8960, name = "Bodley's Unfortunate Fate" }, { id = 9032, name = "Bodley's Unfortunate Fate" } },
+			{ { id = 8961, name = "Three Kings of Flame" } },
+			{ { id = 8962, name = "Components of Importance" }, { id = 8963, name = "Components of Importance" }, { id = 8964, name = "Components of Importance" }, { id = 8965, name = "Components of Importance" } },
+			{ { id = 8966, name = "The Left Piece of Lord Valthalak's Amulet" }, { id = 8967, name = "The Left Piece of Lord Valthalak's Amulet" }, { id = 8968, name = "The Left Piece of Lord Valthalak's Amulet" }, { id = 8969, name = "The Left Piece of Lord Valthalak's Amulet" } },
+			{ { id = 8970, name = "I See Alcaz Island In Your Future..." } },
+			{ { id = 8985, name = "More Components of Importance" }, { id = 8986, name = "More Components of Importance" }, { id = 8987, name = "More Components of Importance" }, { id = 8988, name = "More Components of Importance" } },
+			{ { id = 8989, name = "The Right Piece of Lord Valthalak's Amulet" }, { id = 8990, name = "The Right Piece of Lord Valthalak's Amulet" }, { id = 8991, name = "The Right Piece of Lord Valthalak's Amulet" }, { id = 8992, name = "The Right Piece of Lord Valthalak's Amulet" } },
+			{ { id = 8994, name = "Final Preparations" } },
+			{ { id = 8995, name = "Mea Culpa, Lord Valthalak" } },
+			{ { id = 8996, name = "Return to Bodley" } },
+		},
+		replacements = {
+			{ npc = "Mux Manascrambler", zone = "Tanaris", source = "https://www.wowhead.com/forever/item=22115/extra-dimensional-ghost-revealer#comments" },
+		},
+	},
+	[21946] = {
+		name = "Ectoplasmic Distiller",
+		source = "https://www.wowhead.com/forever/item=21946",
+		quests = {
+			{ { id = 8924, name = "Hunting for Ectoplasm" } },
+		},
+	},
+	[5251] = {
+		name = "Phial of Scrying",
+		source = "https://www.wowhead.com/forever/item=5251",
+		quests = {
+			{ { id = 944, name = "The Master's Glaive" } },
+			{ { id = 950, name = "Return to Onu" } },
+		},
+		replacements = {
+			{ npc = "Onu", zone = "Darkshore", source = "https://www.wowhead.com/forever/quest=960" },
+		},
+	},
+	[7667] = {
+		name = "Talvash's Phial of Scrying",
+		source = "https://www.wowhead.com/forever/item=7667",
+		quests = {
+			{ { id = 2200, name = "Back to Uldaman" } },
+			{ { id = 2201, name = "Find the Gems" } },
+		},
+		replacements = {
+			{ npc = "Talvash del Kissel", zone = "Ironforge", source = "https://www.wowhead.com/forever/quest=3375" },
+		},
+	},
+	[6635] = {
+		name = "Earth Sapta",
+		source = "https://www.wowhead.com/forever/item=6635",
+		quests = {
+			{ { id = 1517, name = "Call of Earth", side = "H", class = "SHAMAN" }, { id = 1520, name = "Call of Earth", side = "H", class = "SHAMAN" }, { id = 92467, name = "Call of Earth", side = "H", class = "SHAMAN" }, { id = 94374, name = "Call of Earth", side = "A", class = "SHAMAN" } },
+		},
+		replacements = {
+			{ npc = "Canaga Earthcaller", zone = "Durotar", side = "H", source = "https://www.wowhead.com/forever/quest=1463" },
+		},
+	},
+	[6636] = {
+		name = "Fire Sapta",
+		source = "https://www.wowhead.com/forever/item=6636",
+		quests = {
+			{ { id = 1526, name = "Call of Fire", side = "H", class = "SHAMAN" }, { id = 94467, name = "Call of Fire", side = "A", class = "SHAMAN" } },
+		},
+		replacements = {
+			{ npc = "Telf Joolam", zone = "Durotar", side = "H", source = "https://www.wowhead.com/forever/quest=1464" },
+		},
+	},
+	[18746] = {
+		name = "Divination Scryer",
+		source = "https://www.wowhead.com/forever/item=18746",
+		quests = {
+			{
+				{ id = 7647, name = "Judgment and Redemption", side = "A", class = "PALADIN" },
+				{ id = 97185, name = "Justice and Retribution", side = "H", class = "PALADIN" },
+				{ id = 7668, name = "The Darkreaver Menace", side = "H", class = "SHAMAN" },
+				{ id = 8258, name = "The Darkreaver Menace", side = "H", class = "SHAMAN" },
+				{ id = 97169, name = "The Darkreaver Menace", side = "A", class = "SHAMAN" },
+			},
+		},
+		replacements = {
+			{ npc = "Lord Grayson Shadowbreaker", zone = "Stormwind City", side = "A", class = "PALADIN", source = "https://www.wowhead.com/forever/quest=7666" },
+			{ npc = "Sagorne Creststrider", zone = "Orgrimmar", side = "H", class = "SHAMAN", source = "https://www.wowhead.com/forever/quest=7669" },
+		},
+	},
+	[7297] = {
+		name = "Morbent's Bane",
+		source = "https://www.wowhead.com/forever/item=7297",
+		quests = {
+			{ { id = 325, name = "Armed and Ready" } },
+			{ { id = 55, name = "Morbent Fel" } },
+		},
+	},
+	[10445] = {
+		name = "Drawing Kit",
+		source = "https://www.wowhead.com/forever/item=10445",
+		quests = {
+			{ { id = 3449, name = "Arcane Runes" } },
+			{ { id = 3461, name = "Return to Tymor" } },
+		},
+	},
+	[10515] = {
+		name = "Torch of Retribution",
+		source = "https://www.wowhead.com/forever/item=10515",
+		quests = {
+			{ { id = 3463, name = "Set Them Ablaze!" } },
+		},
+	},
+	[11522] = {
+		name = "Silver Totem of Aquementas",
+		source = "https://www.wowhead.com/forever/item=11522",
+		quests = {
+			{ { id = 3961, name = "Linken's Adventure" } },
+			{ { id = 3962, name = "It's Dangerous to Go Alone" } },
+		},
+	},
+	[13752] = {
+		name = "Soulbound Keepsake",
+		source = "https://www.wowhead.com/forever/item=13752",
+		quests = {
+			{ { id = 5464, name = "Menethil's Gift" } },
+			{ { id = 5465, name = "Soulbound Keepsake" } },
+			{ { id = 5466, name = "The Lich, Ras Frostwhisper" } },
+		},
+	},
+	[14547] = {
+		name = "Hand of Iruxos",
+		source = "https://www.wowhead.com/forever/item=14547",
+		quests = {
+			{ { id = 5581, name = "Portals of the Legion", side = "H" } },
+		},
+	},
+	[18752] = {
+		name = "Exorcism Censer",
+		source = "https://www.wowhead.com/forever/item=18752",
+		quests = {
+			{ { id = 7640, name = "Exorcising Terrordale", side = "A", class = "PALADIN" } },
+			{ { id = 7646, name = "The Divination Scryer", side = "A", class = "PALADIN" } },
+		},
+	},
+	[21986] = {
+		name = "Banner of Provocation",
+		source = "https://www.wowhead.com/forever/item=21986",
+		quests = {
+			{ { id = 9015, name = "The Challenge" } },
+		},
+	},
+	[267079] = {
+		name = "Staff of the Mountain",
+		source = "https://www.wowhead.com/forever/item=267079",
+		quests = {
+			{ { id = 90647, name = "The Staff of the Mountain" } },
+			{ { id = 92169, name = "Paying Back the Pact" } },
+			{ { id = 92833, name = "Ve'han's Fall" } },
+		},
+	},
+	[274795] = {
+		name = "Embroidered Scabbard",
+		source = "https://www.wowhead.com/forever/item=274795",
+		quests = {
+			{ { id = 92102, name = "Praise" }, { id = 93551, name = "Praise" } },
+			{ { id = 93567, name = "Ends Meet" } },
+		},
+	},
+}
+
+Q.NEUTRAL = { 1, 1, 1 }
+Q.SOFT = { 0.75, 0.82, 0.9 }
+
+do
+	local function Player()
+		local side = SafeV(Call(rawget(_G, "UnitFactionGroup"), "player"))
+		if side == "Alliance" then side = "A" elseif side == "Horde" then side = "H" else side = nil end
+		local _, class = Call(rawget(_G, "UnitClass"), "player")
+		class = SafeV(class)
+		return side, class
+	end
+	local function Applies(row, side, class)
+		if row.side and side and row.side ~= side then return false end
+		if row.class and type(class) == "string" and row.class ~= class then return false end
+		return true
+	end
+	local function Replacement(k)
+		local side, class = Player()
+		for _, r in ipairs(k.replacements or {}) do
+			if Applies(r, side, class) then
+				return (L["If lost: ask %s (%s) for a replacement"]):format(r.npc, r.zone)
+			end
+		end
+		return nil
+	end
+	Q.KeyReplacement = function(id)
+		local k = Q.KeyQuestItems[tonumber(id) or -1]
+		return k and Replacement(k) or nil
+	end
+
+	-- gold result while any quest that needs this key item is unfinished; nil once all are done.
+	-- Second value: the last completed quest of the item.
+	function Q.KeyItem(id)
+		id = tonumber(id)
+		local k = id and Q.KeyQuestItems[id]
+		if not k then return nil end
+		local side, class = Player()
+		local groups = {}
+		for i, g in ipairs(k.quests) do
+			local chosen, active, completed, fallback
+			for _, q in ipairs(g) do
+				if Done(q.id) then completed = true end
+			end
+			for _, q in ipairs(g) do
+				if OnQuest(q.id) then active = q break end
+			end
+			for _, q in ipairs(g) do
+				if Applies(q, side, class) then chosen = chosen or q end
+			end
+			local q = active or chosen
+			if q then
+				groups[#groups + 1] = { q = q, active = active ~= nil, done = not active and completed or false }
+			end
+		end
+		if k.sequential then
+			local later = false
+			for i = #groups, 1, -1 do
+				local g = groups[i]
+				if g.done then later = true
+				elseif later and not g.active then g.done = true end
+			end
+			-- follow-up quests obtained from the last ghost also mean the player has finished with it
+			for _, qid in ipairs(k.finishedBy or {}) do
+				if Done(qid) then
+					for _, g in ipairs(groups) do if not g.active then g.done = true end end
+				end
+			end
+		end
+
+		local open, names, count, last = {}, {}, 0, nil
+		for _, g in ipairs(groups) do
+			if g.done then last = g.q
+			else
+				open[#open + 1] = g
+				if not names[g.q.name] then names[g.q.name] = true count = count + 1 end
+			end
+		end
+		if #open == 0 then return nil, last end
+
+		local pick = open[1]
+		for _, g in ipairs(open) do if g.active then pick = g break end end
+		local title = RealTitle(StillIndex(), pick.q.id) or pick.q.name
+		local text
+		if count == 1 then text = (L["Keep: needed for %s"]):format(title)
+		else text = L["Keep: needed for later quests"] end
+		return Result("still", text, Q.GOLD, {
+			questID = pick.q.id, reason = "keyquest",
+			second = Replacement(k),
+		}), last
+	end
+
+	function Q.HasUse(id, tooltipUse)
+		if not tooltipUse and Q.tooltipContext and Q.tooltipContext.id == tonumber(id) then tooltipUse = Q.tooltipContext.use end
+		return ItemUse(id, tooltipUse)
+	end
+end
+
 local function DoneResult(id, qid)
 	return Q.StillNeeded(id, qid) or Result("done", (L["Quest done: %s"]):format(Q.QuestName(qid)), GREY, { questID = qid })
 end
 
 -- the verdict for an item id: { key, text, r, g, b, quests } or nil (no line).
 -- isQuestItem: the bag slot says it is a quest item (nil when unknown)
-function Q.Verdict(id, isQuestItem)
+local function BaseVerdict(id, isQuestItem)
 	id = tonumber(id)
 	if not id then return nil end
 	local e = Q.Entry(id)
@@ -500,6 +815,58 @@ function Q.Verdict(id, isQuestItem)
 	return Result("none", L["No quest found"], GREY)
 end
 
+-- (1.2.147) Final adjustment shared by the bundled verdict and the tooltip's early paths.
+function Q.AdjustUseResult(id, v, isQuestItem)
+	id = tonumber(id)
+	if not id then return v end
+	local k = Q.KeyQuestItems[id]
+	local hasUse, desc = Q.HasUse(id)
+	if k then
+		local keep, last = Q.KeyItem(id)
+		if keep then return keep end
+		if last and (not v or v.key == "none" or v.key == "lore" or v.key == "unclear") then
+			local still = Q.StillNeeded(id, last.id)
+			if still then return still end
+			local title = RealTitle(StillIndex(), last.id) or last.name
+			return Result("done", (L["Quest done: %s"]):format(title), GREY, { questID = last.id })
+		end
+		return v
+	end
+	if not v then return v end
+	local quest = isQuestItem or Q.IsQuestClass(id)
+	local e = Q.Entry(id)
+	if e and (e.kind == "n" or e.kind == "c" or e.kind == "p") then quest = true end
+	if v.key == "none" or v.key == "lore" or v.key == "unclear" then
+		-- an item missing from the table may still be named in a quest's requirements or start a quest
+		if hasUse or quest then
+			local still = Q.StillNeeded(id)
+			if still and (still.reason == "quest" or still.reason == "start" or still.reason == "combine") and (hasUse or not e) then
+				if still.reason == "combine" and hasUse then return still end
+				if still.questID then
+					local title = RealTitle(StillIndex(), still.questID)
+					if title then
+						return Result("still", (L["Keep: needed for %s"]):format(title), Q.GOLD, { questID = still.questID, reason = still.reason })
+					end
+				end
+			end
+		end
+		if hasUse then
+			return Result("usable", L["Usable item: no linked quest recorded"], Q.NEUTRAL, { reason = "use" })
+		end
+	elseif v.key == "done" and hasUse then
+		return Q.StillNeeded(id, v.questID) or v
+	end
+	return v
+end
+
+function Q.Verdict(id, isQuestItem)
+	id = tonumber(id)
+	if not id then return nil end
+	local keep = Q.KeyItem(id)
+	if keep then return keep end
+	return Q.AdjustUseResult(id, BaseVerdict(id, isQuestItem), isQuestItem)
+end
+
 function Q.Line(id, isQuestItem)
 	local v = Q.Verdict(id, isQuestItem)
 	if not v then return nil end
@@ -522,7 +889,7 @@ end
 --------------------------------------------------------------------------------
 -- The list: quest items (and faction/event/key tokens) in this character's bags, bank and keyring
 --------------------------------------------------------------------------------
-Q.RANK = { need = 1, still = 2, keep = 2, turnin = 3, event = 3, done = 4, deprecated = 5, lore = 6, unclear = 7, none = 8 }
+Q.RANK = { need = 1, still = 2, keep = 2, usable = 3, turnin = 3, event = 3, done = 4, deprecated = 5, lore = 6, unclear = 7, none = 8 }
 
 local function ItemName(id)
 	local I = rawget(_G, "C_Item")

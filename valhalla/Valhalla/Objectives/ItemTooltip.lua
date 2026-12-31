@@ -360,7 +360,7 @@ function T.BagSlot(tip, data)
 	return bag, slot, src
 end
 
-function T.Line(id, bag, slot, itemName)
+local function BaseLine(id, bag, slot, itemName)
 	if not T.On() then Note("setting_off") return end
 	id = tonumber(id)
 	if tracing then
@@ -430,6 +430,57 @@ function T.Line(id, bag, slot, itemName)
 	end
 	Note((bag == nil and slot == nil) and "no_match_no_bag" or "no_match")
 	return
+end
+
+-- (1.2.147) Key quest items take priority over the quest log's early returns.
+-- Returns the line and its color, then an optional second line (replacement NPC) and its color.
+function T.Line(id, bag, slot, itemName)
+	local QI = mod.QuestItems
+	local nid = tonumber(id)
+	if nid and QI and QI.KeyItem and T.On() and QI.KeyQuestItems[nid] then
+		local keep = QI.KeyItem(nid)
+		if keep then
+			Note("key_quest_item", keep.text)
+			if keep.second then
+				local c = QI.SOFT
+				return keep.text, keep.r, keep.g, keep.b, keep.second, c[1], c[2], c[3]
+			end
+			return keep.text, keep.r, keep.g, keep.b
+		end
+		local text, r, g, b = BaseLine(id, bag, slot, itemName)
+		if not text or text == L["No quest found"] or text == L["Readable, no quest found"] or text == L["Quest unclear (name shared)"] then
+			local v = QI.AdjustUseResult(nid, nil)
+			if v then return v.text, v.r, v.g, v.b end
+		end
+		return text, r, g, b
+	end
+
+	local text, r, g, b = BaseLine(id, bag, slot, itemName)
+	if nid and QI and QI.AdjustUseResult then
+		local grey = r == GREY_R and g == GREY_G and b == GREY_B
+		if grey then
+			local isQuestItem = QuestInfo(bag, slot)
+			local key
+			if text == L["No quest found"] or text == L["Readable, no quest found"] or text == L["Quest unclear (name shared)"] then
+				key = "none"
+			else
+				key = "done"
+			end
+			local v = QI.AdjustUseResult(nid, { key = key, text = text, r = r, g = g, b = b }, isQuestItem)
+			if v then return v.text, v.r, v.g, v.b end
+		elseif not text then
+			-- the bundled table may already have decided; catch a quest item flagged only by its bag slot
+			local isQuestItem = bag ~= nil and select(1, QuestInfo(bag, slot)) or false
+			if isQuestItem and QI.HasUse(nid) then
+				local _, questID = QuestInfo(bag, slot)
+				if not questID and not QI.Entry(nid) then
+					local v = QI.AdjustUseResult(nid, { key = "none", text = L["No quest found"], r = GREY_R, g = GREY_G, b = GREY_B }, true)
+					if v then return v.text, v.r, v.g, v.b end
+				end
+			end
+		end
+	end
+	return text, r, g, b
 end
 
 
@@ -603,7 +654,7 @@ function T.OnItem(tip, data)
 			end
 		end
 		tracing = rec
-		local ok, text, r, g, b = pcall(T.Line, id, bag, slot, itemName)
+		local ok, text, r, g, b, second, sr, sg, sb = pcall(T.Line, id, bag, slot, itemName)
 		if QI then QI.tooltipContext = nil end
 		tracing = nil
 		if not ok then
@@ -622,7 +673,7 @@ function T.OnItem(tip, data)
 		end
 		rec.line, rec.color = text, { r, g, b }
 		rec.reason = rec.reason or "line_ready"
-		pending[tip] = { text = text, r = r, g = g, b = b, added = false, rec = rec }
+		pending[tip] = { text = text, r = r, g = g, b = b, second = second, sr = sr, sg = sg, sb = sb, added = false, rec = rec }
 		TraceWhy()
 		Remember(rec)
 	end
@@ -651,6 +702,10 @@ function T.Flush(tip)
 			Call(tip.AddLine, tip, p.text, p.r, p.g, p.b, true)
 		else
 			Call(tip.AddLine, tip, p.text, p.r, p.g, p.b)
+		end
+		if p.second then
+			Call(tip.AddLine, tip, p.second, p.sr, p.sg, p.sb, #p.second > 60 and true or false)
+			if rec then rec.secondLine = p.second end
 		end
 		Mark("added")
 	else

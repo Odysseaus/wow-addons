@@ -502,7 +502,7 @@ function K.Diag()
 	local t = K.DB()
 	local d = {
 		at = date and date("%Y-%m-%d %H:%M:%S") or nil,
-		version = "1.2.146",
+		version = "1.2.147",
 		mini = t.mini and true or false,
 		state = t.state,
 		elapsed = K.Elapsed(),

@@ -247,7 +247,7 @@ print("== 9. wiring")
 local toc = read("Valhalla.toc")
 local a, b, c = toc:find("Data\\Forever\\QuestItems.lua", 1, true), toc:find("Objectives\\QuestItems.lua", 1, true), toc:find("Objectives\\ItemTooltip.lua", 1, true)
 ok(a and b and c and b < c, "TOC: the data file and QuestItems.lua load, QuestItems before ItemTooltip")
-ok(toc:find("## Version: 1.2.146", 1, true), "TOC: version 1.2.85")
+ok(toc:find("## Version: 1.2.147", 1, true), "TOC: version 1.2.85")
 local init = read("Init.lua")
 ok(init:find('objWord == "questitems"', 1, true) and init:find("QI.Toggle", 1, true), "Init: /valhalla questitems toggles the list")
 local views = read("Investments/Views.lua")
@@ -416,6 +416,250 @@ do
 	ok(starts > 0, "real quest-starting items checked", starts)
 
 	C_QuestLog, C_Item, C_Spell, C_Container = oldLog, oldItem, oldSpell, oldContainer
+end
+
+
+print("== (1.2.147) key quest items needed for later quests")
+do
+	local rns = { L = ns.L }
+	local rmod = { db = { questItemTooltip = true } }
+	function rns:GetModule() return rmod end
+	function rns.RegisterEvent() end
+	local oldTip, oldLog, oldItem, oldSpell, oldContainer = GameTooltip, C_QuestLog, C_Item, C_Spell, C_Container
+	local oldFaction, oldClass = UnitFactionGroup, UnitClass
+	local lines = {}
+	local tip = {
+		AddLine = function(_, text, r, g, b) lines[#lines + 1] = { text = text, r = r, g = g, b = b } end,
+		IsForbidden = function() return false end,
+		HookScript = function() end,
+		IsShown = function() return true end,
+		Show = function() end,
+		NumLines = function() return #lines end,
+		GetName = function() return "GameTooltip" end,
+	}
+	GameTooltip = tip
+	for _, f in ipairs({ "Data/Forever/QuestItems.lua", "Data/Forever/QuestChains.lua", "Data/Forever/QuestDetails.lua", "Objectives/QuestItems.lua", "Objectives/ItemTooltip.lua" }) do
+		assert(loadfile(root .. f))("Valhalla", rns)
+	end
+	local R, RT = rmod.QuestItems, rmod.ItemTooltip
+	local done, inlog, log = {}, {}, {}
+	local faction, class, itemClass, bagInfo = "Alliance", "MAGE", 12, nil
+	local uses = {}
+	UnitFactionGroup = function() return faction end
+	UnitClass = function() return class, class end
+	C_QuestLog = {
+		GetNumQuestLogEntries = function() return #log end,
+		GetInfo = function(i) return log[i] end,
+		GetTitleForQuestID = function() return nil end,
+		IsOnQuest = function(id) return inlog[id] and true or false end,
+		IsQuestFlaggedCompleted = function(id) return done[id] and true or false end,
+		IsRepeatableQuest = function() return false end,
+		GetQuestObjectives = function() return {} end,
+	}
+	local unknown = 987654321
+	local function Name(id)
+		local k = R.KeyQuestItems[id]
+		if k then return k.name end
+		if id == unknown then return "Zyxwv Unknown Testing Item" end
+		return nil
+	end
+	C_Item = {
+		GetItemInfoInstant = function(id) return id, "x", "y", "z", 1, itemClass end,
+		GetItemInfo = function(id) return Name(id) end,
+		GetItemSpell = function(id) if uses[id] then return "Use", id end end,
+	}
+	C_Spell = { GetSpellDescription = function(id) return uses[id] end }
+	C_Container = { GetContainerItemQuestInfo = function() return bagInfo end }
+	uses[22115] = "Allows wielder to see ghosts of the recently deceased."
+	local replacement = "If lost: ask Mux Manascrambler (Tanaris) for a replacement"
+
+	local function IsGold(text, r, g, b, expected)
+		return text == expected and r == 1 and g == 0.82 and b == 0
+	end
+	local function Grey(r, g, b) return r == 0.5 and g == 0.5 and b == 0.5 end
+	local function Refresh()
+		if RT.Rebuild then RT.Rebuild() end
+		if RT.OnQuestLogUpdate then RT.OnQuestLogUpdate() end
+	end
+
+	local k = R.KeyQuestItems[22115]
+	ok(k and k.name == "Extra-Dimensional Ghost Revealer", "147: Ghost Revealer 22115 is in the key item table")
+	local t, r, g, b, second, sr, sg, sb = RT.Line(22115)
+	ok(IsGold(t, r, g, b, "Keep: needed for later quests"), "147: Ghost Revealer shows gold Keep for later quests", t)
+	ok(second == replacement and sr == 0.75 and sg == 0.82 and sb == 0.9, "147: Ghost Revealer shows its replacement NPC in soft blue-grey", second)
+
+	-- the screenshot case: a quest item in the bags with no recorded quest
+	bagInfo = { isQuestItem = true, isActive = false }
+	t, r, g, b = RT.Line(22115, 0, 1)
+	ok(IsGold(t, r, g, b, "Keep: needed for later quests"), "147: Ghost Revealer in bags is not grey No quest found", t)
+
+	lines = {}
+	RT.OnItem(tip, { id = 22115, lines = { { leftText = "Extra-Dimensional Ghost Revealer" }, { leftText = "Use: Allows wielder to see ghosts of the recently deceased." } } })
+	RT.Flush(tip)
+	ok(#lines == 2 and IsGold(lines[1].text, lines[1].r, lines[1].g, lines[1].b, "Keep: needed for later quests"),
+		"147: rendered Ghost Revealer tooltip has two lines, the first gold", #lines .. " " .. tostring(lines[1] and lines[1].text))
+	ok(lines[2] and lines[2].text == replacement and lines[2].r == 0.75 and lines[2].g == 0.82 and lines[2].b == 0.9,
+		"147: rendered second line names Mux Manascrambler", lines[2] and lines[2].text)
+	RT.Flush(tip)
+	ok(#lines == 2, "147: flushing twice does not duplicate the lines", #lines)
+
+	-- an earlier quest finished, as reported by the bag slot
+	done = { [8977] = true, [8929] = true }
+	bagInfo = { isQuestItem = true, questID = 8929, isActive = false }
+	t, r, g, b = RT.Line(22115, 0, 1)
+	ok(IsGold(t, r, g, b, "Keep: needed for later quests"), "147: Ghost Revealer stays gold after In Search of Anthion", t)
+
+	-- active quest still shows the keep line and the replacement
+	inlog = { [8960] = true }
+	log = { { questID = 8960, title = "Bodley's Unfortunate Fate" } }
+	Refresh()
+	bagInfo = { isQuestItem = true, questID = 8960, isActive = true }
+	t, r, g, b, second = RT.Line(22115, 0, 1)
+	ok(IsGold(t, r, g, b, "Keep: needed for later quests") and second == replacement, "147: Ghost Revealer with an active quest keeps both lines", t)
+	inlog, log, bagInfo = {}, {}, nil
+	Refresh()
+
+	-- only the last step remains
+	done = {}
+	for i, group in ipairs(k.quests) do
+		if group[1].id ~= 8996 then done[group[1].id] = true end
+	end
+	t, r, g, b = RT.Line(22115)
+	ok(IsGold(t, r, g, b, "Keep: needed for Return to Bodley"), "147: one remaining quest is named", t)
+
+	-- Horde alternative versions complete the same steps
+	faction = "Horde"
+	done = { [8996] = true }
+	t, r, g, b, second = RT.Line(22115)
+	ok(R.KeyItem(22115) == nil and second == nil, "147: Ghost Revealer stops showing Keep after the last ghost quest", t)
+	done = { [8978] = true, [8930] = true }
+	t, r, g, b = RT.Line(22115)
+	ok(IsGold(t, r, g, b, "Keep: needed for later quests"), "147: Horde Ghost Revealer stays gold while later quests remain", t)
+
+	-- every table row is sourced; before completion no path returns grey
+	faction, class = "Alliance", "SHAMAN"
+	local ids = {}
+	for id in pairs(R.KeyQuestItems) do ids[#ids + 1] = id end
+	table.sort(ids)
+	ok(#ids >= 10, "147: key item table has the other reusable quest tools", #ids)
+	for _, id in ipairs(ids) do
+		local row = R.KeyQuestItems[id]
+		local sourced = type(row.source) == "string" and row.source:find("^https://www%.wowhead%.com/forever/") ~= nil and #row.quests > 0
+		for _, rp in ipairs(row.replacements or {}) do
+			if not (rp.npc and rp.zone and rp.source and rp.source:find("^https://www%.wowhead%.com/forever/")) then sourced = false end
+		end
+		ok(sourced, "147: " .. id .. " " .. tostring(row.name) .. " has Wowhead Forever sources")
+		for _, f in ipairs({ "Alliance", "Horde" }) do
+			for _, c in ipairs({ "SHAMAN", "PALADIN" }) do
+				faction, class = f, c
+				done = {}
+				local applicable = 0
+				for _, group in ipairs(row.quests) do
+					for _, q in ipairs(group) do
+						if (not q.side or q.side == (f == "Alliance" and "A" or "H")) and (not q.class or q.class == c) then
+							applicable = applicable + 1
+							break
+						end
+					end
+				end
+				if applicable > 0 then
+					local bad
+					for step = 0, #row.quests - 1 do
+						if step > 0 then
+							for _, q in ipairs(row.quests[step]) do done[q.id] = true end
+						end
+						local keep = R.KeyItem(id)
+						if keep then
+							bagInfo = { isQuestItem = true, isActive = false }
+							local bt, br, bg, bb = RT.Line(id, 0, 1)
+							local v = R.Verdict(id, true)
+							if not bt or Grey(br, bg, bb) or not v or v.r ~= 1 or v.g ~= 0.82 or v.b ~= 0 then bad = tostring(bt) end
+							if step > 0 then
+								bagInfo = { isQuestItem = true, questID = row.quests[step][1].id, isActive = false }
+								bt, br, bg, bb = RT.Line(id, 0, 1)
+								if not bt or Grey(br, bg, bb) then bad = tostring(bt) end
+							end
+						end
+					end
+					ok(not bad, "147: " .. row.name .. " never grey before its quests are done (" .. f .. " " .. c .. ")", bad)
+					for _, group in ipairs(row.quests) do for _, q in ipairs(group) do done[q.id] = true end end
+					ok(R.KeyItem(id) == nil, "147: " .. row.name .. " no longer pending when every quest is done (" .. f .. " " .. c .. ")")
+				end
+			end
+		end
+	end
+	bagInfo = nil
+
+	-- replacement lines are limited to the faction and class that can use them
+	done = {}
+	faction, class = "Horde", "SHAMAN"
+	t, r, g, b, second = RT.Line(6635)
+	ok(IsGold(t, r, g, b, "Keep: needed for Call of Earth") and second == "If lost: ask Canaga Earthcaller (Durotar) for a replacement",
+		"147: Earth Sapta names Call of Earth and Canaga Earthcaller", tostring(t) .. " / " .. tostring(second))
+	faction = "Alliance"
+	t, r, g, b, second = RT.Line(6635)
+	ok(IsGold(t, r, g, b, "Keep: needed for Call of Earth") and second == nil, "147: no unverified replacement line for Alliance Earth Sapta", tostring(t) .. " / " .. tostring(second))
+	t, r, g, b, second = RT.Line(7667)
+	ok(second == "If lost: ask Talvash del Kissel (Ironforge) for a replacement", "147: Talvash's Phial replacement quest NPC", second)
+
+	-- completed key item without a Use effect: Quest done, not No quest found
+	faction, class = "Alliance", "MAGE"
+	done = { [8924] = true }
+	t, r, g, b, second = RT.Line(21946)
+	ok(t == "Quest done: Hunting for Ectoplasm" and Grey(r, g, b) and second == nil, "147: completed key item without another use shows Quest done", t)
+	uses[21946] = "Places Ectoplasmic Distiller on the ground."
+	t = RT.Line(21946)
+	ok(t == "Still needed: places Ectoplasmic Distiller on the ground", "147: completed usable key item keeps the Still needed line", t)
+
+	-- generic items with a Use effect
+	done = {}
+	uses[unknown] = "Does something unusual."
+	bagInfo = { isQuestItem = true, isActive = false }
+	t, r, g, b, second = RT.Line(unknown, 0, 1)
+	ok(t == "Usable item: no linked quest recorded" and r == 1 and g == 1 and b == 1 and second == nil,
+		"147: unknown usable quest item gets neutral white wording", t)
+	itemClass = 15
+	bagInfo = nil
+	t = RT.Line(unknown)
+	ok(t == nil, "147: ordinary usable items still get no quest line", t)
+
+	-- Use text only on the tooltip itself
+	uses[unknown] = nil
+	itemClass = 12
+	lines = {}
+	RT.OnItem(tip, { id = unknown, lines = { { leftText = "Use: Does something unusual." } } })
+	RT.Flush(tip)
+	ok(#lines == 1 and lines[1].text == "Usable item: no linked quest recorded" and lines[1].r == 1 and lines[1].g == 1 and lines[1].b == 1,
+		"147: Use text read from the tooltip is enough for the neutral line", lines[1] and lines[1].text)
+	t, r, g, b = RT.Line(unknown)
+	ok(t == "No quest found" and Grey(r, g, b), "147: unknown quest item without a Use effect is unchanged", t)
+
+	-- generic quest item: its bag quest is done, but another known quest needs it
+	local generic = 11522
+	local saved = R.KeyQuestItems[generic]
+	R.KeyQuestItems[generic] = nil
+	uses[generic] = "Dispels Blazerunner's Aura."
+	done = { [4005] = true }
+	bagInfo = { isQuestItem = true, questID = 4005, isActive = false }
+	-- use the item's real name for the requirement-name lookup
+	local originalName = C_Item.GetItemInfo
+	C_Item.GetItemInfo = function(id) if id == generic then return "Silver Totem of Aquementas" end return originalName(id) end
+	t, r, g, b = RT.Line(generic, 0, 1)
+	ok(t and not Grey(r, g, b) and t:find("Quest done", 1, true) == nil, "147: generic usable quest item with a later quest is not grey", t)
+	done = { [3961] = true, [3962] = true, [4005] = true }
+	uses[generic] = nil
+	t, r, g, b = RT.Line(generic, 0, 1)
+	ok(t and t:find("Quest done", 1, true) and Grey(r, g, b), "147: generic item becomes grey Quest done after every quest is done", t)
+	R.KeyQuestItems[generic] = saved
+
+	-- setting off hides both lines
+	rmod.db.questItemTooltip = false
+	t, r, g, b, second = RT.Line(22115)
+	ok(t == nil and second == nil, "147: tooltip setting off hides key item lines", t)
+	rmod.db.questItemTooltip = true
+
+	GameTooltip, C_QuestLog, C_Item, C_Spell, C_Container = oldTip, oldLog, oldItem, oldSpell, oldContainer
+	UnitFactionGroup, UnitClass = oldFaction, oldClass
 end
 
 print(("questitems_test: %d passed, %d failed"):format(pass, fail))

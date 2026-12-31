@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.147", date = "2026-12-31", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aQuest item tooltips|r: the Extra-Dimensional Ghost Revealer and other key quest tools now show a gold Keep line while later quests need them, and name the NPC who can replace a lost one when that is known. Other usable items with no linked quest show a white line instead of grey.",
+	} },
 	{ version = "1.2.146", date = "2026-12-31", heads = { [1] = "Fixed", }, items = {
 		"|cff6e2c0aQuest item tooltips|r: an item whose quest is done but that can still be used or combined, or is needed for another quest, now shows a gold Still needed line. The grey Quest done line only appears when the item has no remaining use.",
 	} },
