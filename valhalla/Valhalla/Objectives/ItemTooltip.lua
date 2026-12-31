@@ -312,6 +312,9 @@ local function FromCited(id)
 		return TurnInLine((repeatable.name or (first and first.name)) or Title(repeatable.questID), true)
 	end
 	if first and Finished(first.questID) then
+		local QI = mod.QuestItems
+		local still = QI and QI.StillNeeded and QI.StillNeeded(id, first.questID)
+		if still then return still.text, still.r, still.g, still.b end
 		return (L["Quest done: %s"]):format(first.name or Title(first.questID) or "?"), GREY_R, GREY_G, GREY_B
 	end
 	return
@@ -388,6 +391,12 @@ function T.Line(id, bag, slot, itemName)
 	end
 	if questID and Finished(questID) then
 		Note("quest_finished", tostring(questID))
+		local QI = mod.QuestItems
+		local still = QI and QI.StillNeeded and QI.StillNeeded(id, questID)
+		if still then
+			Note("still_needed", still.text)
+			return still.text, still.r, still.g, still.b
+		end
 		local qname = Title(questID)
 		return qname and (L["Quest done: %s"]):format(qname) or L["Quest done"], GREY_R, GREY_G, GREY_B
 	end
@@ -581,8 +590,21 @@ function T.OnItem(tip, data)
 			Hold()
 			return
 		end
+		-- (1.2.146) the Use line already on this tooltip, in case the spell description is not available
+		local QI = mod.QuestItems
+		if QI and type(data) == "table" and type(data.lines) == "table" then
+			for _, line in ipairs(data.lines) do
+				local lt = type(line) == "table" and line.leftText or nil
+				if ns.Safe and ns.Safe.Value then lt = ns.Safe.Value(lt) end
+				if type(lt) == "string" and lt:find("^Use:%s*") then
+					QI.tooltipContext = { id = tonumber(id), use = lt }
+					break
+				end
+			end
+		end
 		tracing = rec
 		local ok, text, r, g, b = pcall(T.Line, id, bag, slot, itemName)
+		if QI then QI.tooltipContext = nil end
 		tracing = nil
 		if not ok then
 			rec.reason, rec.error = "line_error", tostring(text)
@@ -625,7 +647,11 @@ function T.Flush(tip)
 	if p.added then Mark("already_added") return end
 	p.added = true
 	if tip.AddLine then
-		Call(tip.AddLine, tip, p.text, p.r, p.g, p.b)
+		if p.r == 1 and p.g == 0.82 and p.b == 0 and #p.text > 60 then
+			Call(tip.AddLine, tip, p.text, p.r, p.g, p.b, true)
+		else
+			Call(tip.AddLine, tip, p.text, p.r, p.g, p.b)
+		end
 		Mark("added")
 	else
 		Mark("no_AddLine")

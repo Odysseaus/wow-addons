@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.146", date = "2026-12-31", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aQuest item tooltips|r: an item whose quest is done but that can still be used or combined, or is needed for another quest, now shows a gold Still needed line. The grey Quest done line only appears when the item has no remaining use.",
+	} },
 	{ version = "1.2.145", date = "2026-12-31", heads = { [1] = "Changed", }, items = {
 		"|cff6e2c0aItem levels|r: the average item level in the Character window, Gear Tracker's Character Gear and the Inspect window now reads Gear Lvl.",
 	} },

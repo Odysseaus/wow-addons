@@ -105,7 +105,7 @@ v = V(15)
 ok(v and v.text == "Keep: Eta (not done)", "objective + starter: Keep for the objective quest", v and v.text)
 completed[700] = true
 v = V(15)
-ok(v == nil, "objective done, only the starter quest left: no line", v and v.text)
+ok(v and v.key == "still" and v.text == "Still needed: starts Eta Begins" and Col(v, Q.GOLD), "objective done, only the starter quest left: gold Still needed", v and v.text)
 completed[700] = nil
 v = V(9)
 ok(v and v.text == "Keep: Gamma Mention (not done)", "a quest that only names the item is used when it is the only one", v and v.text)
@@ -247,7 +247,7 @@ print("== 9. wiring")
 local toc = read("Valhalla.toc")
 local a, b, c = toc:find("Data\\Forever\\QuestItems.lua", 1, true), toc:find("Objectives\\QuestItems.lua", 1, true), toc:find("Objectives\\ItemTooltip.lua", 1, true)
 ok(a and b and c and b < c, "TOC: the data file and QuestItems.lua load, QuestItems before ItemTooltip")
-ok(toc:find("## Version: 1.2.145", 1, true), "TOC: version 1.2.85")
+ok(toc:find("## Version: 1.2.146", 1, true), "TOC: version 1.2.85")
 local init = read("Init.lua")
 ok(init:find('objWord == "questitems"', 1, true) and init:find("QI.Toggle", 1, true), "Init: /valhalla questitems toggles the list")
 local views = read("Investments/Views.lua")
@@ -259,6 +259,163 @@ local qsrc = read("Objectives/QuestItems.lua")
 ok(qsrc:find("pcall", 1, true) and not qsrc:find("AddLine", 1, true), "QuestItems.lua: game reads in pcall, no tooltip writes")
 for _, api in ipairs({ "IsOnQuest", "IsQuestFlaggedCompleted", "IsRepeatableQuest", "GetTitleForQuestID", "GetItemInfoInstant" }) do
 	ok(qsrc:find(api, 1, true), "uses " .. api)
+end
+
+
+print("== (1.2.146) gold Still needed, with Valhalla's bundled quest and chain data")
+do
+	local rns = { L = ns.L }
+	local rmod = { db = { questItemTooltip = true } }
+	function rns:GetModule() return rmod end
+	function rns.RegisterEvent() end
+	for _, f in ipairs({ "Data/Forever/QuestItems.lua", "Data/Forever/QuestChains.lua", "Data/Forever/QuestDetails.lua", "Objectives/QuestItems.lua", "Objectives/ItemTooltip.lua" }) do
+		assert(loadfile(root .. f))("Valhalla", rns)
+	end
+	local R, RT = rmod.QuestItems, rmod.ItemTooltip
+	local done, inlog = {}, {}
+	local recomb = "Recombines the left, right and top pieces of Lord Valthalak's Amulet into one whole."
+	-- Wowhead WoW Forever names and Use lines
+	local data = {
+		[21984] = { "Left Piece of Lord Valthalak's Amulet", recomb },
+		[22046] = { "Right Piece of Lord Valthalak's Amulet", recomb },
+		[22047] = { "Top Piece of Lord Valthalak's Amulet", recomb },
+		[22048] = { "Lord Valthalak's Amulet", "Target Lord Valthalak's corpse to instill his spirit from the amulet." },
+		[11147] = { "Samophlange Manual Cover", "Join the cover and 5 pages to create the Samophlange Manual." },
+		[11148] = { "Samophlange Manual Page", "Join the cover and 5 pages to create the Samophlange Manual." },
+		[12722] = { "Good Luck Other-Half-Charm", "Combine the Good Luck Half-Charm with the Good Luck Other-Half-Charm." },
+		[12886] = { "Pamela's Doll's Head", "Attach the pieces into a whole." },
+		[12887] = { "Pamela's Doll's Left Side", "Attach the pieces into a whole." },
+		[12888] = { "Pamela's Doll's Right Side", "Attach the pieces into a whole." },
+		[15883] = { "Half Pendant of Aquatic Agility", "Combine with the Half Pendant of Aquatic Endurance to form the Pendant of the Sea Lion." },
+		[221256] = { "Right Arm of the Obliterator", "Combine with 4 other pieces to rebuild Iodax." },
+		[21987] = { "Incendicite of Incendius" },
+		[9240] = { "Mallet of Zul'Farrak" },
+	}
+	local oldLog, oldItem, oldSpell, oldContainer = C_QuestLog, C_Item, C_Spell, C_Container
+	C_QuestLog = {
+		GetNumQuestLogEntries = function() return 0 end,
+		GetInfo = function() end,
+		GetTitleForQuestID = function() return nil end,
+		IsOnQuest = function(id) return inlog[id] and true or false end,
+		IsQuestFlaggedCompleted = function(id) return done[id] and true or false end,
+		IsRepeatableQuest = function() return false end,
+		GetQuestObjectives = function() return {} end,
+	}
+	local noDesc = false
+	C_Item = {
+		GetItemInfoInstant = function(id) return id, "x", "y", "z", 1, 12 end,
+		GetItemInfo = function(id) return data[id] and data[id][1] or nil end,
+		GetItemSpell = function(id) if data[id] and data[id][2] then return "Use " .. id, id end end,
+	}
+	C_Spell = { GetSpellDescription = function(id) if noDesc then return nil end return data[id] and data[id][2] or nil end }
+	local bagQuest
+	C_Container = { GetContainerItemQuestInfo = function() return { isQuestItem = true, questID = bagQuest, isActive = false } end }
+
+	local function Complete(id)
+		local e = R.Entry(id)
+		for _, q in ipairs(e and e.quests or {}) do done[q.id] = true end
+	end
+	local function Gold(v)
+		return v and v.key == "still" and v.r == 1 and v.g == 0.82 and v.b == 0
+	end
+	local function Check(id, expected, label)
+		local v = R.Verdict(id)
+		ok(Gold(v) and v.text == expected, label .. ": " .. expected, v and v.text)
+	end
+
+	-- Left piece: only Isalien's variant (8967) completed, as a bag item whose quest is finished
+	done = { [8967] = true }
+	bagQuest = 8967
+	local t, tr, tg, tb = RT.Line(21984, 0, 1)
+	ok(t == "Still needed: combine with the right and top pieces" and tr == 1 and tg == 0.82 and tb == 0,
+		"Left Piece 21984, bag quest 8967 done: gold combine line", t)
+	done = {}
+	Complete(21984)
+	Check(21984, "Still needed: combine with the right and top pieces", "Left Piece 21984, all variants done")
+	t = RT.Line(21984)
+	ok(t == "Still needed: combine with the right and top pieces", "Left Piece 21984: tooltip from the table", t)
+
+	Complete(22046)
+	Check(22046, "Still needed: combine with the left and top pieces", "Right Piece 22046")
+	Complete(22047)
+	Check(22047, "Still needed: combine with the left and right pieces", "Top Piece 22047")
+	bagQuest = 8989
+	t, tr, tg, tb = RT.Line(22048, 0, 1)
+	ok(t == "Still needed for: Mea Culpa, Lord Valthalak" and tr == 1 and tg == 0.82 and tb == 0,
+		"Lord Valthalak's Amulet 22048, right-piece quest done: still needed for Mea Culpa", t)
+
+	done = {}
+	-- item table verdict with another open quest keeps its existing green Keep line
+	done[8989] = true
+	local v = R.Verdict(22048)
+	ok(v and v.key == "keep" and v.r == 0.1, "Lord Valthalak's Amulet with an open quest: green Keep", v and v.text)
+
+	done = {}
+	Complete(22048)
+	Check(22048, "Still needed: target Lord Valthalak's corpse to instill his spirit from the amulet", "Lord Valthalak's Amulet after all its quests, Use effect remains")
+	local saved = data[22048][2]
+	data[22048][2] = nil
+	v = R.Verdict(22048)
+	ok(v and v.key == "done" and v.text == "Quest done: The Right Piece of Lord Valthalak's Amulet" and v.r == 0.5,
+		"recombined amulet with no remaining quest or Use: grey Quest done", v and v.text)
+	data[22048][2] = saved
+
+	noDesc = true
+	done = {}
+	Complete(21984)
+	local st = R.StillNeeded(21984)
+	ok(Gold(st) and st.text == "Still needed: this item has a Use effect", "Use effect whose description is not loaded: generic gold line", st and st.text)
+	st = R.StillNeeded(21984, 8967, "Use: " .. recomb)
+	ok(Gold(st) and st.text == "Still needed: combine with the right and top pieces", "Use text read from the tooltip is used when supplied", st and st.text)
+	noDesc = false
+
+	local others = {
+		{ 11147, "Still needed: join the cover and 5 pages to create the Samophlange Manual" },
+		{ 11148, "Still needed: join the cover and 5 pages to create the Samophlange Manual" },
+		{ 12722, "Still needed: combine the Good Luck Half-Charm with the Good Luck Other-Half-Charm" },
+		{ 12886, "Still needed: attach the pieces into a whole" },
+		{ 12887, "Still needed: attach the pieces into a whole" },
+		{ 12888, "Still needed: attach the pieces into a whole" },
+		{ 15883, "Still needed: combine with the Half Pendant of Aquatic Endurance to form the Pendant of the Sea Lion" },
+		{ 221256, "Still needed: combine with 4 other pieces to rebuild Iodax" },
+	}
+	for _, o in ipairs(others) do
+		done = {}
+		Complete(o[1])
+		Check(o[1], o[2], data[o[1]][1] .. " " .. o[1])
+	end
+
+	done = {}
+	Complete(21987)
+	bagQuest = nil
+	v = R.Verdict(21987)
+	ok(v and v.key == "done" and v.r == 0.5 and v.text == "Quest done: Three Kings of Flame",
+		"Incendicite of Incendius: no further use, grey Quest done", v and v.text)
+
+	-- every bundled item: with all its recorded quests completed, a grey line never hides a Use effect
+	local all = true
+	C_QuestLog.IsQuestFlaggedCompleted = function(id) if all then return not inlog[id] end return done[id] and true or false end
+	local starts = 0
+	for id, e in pairs(rns.QuestItemData.items) do
+		local q = e:match("(%d+)s")
+		if q and starts < 5 and e:match("^n||") then
+			done = {}
+			all = false
+			local entry = R.Entry(id)
+			local onlyStarter = true
+			for _, x in ipairs(entry.quests) do if x.role ~= "s" and x.role ~= "m" then onlyStarter = false end end
+			if onlyStarter then
+				local sq = tonumber(q)
+				local r = R.StillNeeded(id, 1)
+				starts = starts + 1
+				ok(Gold(r) and r.reason == "start" and r.text == "Still needed: starts " .. R.QuestName(r.questID),
+					"item " .. id .. " starts an unfinished quest: " .. tostring(r and r.text), r and r.text)
+			end
+		end
+	end
+	ok(starts > 0, "real quest-starting items checked", starts)
+
+	C_QuestLog, C_Item, C_Spell, C_Container = oldLog, oldItem, oldSpell, oldContainer
 end
 
 print(("questitems_test: %d passed, %d failed"):format(pass, fail))

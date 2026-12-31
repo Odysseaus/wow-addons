@@ -11,7 +11,8 @@
 --   green  "Keep: ..."                       a quest not done yet, a dungeon/raid key, a library book, a class or
 --                                            profession quest item
 --   blue   "Turn in: <faction> ..."          a faction turn-in token; "Event item: ..." for holiday items
---   grey   "Quest done: <name>"              every quest that uses the item is flagged completed on this character
+--   gold   "Still needed: ..." | "Still needed for: <name>"   its quest is done, but the item has a Use effect or another quest needs it
+--   grey   "Quest done: <name>"              every quest that uses the item is flagged completed on this character, and no later use exists
 --   grey   "Deprecated item" | "Readable, no quest found" | "Quest unclear (name shared)" | "No quest found"
 -- The line says only what the data and the game's own flags prove; it never tells you to discard anything. An item that only begins a
 -- quest you have not done gets no line (the game already says it). The list in bags and bank: Q.List, Q.Window
@@ -125,6 +126,299 @@ local function Result(key, text, col, extra)
 	return r
 end
 
+--------------------------------------------------------------------------------
+-- (1.2.146) A completed quest does not always mean the item is finished with.
+-- Gold "Still needed..." when the item has a Use effect, or any quest not completed yet uses it
+-- (objective, required item, provided item) or is started by it. Grey "Quest done" only otherwise.
+--------------------------------------------------------------------------------
+Q.GOLD = { 1, 0.82, 0 }
+
+local stillIndex
+local function SafeV(v)
+	if ns.Safe and ns.Safe.Value then return ns.Safe.Value(v) end
+	return v
+end
+local function SplitText(s, sep)
+	local out, i = {}, 1
+	while true do
+		local j = s:find(sep, i, true)
+		if not j then out[#out + 1] = s:sub(i) break end
+		out[#out + 1] = s:sub(i, j - 1)
+		i = j + #sep
+	end
+	return out
+end
+local function NormName(s)
+	if type(s) ~= "string" then return nil end
+	s = s:gsub("’", "'"):lower():gsub("%s+", " ")
+	s = s:gsub("^ ", ""):gsub(" $", "")
+	return s
+end
+local function CleanUse(s)
+	s = SafeV(s)
+	if type(s) ~= "string" then return nil end
+	s = s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("[\r\n]+", " ")
+	s = s:gsub("^%s*", ""):gsub("%s*$", ""):gsub("^Use:%s*", "")
+	if s == "" then return nil end
+	return s
+end
+
+local function StillIndex()
+	local cd, dd = ns.QuestChainData, ns.QuestDetailData
+	if stillIndex and stillIndex.cd == cd and stillIndex.dd == dd then return stillIndex end
+	local x = { cd = cd, dd = dd, req = {}, starts = {}, quests = {}, chains = {} }
+	local function Add(t, k, v)
+		if k == nil then return end
+		t[k] = t[k] or {}
+		t[k][#t[k] + 1] = v
+	end
+	if type(cd) == "table" and type(cd.chains) == "table" then
+		for _, c in ipairs(cd.chains) do
+			for step, s in ipairs(c) do
+				local group = { s }
+				for _, a in ipairs(s.alt or {}) do group[#group + 1] = a end
+				for _, q in ipairs(group) do
+					if type(q) == "table" and type(q[1]) == "number" then
+						local same = {}
+						for _, a in ipairs(group) do
+							if type(a) == "table" and a[2] == q[2] then same[#same + 1] = a[1] end
+						end
+						Add(x.quests, q[1], { name = q[2], chain = c, step = step, same = same,
+							side = q.side or s.side or c.side, class = q.class or s.class or c.class })
+					end
+				end
+			end
+		end
+	end
+	if type(dd) == "table" and type(dd.q) == "table" then
+		for qid, raw in pairs(dd.q) do
+			if type(raw) == "string" then
+				for _, f in ipairs(SplitText(raw, "\30")) do
+					local k, v = f:sub(1, 1), f:sub(2)
+					if k == "r" then
+						for _, line in ipairs(SplitText(v, "\31")) do
+							line = line:gsub("^Provided:%s*", "")
+							line = line:gsub("%s*%(%d+%)%s*$", "")
+							line = line:gsub("%s*%(Provided%)%s*$", "")
+							if line ~= "" then Add(x.req, NormName(line), qid) end
+						end
+					elseif k == "s" then
+						for _, line in ipairs(SplitText(v, "\31")) do
+							local p = SplitText(line, "\29")
+							if p[1] == "item" and tonumber(p[2]) then Add(x.starts, tonumber(p[2]), qid) end
+						end
+					end
+				end
+			end
+		end
+	end
+	stillIndex = x
+	return x
+end
+function Q.ResetStillIndex() stillIndex = nil end
+
+local function ForPlayer(info, side, class)
+	if info.side and side and info.side ~= side then return false end
+	local cl = info.class
+	if cl and class then
+		if type(cl) == "string" then return cl == class end
+		if type(cl) == "table" then
+			for _, c in ipairs(cl) do if c == class then return true end end
+			return false
+		end
+	end
+	return true
+end
+
+local function RealTitle(x, qid)
+	local API = rawget(_G, "C_QuestLog")
+	local t = SafeV(API and Call(API.GetTitleForQuestID, qid))
+	if type(t) == "string" and t ~= "" then return t end
+	local d = Data()
+	t = d and d.quests and d.quests[qid]
+	if type(t) == "string" and t ~= "" then return t end
+	for _, info in ipairs(x.quests[qid] or {}) do
+		if type(info.name) == "string" and info.name ~= "" then return info.name end
+	end
+	return nil
+end
+
+local function ItemUse(id, tooltipUse)
+	local I = rawget(_G, "C_Item")
+	local spell, spellID = Call((I and I.GetItemSpell) or rawget(_G, "GetItemSpell"), id)
+	spell, spellID = SafeV(spell), SafeV(spellID)
+	local desc = CleanUse(tooltipUse)
+	if not desc and type(spellID) == "number" then
+		local S = rawget(_G, "C_Spell")
+		desc = CleanUse(Call((S and S.GetSpellDescription) or rawget(_G, "GetSpellDescription"), spellID))
+	end
+	local has = desc ~= nil or (type(spell) == "string" and spell ~= "") or type(spellID) == "number"
+	return has, desc
+end
+
+local function LowerFirst(s)
+	local a, b = s:sub(1, 1), s:sub(2, 2)
+	if a:match("%u") and b:match("%l") then return a:lower() .. s:sub(2) end
+	return s
+end
+
+-- wording taken only from the item's own Use text
+local function CombineText(desc, name)
+	if not desc then return nil end
+	local low = desc:lower()
+	local list, whole = low:match("^recombines? the (.+) pieces of (.+) into one whole")
+	if not list then list, whole = low:match("^combines? the (.+) pieces of (.+) into one whole") end
+	if list and name then
+		local parts = {}
+		local tmp = list:gsub(",%s*and%s+", ","):gsub("%s+and%s+", ",")
+		for p in tmp:gmatch("[^,]+") do
+			p = p:gsub("^%s+", ""):gsub("%s+$", "")
+			if p ~= "" then parts[#parts + 1] = p end
+		end
+		local n = " " .. NormName(name):gsub("[^%w]", " ") .. " "
+		local current, rest = nil, {}
+		for _, p in ipairs(parts) do
+			if not current and n:find(" " .. p .. " ", 1, true) then current = p
+			else rest[#rest + 1] = p end
+		end
+		if current and #rest == 1 then
+			return (L["Still needed: combine with the %s piece"]):format(rest[1])
+		elseif current and #rest > 1 then
+			local last = table.remove(rest)
+			return (L["Still needed: combine with the %s and %s pieces"]):format(table.concat(rest, ", "), last)
+		end
+	end
+	local verb = low:match("^(%a+)")
+	if verb and (verb:match("^recombin") or verb:match("^combin") or verb:match("^assembl")) then
+		local s = desc:gsub("%.%s*$", "")
+		s = s:gsub("^[Cc]ombines ", "Combine "):gsub("^[Rr]ecombines ", "Recombine "):gsub("^[Aa]ssembles ", "Assemble ")
+		return (L["Still needed: %s"]):format(LowerFirst(s))
+	elseif verb == "join" or (verb == "attach" and (low:find("pieces", 1, true) or low:find("create", 1, true))) then
+		return (L["Still needed: %s"]):format(LowerFirst((desc:gsub("%.%s*$", ""))))
+	end
+	return nil
+end
+
+-- returns a gold result, or nil when the item has no remaining use
+function Q.StillNeeded(id, doneQuest, tooltipUse)
+	id = tonumber(id)
+	if not id then return nil end
+	local e = Q.Entry(id)
+	if e and e.kind == "d" then return nil end
+	local x = StillIndex()
+	local I = rawget(_G, "C_Item")
+	local name = SafeV(Call((I and I.GetItemInfo) or rawget(_G, "GetItemInfo"), id))
+	if type(name) ~= "string" or name == "" then name = nil end
+	if not tooltipUse and Q.tooltipContext and Q.tooltipContext.id == id then tooltipUse = Q.tooltipContext.use end
+	local hasUse, desc = ItemUse(id, tooltipUse)
+	local combined = CombineText(desc, name)
+	if combined then return Result("still", combined, Q.GOLD, { reason = "combine" }) end
+
+	local candidates, seen = {}, {}
+	local function AddCandidate(qid, role)
+		qid = tonumber(qid)
+		if not qid or seen[qid] then return end
+		seen[qid] = true
+		candidates[#candidates + 1] = { id = qid, role = role }
+	end
+	local known = {}
+	if doneQuest then known[#known + 1] = tonumber(doneQuest) end
+	if e then
+		for _, q in ipairs(e.quests) do
+			if q.role ~= "m" then AddCandidate(q.id, q.role) known[#known + 1] = q.id end
+		end
+	end
+	for _, qid in ipairs(x.starts[id] or {}) do AddCandidate(qid, "s") end
+	if name and not (e and e.kind == "u") then
+		local matching = {}
+		for _, qid in ipairs(x.req[NormName(name)] or {}) do matching[#matching + 1] = qid end
+		table.sort(matching)
+		for _, qid in ipairs(matching) do AddCandidate(qid, "o") end
+	end
+	-- a quest whose text names the item counts when it comes later in the same chain
+	if e then
+		for _, q in ipairs(e.quests) do
+			if q.role == "m" then
+				local later = false
+				for _, k in ipairs(known) do
+					for _, a in ipairs(x.quests[k] or {}) do
+						for _, b in ipairs(x.quests[q.id] or {}) do
+							if a.chain == b.chain and b.step > a.step then later = true end
+						end
+					end
+				end
+				if later then AddCandidate(q.id, "m") end
+			end
+		end
+	end
+
+	local side = SafeV(Call(rawget(_G, "UnitFactionGroup"), "player"))
+	if side == "Alliance" then side = "A" elseif side == "Horde" then side = "H" else side = nil end
+	local _, class = Call(rawget(_G, "UnitClass"), "player")
+	class = SafeV(class)
+	local open = {}
+	local function Resolved(qid)
+		if OnQuest(qid) then return false end
+		if Done(qid) then return true end
+		-- versions of the same quest in one chain step (one per class, race or location)
+		for _, info in ipairs(x.quests[qid] or {}) do
+			for _, other in ipairs(info.same) do
+				if other ~= qid and (Done(other) or other == tonumber(doneQuest)) then return true end
+			end
+		end
+		return false
+	end
+	for _, c in ipairs(candidates) do
+		if not Resolved(c.id) then
+			local available = true
+			local infos = x.quests[c.id]
+			if infos and not OnQuest(c.id) then
+				available = false
+				for _, info in ipairs(infos) do if ForPlayer(info, side, class) then available = true end end
+			end
+			if available then open[#open + 1] = c end
+		end
+	end
+	local pick
+	for _, c in ipairs(open) do if OnQuest(c.id) then pick = c break end end
+	-- prefer a later step of the completed quest's chain
+	if not pick then
+		for _, c in ipairs(open) do
+			for _, k in ipairs(known) do
+				if Done(k) or k == tonumber(doneQuest) then
+					for _, a in ipairs(x.quests[k] or {}) do
+						for _, b in ipairs(x.quests[c.id] or {}) do
+							if a.chain == b.chain and b.step > a.step then pick = pick or c end
+						end
+					end
+				end
+			end
+		end
+	end
+	pick = pick or open[1]
+	if pick then
+		local title = RealTitle(x, pick.id)
+		if title and pick.role == "s" then
+			return Result("still", (L["Still needed: starts %s"]):format(title), Q.GOLD, { questID = pick.id, reason = "start" })
+		elseif title then
+			return Result("still", (L["Still needed for: %s"]):format(title), Q.GOLD, { questID = pick.id, reason = "quest" })
+		end
+		return Result("still", L["Still needed: a quest that is not completed"], Q.GOLD, { questID = pick.id, reason = "quest" })
+	end
+	if hasUse then
+		if desc then
+			local s = desc:gsub("%.%s*$", "")
+			return Result("still", (L["Still needed: %s"]):format(LowerFirst(s)), Q.GOLD, { reason = "use" })
+		end
+		return Result("still", L["Still needed: this item has a Use effect"], Q.GOLD, { reason = "use" })
+	end
+	return nil
+end
+
+local function DoneResult(id, qid)
+	return Q.StillNeeded(id, qid) or Result("done", (L["Quest done: %s"]):format(Q.QuestName(qid)), GREY, { questID = qid })
+end
+
 -- the verdict for an item id: { key, text, r, g, b, quests } or nil (no line).
 -- isQuestItem: the bag slot says it is a quest item (nil when unknown)
 function Q.Verdict(id, isQuestItem)
@@ -160,7 +454,7 @@ function Q.Verdict(id, isQuestItem)
 		local q = qs[1]
 		local book = Q.BookQuest(id)
 		local qid = (q and q.id) or book
-		if qid and Done(qid) then return Result("done", (L["Quest done: %s"]):format(Q.QuestName(qid)), GREY, { questID = qid }) end
+		if qid and Done(qid) then return DoneResult(id, qid) end
 		return Result("keep", L["Keep: library book"], GREEN, { questID = qid })
 	end
 	if kind == "k" then
@@ -180,12 +474,22 @@ function Q.Verdict(id, isQuestItem)
 		end
 		if not open then
 			local first = qs[1]
-			return Result("done", (L["Quest done: %s"]):format(Q.QuestName(first.id)), GREY, { questID = first.id })
+			return DoneResult(id, first.id)
 		end
 		-- only a quest the item begins, not done: the game already says it begins a quest
-		local needs = false
-		for _, q in ipairs(qs) do if not Done(q.id) and q.role ~= "s" then needs = true end end
-		if not needs then return nil end
+		local needs, anyDone = false, false
+		for _, q in ipairs(qs) do
+			if not Done(q.id) and q.role ~= "s" then needs = true end
+			if Done(q.id) then anyDone = true end
+		end
+		if not needs then
+			-- (1.2.146) another quest of this item is done, and the item still starts a quest
+			if anyDone then
+				local still = Q.StillNeeded(id)
+				if still then return still end
+			end
+			return nil
+		end
 		local name = Q.QuestName(open.id)
 		if kind == "c" then return Result("keep", (L["Keep: class quest, %s (not done)"]):format(name), GREEN, { questID = open.id }) end
 		if kind == "p" then return Result("keep", (L["Keep: profession quest, %s (not done)"]):format(name), GREEN, { questID = open.id }) end
@@ -218,7 +522,7 @@ end
 --------------------------------------------------------------------------------
 -- The list: quest items (and faction/event/key tokens) in this character's bags, bank and keyring
 --------------------------------------------------------------------------------
-Q.RANK = { need = 1, keep = 2, turnin = 3, event = 3, done = 4, deprecated = 5, lore = 6, unclear = 7, none = 8 }
+Q.RANK = { need = 1, still = 2, keep = 2, turnin = 3, event = 3, done = 4, deprecated = 5, lore = 6, unclear = 7, none = 8 }
 
 local function ItemName(id)
 	local I = rawget(_G, "C_Item")
@@ -420,5 +724,6 @@ end
 
 function Q.ResetCache()
 	parsed = {}
+	Q.ResetStillIndex()
 	bookQuest = nil
 end
