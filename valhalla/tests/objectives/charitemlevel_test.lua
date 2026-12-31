@@ -30,6 +30,8 @@ function Frame:GetNumPoints() return #self._points end
 function Frame:SetSize(w, h) self._w, self._h = w, h end
 function Frame:GetSize() return self._w, self._h end
 function Frame:GetFrameLevel() return 5 end
+function Frame:SetScale(s) self._scale = s end
+function Frame:GetWidth() return self._w or 37 end
 function Frame:SetFrameLevel(l) self._level = l end
 function Frame:EnableMouse() end
 function Frame:RegisterEvent(e) self._events = self._events or {} self._events[e] = true end
@@ -146,9 +148,13 @@ ok(not code:find("UIParent", 1, true) and not code:find("SetParent", 1, true), "
 ok(src:find('CreateFrame("Frame", nil, button)', 1, true) ~= nil, "code creates each label with its slot button as parent")
 local abs = 0
 for line in src:gmatch("[^\n]+") do
-	if line:find(":SetPoint(", 1, true) and not line:find("events") then
+	if line:find(":SetPoint(", 1, true) and not line:find("events") and not line:match("^%s*%-%-") then
 		-- every SetPoint names a relative frame as its second argument
-		if not (line:find('SetPoint%("%u+", b,') or line:find('SetPoint%("CENTER", f,')) then abs = abs + 1 end
+		-- (1.2.144) also relative: the shared badge's text, the Character average under the level line, Inspect badges
+		local rel = line:find('SetPoint%("%u+", b,') or line:find('SetPoint%("CENTER", f,') or line:find('SetPoint%("%u+", sb,')
+			or line:find('SetPoint%("%u+", icon,') or line:find('SetPoint%("TOP", host,') or line:find('SetPoint(point or "TOP", rel or host,', 1, true)
+			or line:find('SetPoint%("BOTTOM", sb,') or line:find('SetPoint%("TOP", frame,')
+		if not rel then abs = abs + 1 end
 	end
 end
 ok(abs == 0, "every SetPoint in the code is relative to the slot button (or centres the text in its label)", abs)
@@ -243,7 +249,7 @@ mod.db.charItemLevel = true
 
 print("== 8. wiring, defaults, version")
 local toc = read("Valhalla.toc")
-ok(toc:find("## Version: 1.2.143", 1, true) ~= nil, "TOC: version 1.2.87")
+ok(toc:find("## Version: 1.2.144", 1, true) ~= nil, "TOC: version 1.2.87")
 ok(toc:find("Objectives\\CharItemLevel.lua", 1, true) ~= nil, "TOC loads Objectives\\CharItemLevel.lua")
 ok(read("Objectives/Objectives.lua"):find("charItemLevel = true", 1, true) ~= nil, "default charItemLevel = true in Objectives.lua")
 local views = read("Investments/Views.lua")
@@ -254,6 +260,133 @@ ok(a and b and c and a < b and b < c, "Settings tab: the checkbox is directly un
 ok(views:find("CharItemLevel.SetEnabled", 1, true) ~= nil, "the checkbox calls SetEnabled (shows or hides at once)")
 ok(read("Data/Forever/Changelog.lua"):find('version = "1.2.87"', 1, true) ~= nil, "changelog has 1.2.87")
 for _, api in ipairs({ "GetDetailedItemLevelInfo", "GetInventoryItemLink", "GetItemQualityColor" }) do ok(src:find(api, 1, true) ~= nil, "uses " .. api) end
+
+
+print("== 9. (1.2.144) Gear Tracker side badges, scaling, averages, settings, Inspect")
+do
+	local function badgeOf(owner)
+		-- the badge is the child frame created for this owner; find by scanning created frames parented to owner
+		for i = #created, 1, -1 do if created[i]._parent == owner and created[i]._kind == "Frame" then return created[i] end end
+	end
+	ok(C.ScaleFor(37) == 1 and math.abs(C.ScaleFor(16) - 16 / 37) < 1e-9, "scale k = icon size / 37")
+	local sb = New("Button", CharacterFrame) sb._w = 36
+	sb.GetWidth = function(self) return self._w end
+	C.GearSlot(sb, "left", 61, 3, 36)
+	local b = badgeOf(sb)
+	local p = b and b._points[1]
+	ok(p and p[1] == "LEFT" and p[2] == sb and p[3] == "RIGHT" and p[4] > 0, "left-column slot: number to the right of the slot", p and table.concat({tostring(p[1]), tostring(p[3]), tostring(p[4])}, " "))
+	ok(b and math.abs((b._scale or 1) - 36 / 37) < 1e-9, "slot badge scaled by SetScale (36/37)", b and b._scale)
+	ok(b and b:IsShown() and b.text:GetText() == "61", "slot badge shows 61")
+	C.GearSlot(sb, "right", 61, 3, 36)
+	p = b._points[1]
+	ok(p and p[1] == "RIGHT" and p[2] == sb and p[3] == "LEFT" and p[4] < 0, "right-column slot: number to the left of the slot")
+	C.GearSlot(sb, "bottom", 61, 3, 36)
+	p = b._points[1]
+	ok(p and p[1] == "BOTTOM" and p[2] == sb and p[3] == "TOP" and (p[5] or 0) > 0, "weapon slot: number above the slot")
+	C.GearSlot(sb, "left", 61, 3, 36, true)
+	ok(not b:IsShown(), "shirt/tabard skipped")
+	local row = New("Button", CharacterFrame)
+	local icon = New("Texture", row)
+	C.GearList(row, icon, 55, 2, 16)
+	local lb = badgeOf(row)
+	p = lb and lb._points[1]
+	ok(p and p[1] == "LEFT" and p[2] == icon and p[3] == "RIGHT" and p[4] > 0, "list: number just right of the icon")
+	ok(lb and math.abs((lb._scale or 1) - 16 / 37) < 1e-9, "list badge scaled to 16/37")
+
+	-- settings default on, independent
+	ok(C.GearEnabled() and C.InspectEnabled(), "Gear Tracker and Inspect item levels default on")
+	C.SetGearEnabled(false)
+	ok(not C.GearEnabled() and C.InspectEnabled(), "Gear Tracker toggle off leaves Inspect on")
+	C.GearSlot(sb, "left", 61, 3, 36)
+	ok(not b:IsShown(), "Gear Tracker toggle off hides slot badges")
+	C.SetGearEnabled(true)
+	ok(C.GearEnabled(), "Gear Tracker toggle back on")
+	local obj = read("Objectives/Objectives.lua")
+	ok(obj:find("gearItemLevel = true", 1, true) and obj:find("inspectItemLevel = true", 1, true), "defaults gearItemLevel and inspectItemLevel true")
+	local views = read("Investments/Views.lua")
+	ok(views:find("Item levels in Gear Tracker", 1, true) and views:find("Item levels in Inspect window", 1, true), "Settings has both new checkboxes")
+	ok(not read("Valhalla.toc"):find("ItemLevel", 1, true) or read("Valhalla.toc"):find("CharItemLevel.lua", 1, true), "no new TOC file for item levels")
+
+	-- averaging
+	local saved = equipped
+	equipped = {}
+	for _, s in ipairs({ 1, 2, 3, 15, 5, 9, 10, 6, 7, 8, 11, 12, 13, 14, 16, 17, 18 }) do equipped[s] = { link = "item:" .. s, level = 60, quality = 3 } end
+	equipped[4] = { link = "item:4", level = 1, quality = 1 }
+	equipped[19] = { link = "item:19", level = 1, quality = 1 }
+	local avg = C.ComputeAverage("player")
+	ok(avg == 60, "average of all 60s is 60, shirt and tabard ignored", avg)
+	equipped[17] = nil
+	avg = C.ComputeAverage("player")
+	ok(avg == math.floor(16 * 60 / 17), "empty off hand counts as 0, divisor 17 with a one-hand main hand", avg)
+	C_Item.GetItemInfoInstant = function(link) if link == "item:16" then return 16, "item", "", "INVTYPE_2HWEAPON" end return 16, "item", "", "INVTYPE_WEAPON" end
+	avg = C.ComputeAverage("player")
+	ok(avg == 60, "two-hander with empty off hand: divisor 16", avg)
+	equipped[16].level = 65
+	avg = C.ComputeAverage("player")
+	ok(avg == math.floor((15 * 60 + 65) / 16), "two-hander with empty off hand uses divisor 16, floored", avg)
+	equipped = saved
+	GetAverageItemLevel = function() return 50.2, 61.9 end
+	ok(C.PlayerAverage() == 61, "player average uses the game's equipped average, floored", C.PlayerAverage())
+	GetAverageItemLevel = nil
+	C_PaperDollInfo = { GetInspectItemLevel = function() return 62.7 end }
+	ok(C.InspectAverage("target") == 62, "inspect average uses GetInspectItemLevel, floored", C.InspectAverage("target"))
+	PaperDollLevelInfo = PaperDollLevelInfo or New("FontString", CharacterFrame)
+	C.RefreshCharacterAverage()
+	ok(C.charAvg ~= nil and C.charAvg:IsShown() and tostring(C.charAvg.text:GetText()):match("^Avg %d+$") ~= nil, "Character window average badge exists", C.charAvg and C.charAvg.text:GetText())
+
+	-- inspect
+	local names = { "InspectHeadSlot", "InspectNeckSlot", "InspectShoulderSlot", "InspectBackSlot", "InspectChestSlot", "InspectWristSlot",
+		"InspectHandsSlot", "InspectWaistSlot", "InspectLegsSlot", "InspectFeetSlot", "InspectFinger0Slot", "InspectFinger1Slot",
+		"InspectTrinket0Slot", "InspectTrinket1Slot", "InspectMainHandSlot", "InspectSecondaryHandSlot", "InspectRangedSlot" }
+	InspectFrame = New("Frame") InspectFrame._shown = true InspectFrame.unit = "target"
+	for _, n in ipairs(names) do _G[n] = New("Button", InspectFrame) _G[n].GetWidth = function() return 37 end end
+	InspectLevelText = New("FontString", InspectFrame)
+	local guids = { target = "Player-A" }
+	UnitGUID = function(u) return guids[u] end
+	local notify = 0
+	NotifyInspect = function() notify = notify + 1 end
+	C.HookInspect()
+	C.OnInspectEvent("INSPECT_READY", "Player-A")
+	local shownN = 0
+	for _, l in pairs(C.insp.labels) do if l:IsShown() then shownN = shownN + 1 end end
+	ok(shownN > 0, "INSPECT_READY with matching GUID shows inspect item levels", shownN)
+	local hp = C.insp.labels[1] and C.insp.labels[1]._points[1]
+	ok(hp and hp[1] == "LEFT" and hp[2] == InspectHeadSlot and hp[3] == "RIGHT", "inspect head: number to the right")
+	local gp = C.insp.labels[10] and C.insp.labels[10]._points[1]
+	ok(gp and gp[1] == "RIGHT" and gp[2] == InspectHandsSlot and gp[3] == "LEFT", "inspect hands: number to the left")
+	local mp = C.insp.labels[16] and C.insp.labels[16]._points[1]
+	ok(mp and mp[1] == "BOTTOM" and mp[2] == InspectMainHandSlot and mp[3] == "TOP", "inspect main hand: number above")
+	ok(C.insp.avg and C.insp.avg:IsShown() and C.insp.avg.text:GetText() == "Avg 62", "inspect average under the level", C.insp.avg and C.insp.avg.text:GetText())
+	C.OnInspectEvent("INSPECT_READY", "Player-B")
+	shownN = 0
+	for _, l in pairs(C.insp.labels) do if l:IsShown() then shownN = shownN + 1 end end
+	ok(shownN == 0 and not C.insp.avg:IsShown(), "INSPECT_READY for another GUID clears the labels")
+	C.OnInspectEvent("INSPECT_READY", "Player-A")
+	C.OnInspectEvent("PLAYER_TARGET_CHANGED")
+	shownN = 0
+	for _, l in pairs(C.insp.labels) do if l:IsShown() then shownN = shownN + 1 end end
+	ok(shownN == 0, "target change clears inspect labels")
+	C.OnInspectEvent("INSPECT_READY", "Player-A")
+	InspectFrame._shown = false
+	for _, h in ipairs(InspectFrame._hooks.OnHide or {}) do h(InspectFrame) end
+	shownN = 0
+	for _, l in pairs(C.insp.labels) do if l:IsShown() then shownN = shownN + 1 end end
+	ok(shownN == 0, "closing Inspect clears the labels")
+	InspectFrame._shown = true
+	C.SetInspectEnabled(false)
+	C.OnInspectEvent("INSPECT_READY", "Player-A")
+	shownN = 0
+	for _, l in pairs(C.insp.labels) do if l:IsShown() then shownN = shownN + 1 end end
+	ok(shownN == 0 and not C.InspectEnabled(), "Inspect toggle off hides inspect labels")
+	C.SetInspectEnabled(true)
+	ok(notify == 0, "never calls NotifyInspect", notify)
+	local src2 = read("Objectives/CharItemLevel.lua")
+	ok(not src2:find("NotifyInspect(", 1, true) and not src2:find("ClearInspectPlayer(", 1, true), "source never calls NotifyInspect or ClearInspectPlayer")
+	local view = read("Gear/View.lua")
+	ok(not view:find("sb%.ilvl"), "old in-slot Gear Tracker item level labels removed")
+	ok(view:find("modelBox:SetSize(166, 284)", 1, true) ~= nil, "Character Gear model narrowed to 166")
+	ok(read("Gear/Phase2Views.lua"):find("modelBox:SetSize(164, 272)", 1, true) ~= nil, "Mockup Builder model narrowed to 164")
+end
 
 print(("charitemlevel_test: %d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

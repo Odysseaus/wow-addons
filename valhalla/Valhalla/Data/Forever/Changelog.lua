@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.144", date = "2026-12-31", heads = { [1] = "Added", }, items = {
+		"|cff6e2c0aItem levels|r: the Character window's item level numbers now also appear beside every item icon in the Gear Tracker (Character Gear, Mockup Builder and Where to Farm) and beside the gear slots of the Inspect window, scaled to the icon size. The average item level is shown in the Character window, in Gear Tracker's Character Gear, and in the Inspect window. New Settings checkboxes for item levels in the Gear Tracker and in the Inspect window (both on by default); the Character window's numbers and average follow its existing checkbox.",
+	} },
 	{ version = "1.2.143", date = "2026-12-30", heads = { [1] = "Fixed", }, items = {
 		"|cff6e2c0aQuest log|r: rows now grow to fit wrapped quest titles and descriptions, so text no longer overlaps the next quest in the Ready to Turn In section or in the zone sections, with Show Ready to Turn In on or off.",
 	} },

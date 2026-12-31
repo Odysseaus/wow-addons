@@ -59,11 +59,11 @@ CreateFrame = function(kind, name, ...)
 end
 
 local toc = ReadFile(root .. "Valhalla.toc")
-ok(toc and toc:find("## Version: 1.2.143", 1, true), "TOC version is 1.2.143")
+ok(toc and toc:find("## Version: 1.2.144", 1, true), "TOC version is 1.2.144")
 local pv, pt, ptv = toc:find("GoldFarm\\View.lua", 1, true), toc:find("GoldFarm\\Tracker.lua", 1, true), toc:find("GoldFarm\\TrackerView.lua", 1, true)
 ok(pv and pt and ptv and pv < pt and pt < ptv, "Tracker.lua and TrackerView.lua in the TOC after GoldFarm\\View.lua")
 
-local ns = { modules = {}, version = "v1.2.143", Media = { path = "" } }
+local ns = { modules = {}, version = "v1.2.144", Media = { path = "" } }
 ns.L = setmetatable({}, { __index = function(_, k) return k end })
 ns.Safe = { Value = function(v) return v end }
 ns.Look = { Font = function(_, fs, size) fs._size = size return fs end }
