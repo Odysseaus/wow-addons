@@ -4,6 +4,27 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.149", date = "2027-01-01", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aGearScore|r: the GearScore in the Character window now sits at the bottom of the model area, above the weapon slots, so it no longer covers the model zoom and rotate buttons.",
+	} },
+	{ version = "1.2.148", date = "2027-01-01", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aGearScore|r: the Character window, Gear Tracker's Character Gear and the Inspect window now show GearScore, colored by the Classic GearScore scale, instead of Gear Lvl. It weights each equipped item by item level, quality and slot. The numbers beside each gear slot are still item levels.",
+	} },
+	{ version = "1.2.147", date = "2026-12-31", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aQuest item tooltips|r: the Extra-Dimensional Ghost Revealer and other key quest tools now show a gold Keep line while later quests need them, and name the NPC who can replace a lost one when that is known. Other usable items with no linked quest show a white line instead of grey.",
+	} },
+	{ version = "1.2.146", date = "2026-12-31", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aQuest item tooltips|r: an item whose quest is done but that can still be used or combined, or is needed for another quest, now shows a gold Still needed line. The grey Quest done line only appears when the item has no remaining use.",
+	} },
+	{ version = "1.2.145", date = "2026-12-31", heads = { [1] = "Changed", }, items = {
+		"|cff6e2c0aItem levels|r: the average item level in the Character window, Gear Tracker's Character Gear and the Inspect window now reads Gear Lvl.",
+	} },
+	{ version = "1.2.144", date = "2026-12-31", heads = { [1] = "Added", }, items = {
+		"|cff6e2c0aItem levels|r: the Character window's item level numbers now also appear beside every item icon in the Gear Tracker (Character Gear, Mockup Builder and Where to Farm) and beside the gear slots of the Inspect window, scaled to the icon size. The average item level is shown in the Character window, in Gear Tracker's Character Gear, and in the Inspect window. New Settings checkboxes for item levels in the Gear Tracker and in the Inspect window (both on by default); the Character window's numbers and average follow its existing checkbox.",
+	} },
+	{ version = "1.2.143", date = "2026-12-30", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aQuest log|r: rows now grow to fit wrapped quest titles and descriptions, so text no longer overlaps the next quest in the Ready to Turn In section or in the zone sections, with Show Ready to Turn In on or off.",
+	} },
 	{ version = "1.2.142", date = "2026-12-29", heads = { [1] = "Fixed", }, items = {
 		"|cff6e2c0aGold Tracker popup|r: the title bar is inside the bordered frame in both the full and mini views, and dragging it or its grip moves the whole popup. The position is saved per character, and switching views keeps the top-left corner in place. The Start, Stop, close and collapse icons are now textures, so they no longer show as missing-symbol boxes.",
 	} },
