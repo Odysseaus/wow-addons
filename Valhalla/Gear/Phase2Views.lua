@@ -35,7 +35,8 @@ function V.BuildMockup(parent, root)
 
 	local modelBox = CreateFrame("Frame", nil, left, "BackdropTemplate")
 	modelBox:SetPoint("TOP", 0, -32)
-	modelBox:SetSize(204, 286)
+	-- (1.2.144) narrower and shorter, so the item level numbers fit beside the slots and above the weapons
+	modelBox:SetSize(164, 272)
 	U.Skin(modelBox, 0.96, { 0.30, 0.22, 0.12 })
 	local model = U.CreateCharacterModel(modelBox)
 	if model then
@@ -66,7 +67,7 @@ function V.BuildMockup(parent, root)
 			sb:SetPoint("TOPRIGHT", left, "TOPRIGHT", -12, -32 - (s.idx - 1) * SLOT_STEP)
 		else
 			local bx = (s.idx - 2) * (SLOT_SZ + 10)
-			sb:SetPoint("TOP", modelBox, "BOTTOM", bx, -6)
+			sb:SetPoint("TOP", modelBox, "BOTTOM", bx, -22)
 		end
 		sb.icon = sb:CreateTexture(nil, "ARTWORK")
 		sb.icon:SetPoint("TOPLEFT", 2, -2)
@@ -436,6 +437,7 @@ function V.BuildMockup(parent, root)
 				row.icon:SetTexture(c.meta.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
 				row.name:SetText(c.meta.name)
 				row.name:SetTextColor(qc[1], qc[2], qc[3])
+				V.ListBadge(row, row.icon, row.name, 18, c.id, c.meta.ilvl, c.meta.quality, 24 - 2 - 18)
 				row.rank:SetText(c.r or "")
 				if pane.selectedCandidateID == c.id then row.sel:Show() else row.sel:Hide() end
 				row:SetScript("OnClick", function()
@@ -508,6 +510,27 @@ function V.BuildMockup(parent, root)
 			if pane.selectedSlot == s.key then sb.selGlow:Show() else sb.selGlow:Hide() end
 		end
 
+		-- (1.2.144) item level badges beside the slots: the mockup item, else the equipped one
+		do
+			local IL = V.IL()
+			if IL then
+				for _, s in ipairs(D.SLOTS) do
+					local sb = pane.slotButtons[s.key]
+					local mkID = mkSlots[s.key]
+					local eq = eqMap[s.key]
+					local side = s.col == "L" and "left" or (s.col == "R" and "right" or "bottom")
+					local lvl, q
+					if mkID then
+						local meta = D.GetItemMeta(mkID)
+						lvl, q = IL.GearItemLevel(mkID, nil, meta.ilvl, meta.quality)
+					elseif eq and eq.id then
+						lvl, q = IL.GearItemLevel(eq.id, eq.link, eq.ilvl, eq.quality)
+					end
+					IL.GearSlot(sb, side, lvl, q, SLOT_SZ, s.key == "shirt" or s.key == "tabard")
+				end
+			end
+		end
+
 		-- Saved loadouts list
 		local loadouts = ns.Gear.GetLoadouts()
 		if #loadouts == 0 then pane.noLoadoutsTxt:Show() else pane.noLoadoutsTxt:Hide() end
@@ -540,7 +563,7 @@ function V.BuildMockup(parent, root)
 				row.icon:SetTexture(meta.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
 				row.name:SetText(meta.name)
 				row.name:SetTextColor(qc[1], qc[2], qc[3])
-				local isFav = ns.Gear.IsFavorite(id)
+				V.ListBadge(row, row.icon, row.name, 18, id, meta.ilvl, meta.quality, 92 - 70 - 18)
 				row.favTxt:SetText(isFav and "*" or "o")
 				row.favTxt:SetTextColor(isFav and U.GOLD[1] or U.DIM[1], isFav and U.GOLD[2] or U.DIM[2], isFav and U.GOLD[3] or U.DIM[3])
 				row.favBtn:SetScript("OnClick", function()
@@ -556,6 +579,7 @@ function V.BuildMockup(parent, root)
 				row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 			else
 				row.icon:SetTexture("Interface\\Buttons\\UI-Quickslot2")
+				V.ListBadge(row, row.icon, row.name, 18, nil, nil, nil, 4)
 				row.name:SetText(L["Empty slot"])
 				row.name:SetTextColor(U.DIM[1], U.DIM[2], U.DIM[3])
 				row.favTxt:SetText("")
@@ -853,6 +877,7 @@ function V.BuildFarm(parent, root)
 					gh.hdrCnt:SetText(string.format("%d", #g.items))
 					gh.hdrCnt:Show()
 					gh.icon:Hide() gh.slot:Hide() gh.name:Hide() gh.src:Hide() gh.status:Hide()
+					V.ListBadge(gh, gh.icon, gh.name, 16, nil, nil, nil, 4, gh.slot)
 					gh:SetScript("OnClick", nil) gh:SetScript("OnEnter", nil) gh:SetScript("OnLeave", nil)
 					gh:Show()
 					y = y + 20
@@ -869,6 +894,7 @@ function V.BuildFarm(parent, root)
 						row.slot:SetText(it.slotLabel)
 						row.slot:Show()
 						row.name:SetText(it.meta.name .. (it.isFavorite and " *" or ""))
+						V.ListBadge(row, row.icon, row.name, 16, it.meta.id, it.meta.ilvl, it.meta.quality, 26 - 6 - 16, row.slot)
 						row.name:SetTextColor(qc[1], qc[2], qc[3])
 						row.name:Show()
 						local detail = (it.entry.npc and it.entry.npc ~= "" and it.entry.npc or it.entry.s or "")

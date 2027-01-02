@@ -297,6 +297,53 @@ V.UI.CreateCharacterModel = CreateCharacterModel
 V.UI.ShowCopyLink = ShowCopyLink
 V.UI.ShowNameDialog = ShowNameDialog
 
+
+-- (1.2.144) item level badges, shared with the Character window (Objectives/CharItemLevel.lua)
+function V.IL()
+	local o = ns:GetModule("objectives")
+	return o and o.CharItemLevel or nil
+end
+
+-- a list or card: badge just right of the icon; the texts after it move right by the room it takes.
+-- baseGap is the original distance from the icon's right edge to the text.
+local shifted = setmetatable({}, { __mode = "k" })
+function V.ListBadge(owner, icon, text, size, id, ilvl, quality, baseGap, text2)
+	local IL = V.IL()
+	if not IL or not text then return end
+	local lvl, q
+	if id then lvl, q = IL.GearItemLevel(id, nil, ilvl, quality) end
+	local room = IL.GearList(owner, icon, lvl, q, size)
+	for _, fs in ipairs({ text, text2 }) do
+		if fs then
+			local st = shifted[fs]
+			if not st then
+				st = { pts = {} }
+				local n = fs.GetNumPoints and fs:GetNumPoints() or nil
+				if type(n) ~= "number" then n = 4 end
+				for i = 1, n do
+					if fs.GetPoint and fs:GetPoint(i) then st.pts[#st.pts + 1] = { fs:GetPoint(i) } end
+				end
+				shifted[fs] = st
+			end
+			fs:ClearAllPoints()
+			for _, pt in ipairs(st.pts) do
+				local p, rel, rp, x, y = pt[1], pt[2], pt[3], pt[4], pt[5]
+				local shift = 0
+				if room > 0 then shift = math.max(0, room - (baseGap or 0) + 2) end
+				if type(rel) == "number" or rel == nil then
+					-- SetPoint(point, x, y): relative to the parent
+					x, y = rel, rp
+					if p == "LEFT" or p == "TOPLEFT" or p == "BOTTOMLEFT" then x = (x or 0) + shift end
+					fs:SetPoint(p, x or 0, y or 0)
+				else
+					if p == "LEFT" or p == "TOPLEFT" or p == "BOTTOMLEFT" then x = (x or 0) + shift end
+					fs:SetPoint(p, rel, rp, x or 0, y or 0)
+				end
+			end
+		end
+	end
+end
+
 function V.Build(parent)
 	local root = CreateFrame("Frame", nil, parent)
 	root:SetAllPoints()
@@ -393,7 +440,8 @@ function V.Build(parent)
 	-- 3D model backdrop + model frame
 	local modelBox = CreateFrame("Frame", nil, left, "BackdropTemplate")
 	modelBox:SetPoint("TOP", 0, -30)
-	modelBox:SetSize(206, 304)
+	-- (1.2.144) narrower and shorter, so the item level numbers fit beside the slots and above the weapons
+	modelBox:SetSize(166, 284)
 	Skin(modelBox, 0.96, { 0.30, 0.22, 0.12 })
 	local model = CreateCharacterModel(modelBox)
 	if model then
@@ -423,7 +471,7 @@ function V.Build(parent)
 		else
 			-- Bottom 3 slots centered under modelBox
 			local bx = (s.idx - 2) * (SLOT_SZ + 10)
-			sb:SetPoint("TOP", modelBox, "BOTTOM", bx, -6)
+			sb:SetPoint("TOP", modelBox, "BOTTOM", bx, -24)
 		end
 
 		sb.icon = sb:CreateTexture(nil, "ARTWORK")
@@ -444,8 +492,7 @@ function V.Build(parent)
 		sb.star:SetText("*")
 		sb.star:Hide()
 
-		sb.ilvl = Label(sb, 9, WHITE)
-		sb.ilvl:SetPoint("BOTTOM", sb, "BOTTOM", 0, 1)
+		-- (1.2.144) the in-slot item level is replaced by a badge beside the slot
 
 		sb:SetScript("OnClick", function(self)
 			-- (1.2.129) Shift-click links the equipped item in chat and leaves the selection alone
@@ -868,11 +915,9 @@ function V.Build(parent)
 				sb.icon:SetTexture(eq.icon or eq.emptyTex or "Interface\\Icons\\INV_Misc_QuestionMark")
 				local qc = D.QualityColor(eq.quality)
 				if sb.SetBackdropBorderColor then sb:SetBackdropBorderColor(qc[1], qc[2], qc[3], 1) end
-				sb.ilvl:SetText(eq.ilvl and eq.ilvl > 0 and tostring(eq.ilvl) or "")
 			else
 				sb.icon:SetTexture((eq and eq.emptyTex) or "Interface\\Buttons\\UI-Quickslot2")
 				if sb.SetBackdropBorderColor then sb:SetBackdropBorderColor(0.35, 0.28, 0.18, 0.9) end
-				sb.ilvl:SetText("")
 			end
 			if st.status == "bis_equipped" then
 				sb.badge:SetText("OK")
@@ -888,6 +933,23 @@ function V.Build(parent)
 			end
 			if st.hasFavorite then sb.star:Show() else sb.star:Hide() end
 			if root.selectedSlot == s.key then sb.selGlow:Show() else sb.selGlow:Hide() end
+		end
+
+		-- (1.2.144) item level badges beside the slots, and the average under the model
+		do
+			local IL = V.IL()
+			if IL then
+				for _, s in ipairs(D.SLOTS) do
+					local sb = root.slotButtons[s.key]
+					local eq = eqMap[s.key]
+					local side = s.col == "L" and "left" or (s.col == "R" and "right" or "bottom")
+					local skip = s.key == "shirt" or s.key == "tabard"
+					local lvl, q
+					if eq and eq.id then lvl, q = IL.GearItemLevel(eq.id, eq.link, eq.ilvl, eq.quality) end
+					IL.GearSlot(sb, side, lvl, q, SLOT_SZ, skip)
+				end
+				IL.GearAverage(modelBox, "BOTTOM", modelBox, "BOTTOM", 0, 4)
+			end
 		end
 
 		-- Progress strip + Missing list
@@ -907,6 +969,7 @@ function V.Build(parent)
 		root.missCountText:SetText(string.format(L["Missing: %d"], progData.missingCount))
 
 		local missN = #progData.missingList
+		-- (rows past the end are hidden below)
 		for i = 1, math.max(missN, #root.missRows) do
 			local m = progData.missingList[i]
 			local row = m and root.GetMissRow(i) or root.missRows[i]
@@ -914,6 +977,7 @@ function V.Build(parent)
 				local qc = D.QualityColor(m.meta.quality)
 				row.icon:SetTexture(m.meta.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
 				row.name:SetText(m.meta.name .. (m.isFavorite and " *" or ""))
+				V.ListBadge(row, row.icon, row.name, 16, m.entry.id, m.meta.ilvl, m.meta.quality, 5)
 				row.name:SetTextColor(qc[1], qc[2], qc[3])
 				row.zone:SetText(m.entry.z or m.entry.s or m.slotLabel)
 				row:SetScript("OnClick", function()
@@ -997,6 +1061,7 @@ function V.Build(parent)
 				row.icon:SetTexture(meta.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
 				row.name:SetText(meta.name)
 				row.name:SetTextColor(qc[1], qc[2], qc[3])
+				V.ListBadge(row, row.icon, row.name, 22, e.id, meta.ilvl, meta.quality, 82 - 56 - 22)
 				row.src:SetText(e.s or e.z or "")
 				local isFav = ns.Gear.IsFavorite(e.id)
 				row.favTxt:SetText(isFav and "*" or "o")
@@ -1041,6 +1106,7 @@ function V.Build(parent)
 			local own = D.GetOwnership(selEntry.id, eqMap)
 			local ownTxt = own == "equipped" and L["Equipped"] or (own == "owned" and L["In bags / bank"] or L["Not owned"])
 			root.detMeta:SetText(ilTxt ~= "" and (ilTxt .. " · " .. ownTxt) or ownTxt)
+			V.ListBadge(farmCard, root.detIcon, root.detName, 36, selEntry.id, meta.ilvl, meta.quality, 58 - 14 - 36, root.detMeta)
 			root.detLines[1]:SetText(D.CAT_LABELS[selEntry.c] or selEntry.c or L["Unknown"])
 			root.detLines[2]:SetText((selEntry.npc and selEntry.npc ~= "" and selEntry.npc) or meta.boss or "-")
 			root.detLines[3]:SetText((selEntry.z and selEntry.z ~= "" and selEntry.z) or "-")
@@ -1049,6 +1115,7 @@ function V.Build(parent)
 			root.detFavBtn.text:SetText(ns.Gear.IsFavorite(selEntry.id) and L["Favorited *"] or L["+ Favorite"])
 		else
 			root.detIcon:SetTexture(nil)
+			V.ListBadge(farmCard, root.detIcon, root.detName, 36, nil, nil, nil, 8, root.detMeta)
 			root.detName:SetText(L["Select an item"])
 			root.detName:SetTextColor(DIM[1], DIM[2], DIM[3])
 			root.detMeta:SetText("")
@@ -1062,11 +1129,13 @@ function V.Build(parent)
 		if eq and eq.id then
 			local qc = D.QualityColor(eq.quality)
 			root.eqIcon:SetTexture(eq.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
-			root.eqName:SetText(eq.name .. (eq.ilvl and eq.ilvl > 0 and (" (" .. eq.ilvl .. ")") or ""))
+			root.eqName:SetText(eq.name)
+			V.ListBadge(eqCard, root.eqIcon, root.eqName, 30, eq.id, eq.ilvl, eq.quality, 52 - 14 - 30, root.eqStatus)
 			root.eqName:SetTextColor(qc[1], qc[2], qc[3])
 		else
 			root.eqIcon:SetTexture((eq and eq.emptyTex) or "Interface\\Buttons\\UI-Quickslot2")
 			root.eqName:SetText(L["Empty slot"])
+			V.ListBadge(eqCard, root.eqIcon, root.eqName, 30, nil, nil, nil, 8, root.eqStatus)
 			root.eqName:SetTextColor(DIM[1], DIM[2], DIM[3])
 		end
 		local stText = st.status == "bis_equipped" and (isSet and L["Status: Set piece equipped"] or L["Status: BiS equipped"])
@@ -1094,6 +1163,13 @@ function V.Build(parent)
 	D.OnItemLoaded(RefreshActive)
 	ns.Gear.OnChanged(RefreshActive)
 
+	do
+		local IL = V.IL()
+		if IL then IL.OnGearRefresh(function()
+			if root.Refresh then root:Refresh() end
+			for _, v in pairs(root.subViews or {}) do if v.Refresh then v:Refresh() end end
+		end) end
+	end
 	SelectSub("gear")
 	return root
 end

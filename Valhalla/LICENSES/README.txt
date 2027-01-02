@@ -3,3 +3,4 @@ Bundled libraries and their licences:
   LibStub                                          public domain
 OpenMap's own code and data tables: MIT (the LICENSE file in the repository).
 Textures cut from Blizzard's map art: see ../Media/Textures/NOTICE.md.
+TacoTip GearScore calculation and colours (Objectives/CharItemLevel.lua): MIT (TacoTip.txt)

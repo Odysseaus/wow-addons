@@ -1418,6 +1418,27 @@ local function BuildSettings(page)
 			if o and o.CharItemLevel and o.CharItemLevel.SetEnabled then o.CharItemLevel.SetEnabled(v)
 			elseif o and o.db then o.db.charItemLevel = v and true or false end
 		end))
+	-- (1.2.144) item levels beside the Gear Tracker icons, and beside the Inspect window's gear slots
+	page.gearItemLevel = Place(V.Check(body, L["Item levels in Gear Tracker"],
+		function()
+			local o = ns:GetModule("objectives")
+			return not o or not o.db or o.db.gearItemLevel ~= false
+		end,
+		function(v)
+			local o = ns:GetModule("objectives")
+			if o and o.CharItemLevel and o.CharItemLevel.SetGearEnabled then o.CharItemLevel.SetGearEnabled(v)
+			elseif o and o.db then o.db.gearItemLevel = v and true or false end
+		end))
+	page.inspectItemLevel = Place(V.Check(body, L["Item levels in Inspect window"],
+		function()
+			local o = ns:GetModule("objectives")
+			return not o or not o.db or o.db.inspectItemLevel ~= false
+		end,
+		function(v)
+			local o = ns:GetModule("objectives")
+			if o and o.CharItemLevel and o.CharItemLevel.SetInspectEnabled then o.CharItemLevel.SetInspectEnabled(v)
+			elseif o and o.db then o.db.inspectItemLevel = v and true or false end
+		end))
 	-- (1.2.85) the list of quest items in bags and bank, with a verdict each (Objectives/QuestItems.lua)
 	page.questItemList = V.Button(body, L["Quest items in bags, bank and keyring..."], 300, 22, function()
 		local o = ns:GetModule("objectives")
