@@ -529,17 +529,46 @@ local function PaintAverage(f, v)
 end
 
 --------------------------------------------------------------------------------
--- Character window average: centred under the level / name line
+-- (1.2.149) Character window GearScore: centred at the bottom of the model area, above the weapon slots and
+-- their item level numbers, clear of the model controls at the top.
+-- Blizzard Forever PaperDollFrame.lua (PaperDollItemSlotButton_OnLoad): the main hand's BOTTOM is 30 above
+-- CharacterFrameLeftPaneHost's BOTTOM; CharacterModelScene's bottom is the same edge.
 --------------------------------------------------------------------------------
 local charAvg
+local function PlaceCharacterScore(f)
+	local cf = rawget(_G, "CharacterFrame")
+	local model = rawget(_G, "CharacterModelScene") or (cf and cf.LeftPaneHost) or cf
+	if not model then return end
+	local weapon = rawget(_G, "CharacterMainHandSlot")
+	local height = weapon and weapon.GetHeight and Num(Call(weapon.GetHeight, weapon)) or C.BASE
+	local top = 0
+	for _, slot in ipairs({ 16, 17, 18 }) do
+		local l = labels[slot]
+		local h = 15
+		local gap = C.GAP
+		if l then
+			h = math.max(h, Num(Call(l.frame.GetHeight, l.frame)) or 15)
+			if SocketsShown(l.button) then gap = gap + C.SOCKET_OUT + C.SOCKET_GAP end
+		end
+		top = math.max(top, gap + h)
+	end
+	local y = 30 + height + top + 4
+	local point, rel, _, x, oldY = f:GetPoint(1)
+	if f:GetNumPoints() ~= 1 or point ~= "BOTTOM" or rel ~= model or x ~= 0 or oldY ~= y then
+		f:ClearAllPoints()
+		f:SetPoint("BOTTOM", model, "BOTTOM", 0, y)
+	end
+end
+
 function C.RefreshCharacterAverage()
 	local host = rawget(_G, "PaperDollLevelInfo")
 	if not host then return end
 	if not charAvg then
+		-- parented to the level line so it hides with it when the pet model is shown
 		charAvg = C.MakeBadge(host)
-		charAvg:SetPoint("TOP", host, "BOTTOM", 0, -2)
 		C.charAvg = charAvg
 	end
+	PlaceCharacterScore(charAvg)
 	if not C.Enabled() then charAvg:Hide() return end
 	local v = ScoreForBadge("player")
 	PaintAverage(charAvg, v)

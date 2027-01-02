@@ -4,6 +4,9 @@
 local _, ns = ...
 
 ns.MapChangelog = {
+	{ version = "1.2.149", date = "2027-01-01", heads = { [1] = "Fixed", }, items = {
+		"|cff6e2c0aGearScore|r: the GearScore in the Character window now sits at the bottom of the model area, above the weapon slots, so it no longer covers the model zoom and rotate buttons.",
+	} },
 	{ version = "1.2.148", date = "2027-01-01", heads = { [1] = "Changed", }, items = {
 		"|cff6e2c0aGearScore|r: the Character window, Gear Tracker's Character Gear and the Inspect window now show GearScore, colored by the Classic GearScore scale, instead of Gear Lvl. It weights each equipped item by item level, quality and slot. The numbers beside each gear slot are still item levels.",
 	} },

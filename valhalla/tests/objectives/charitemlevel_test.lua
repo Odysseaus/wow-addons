@@ -160,7 +160,7 @@ for line in src:gmatch("[^\n]+") do
 		-- (1.2.144) also relative: the shared badge's text, the Character average under the level line, Inspect badges
 		local rel = line:find('SetPoint%("%u+", b,') or line:find('SetPoint%("CENTER", f,') or line:find('SetPoint%("%u+", sb,')
 			or line:find('SetPoint%("%u+", icon,') or line:find('SetPoint%("TOP", host,') or line:find('SetPoint(point or "TOP", rel or host,', 1, true)
-			or line:find('SetPoint%("BOTTOM", sb,') or line:find('SetPoint%("TOP", frame,')
+			or line:find('SetPoint%("BOTTOM", model,') or line:find('SetPoint%("BOTTOM", sb,') or line:find('SetPoint%("TOP", frame,')
 		if not rel then abs = abs + 1 end
 	end
 end
@@ -256,7 +256,7 @@ mod.db.charItemLevel = true
 
 print("== 8. wiring, defaults, version")
 local toc = read("Valhalla.toc")
-ok(toc:find("## Version: 1.2.148", 1, true) ~= nil, "TOC: version 1.2.87")
+ok(toc:find("## Version: 1.2.149", 1, true) ~= nil, "TOC: version 1.2.87")
 ok(toc:find("Objectives\\CharItemLevel.lua", 1, true) ~= nil, "TOC loads Objectives\\CharItemLevel.lua")
 ok(read("Objectives/Objectives.lua"):find("charItemLevel = true", 1, true) ~= nil, "default charItemLevel = true in Objectives.lua")
 local views = read("Investments/Views.lua")
