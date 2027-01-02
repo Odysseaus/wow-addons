@@ -166,9 +166,11 @@ local function UpdateSlot(slot)
 end
 
 -- refresh every slot; the labels are made the first time the Character window exists
+local RefreshGearScoreLater
 function C.Refresh()
 	if not EnsureLabels() then
 		waiting = true
+		RefreshGearScoreLater()
 		return
 	end
 	waiting = false
@@ -177,7 +179,7 @@ function C.Refresh()
 		if UpdateSlot(s[1]) then pending = true end
 	end
 	C.pending = pending
-	C.RefreshCharacterAverage()
+	RefreshGearScoreLater()
 end
 
 function C.SetEnabled(on)
@@ -187,7 +189,7 @@ end
 
 
 --------------------------------------------------------------------------------
--- (1.2.144) Shared item level badges, beside the item, and the average item level.
+-- (1.2.144) Shared item level badges, beside the item, and (1.2.148) GearScore.
 -- The badge is the Character window's own (font 13 OUTLINE, quality colour, black 55% backing, 3 px gap).
 -- Smaller icons get the same badge scaled as a whole (SetScale), so the font, the outline and the backing
 -- shrink together: k = icon size / 37 (the game's gear slot buttons are 37 px). Offsets are divided by k,
@@ -195,16 +197,8 @@ end
 -- Gear Tracker: ValhallaDB.objectives.gearItemLevel (default on). Inspect: .inspectItemLevel (default on).
 -- The Character window and its average follow charItemLevel.
 --
--- Average item level, the same rule everywhere:
---   * counted slots: Head, Neck, Shoulder, Back, Chest, Wrist, Hands, Waist, Legs, Feet, both rings,
---     both trinkets, Ranged, Main Hand, Off Hand. Shirt, Tabard and Ammo are never counted.
---   * an empty counted slot counts as 0.
---   * divisor, the game's convention: 17 when at least one hand holds a one-handed item (or both hands
---     hold items); 16 when a two-handed weapon is in the Main Hand with an empty Off Hand, and 16 when
---     both hands are empty.
---   * the result is rounded down to a whole number, as the game's Character stats pane does (floor).
---   * the player: GetAverageItemLevel()'s equipped average (the game's own number), computed only if missing.
---     Inspected players: C_PaperDollInfo.GetInspectItemLevel(unit), computed from their slots if missing.
+-- Counted slots: Head, Neck, Shoulder, Back, Chest, Wrist, Hands, Waist,
+-- Legs, Feet, both rings, both trinkets, Ranged, Main Hand and Off Hand. Shirt, Tabard and Ammo are never counted.
 -- Every game value is passed through ns.Safe (secret values count as missing).
 --------------------------------------------------------------------------------
 local function Plain(v)
@@ -303,75 +297,234 @@ function C.GearItemLevel(id, link, fallbackLevel, fallbackQuality)
 end
 
 --------------------------------------------------------------------------------
--- Average item level
+-- (1.2.148) GearScore, from the TacoTip 0.5.1 GearScore module by kebabstorm (MIT), based on GearScoreLite by
+-- Mirrikat45 and others. Copyright (C) kebabstorm. Shown in the Character window, Gear Tracker's Character Gear
+-- and the Inspect window. The per-slot numbers are still the items' item levels.
 --------------------------------------------------------------------------------
-local function IsTwoHand(link)
-	local I = rawget(_G, "C_Item")
-	local loc
-	if I and I.GetItemInfoInstant then loc = Plain(select(4, Call(I.GetItemInfoInstant, link))) end
-	if not loc then loc = Plain(select(9, Call(rawget(_G, "GetItemInfo"), link))) end
-	return loc == "INVTYPE_2HWEAPON"
+local GS_BRACKET = 200
+local GS_MAX = GS_BRACKET * 6 - 1
+local GS_Slots = {
+	INVTYPE_RELIC = 0.3164,
+	INVTYPE_TRINKET = 0.5625,
+	INVTYPE_2HWEAPON = 2.000,
+	INVTYPE_WEAPONMAINHAND = 1.0000,
+	INVTYPE_WEAPONOFFHAND = 1.0000,
+	INVTYPE_RANGED = 0.3164,
+	INVTYPE_THROWN = 0.3164,
+	INVTYPE_RANGEDRIGHT = 0.3164,
+	INVTYPE_SHIELD = 1.0000,
+	INVTYPE_WEAPON = 1.0000,
+	INVTYPE_HOLDABLE = 1.0000,
+	INVTYPE_HEAD = 1.0000,
+	INVTYPE_NECK = 0.5625,
+	INVTYPE_SHOULDER = 0.7500,
+	INVTYPE_CHEST = 1.0000,
+	INVTYPE_ROBE = 1.0000,
+	INVTYPE_WAIST = 0.7500,
+	INVTYPE_LEGS = 1.0000,
+	INVTYPE_FEET = 0.75,
+	INVTYPE_WRIST = 0.5625,
+	INVTYPE_HAND = 0.7500,
+	INVTYPE_FINGER = 0.5625,
+	INVTYPE_CLOAK = 0.5625,
+	INVTYPE_BODY = 0,
+}
+local GS_Formula = {
+    A = {
+        [4] = { A = 91.4500, B = 0.6500 },
+        [3] = { A = 81.3750, B = 0.8125 },
+        [2] = { A = 73.0000, B = 1.0000 }
+    },
+    B = {
+        [4] = { A = 26.0000, B = 1.2000 },
+        [3] = { A = 0.7500, B = 1.8000 },
+        [2] = { A = 8.0000, B = 2.0000 },
+        [1] = { A = 0.0000, B = 2.2500 }
+    },
+    C = {
+        [4] = { A = 0.2500, B = 1.6275 }
+    },
+}
+local GS_Quality = {
+    [GS_BRACKET*6] = {
+        Red = { A = 0.94, B = GS_BRACKET*5, C = 0.00006, D = 1 },
+        Blue = { A = 0.47, B = GS_BRACKET*5, C = 0.00047, D = -1 },
+        Green = { A = 0, B = 0, C = 0, D = 0 },
+        Description = "Legendary"
+    },
+    [GS_BRACKET*5] = {
+        Red = { A = 0.69, B = GS_BRACKET*4, C = 0.00025, D = 1 },
+        Blue = { A = 0.28, B = GS_BRACKET*4, C = 0.00019, D = 1 },
+        Green = { A = 0.97, B = GS_BRACKET*4, C = 0.00096, D = -1 },
+        Description = "Epic"
+    },
+    [GS_BRACKET*4] = {
+        Red = { A = 0.0, B = GS_BRACKET*3, C = 0.00069, D = 1 },
+        Blue = { A = 0.5, B = GS_BRACKET*3, C = 0.00022, D = -1 },
+        Green = { A = 1, B = GS_BRACKET*3, C = 0.00003, D = -1 },
+        Description = "Superior"
+    },
+    [GS_BRACKET*3] = {
+        Red = { A = 0.12, B = GS_BRACKET*2, C = 0.00012, D = -1 },
+        Blue = { A = 1, B = GS_BRACKET*2, C = 0.00050, D = -1 },
+        Green = { A = 0, B = GS_BRACKET*2, C = 0.001, D = 1 },
+        Description = "Uncommon"
+    },
+    [GS_BRACKET*2] = {
+        Red = { A = 1, B = GS_BRACKET, C = 0.00088, D = -1 },
+        Blue = { A = 1, B = 000, C = 0.00000, D = 0 },
+        Green = { A = 1, B = GS_BRACKET, C = 0.001, D = -1 },
+        Description = "Common"
+    },
+    [GS_BRACKET] = {
+        Red = { A = 0.55, B = 0, C = 0.00045, D = 1 },
+        Blue = { A = 0.55, B = 0, C = 0.00045, D = 1 },
+        Green = { A = 0.55, B = 0, C = 0.00045, D = 1 },
+        Description = "Trash"
+    },
+}
+
+local function GSFinite(v)
+	return type(v) == "number" and v == v and v > -math.huge and v < math.huge
 end
 
--- returns average (whole number) or nil, and pending
--- Game convention: counted slots are the 15 armor/jewelry slots, Ranged, Main Hand and Off Hand.
--- Shirt, Tabard and Ammo never count. Empty counted slots count as 0.
--- Divisor 17 when at least one hand holds a one-handed item, or both hands hold items.
--- Divisor 16 when a two-handed weapon is in the Main Hand with an empty Off Hand, or both hands are empty.
--- Result floored.
-function C.ComputeAverage(unit)
-	local sum, pending = 0, false
-	local levels, links = {}, {}
-	for _, slot in ipairs(C.AVG_SLOTS) do
-		local link = Plain(Call(rawget(_G, "GetInventoryItemLink"), unit, slot))
-		if type(link) == "string" and link ~= "" then
-			links[slot] = link
-			local level, _, pend = C.ItemLevel(link)
-			if level then levels[slot] = level elseif pend then pending = true Request(link) end
-		else
-			local id = Num(Call(rawget(_G, "GetInventoryItemID"), unit, slot))
-			if id then
-				links[slot] = id
-				local level = C.ItemLevel(id)
-				if level then levels[slot] = level else pending = true Request(id) end
+local function IsSecret(v)
+	return ns.Safe and ns.Safe.IsSecret and ns.Safe.IsSecret(v) or false
+end
+
+-- the score and slot type of an item link; nil, nil, true while the game has not sent the item's info
+function C.ItemGearScore(link)
+	link = Plain(link)
+	if link == nil or link == "" then return 0 end
+	local I = rawget(_G, "C_Item")
+	local fn = I and I.GetItemInfo
+	if type(fn) ~= "function" then return nil, nil, true end
+	local ok, name, itemLink, rarity, level, _, _, _, _, loc = pcall(fn, link)
+	if not ok then return nil, nil, true end
+	name, itemLink, rarity, level, loc = Plain(name), Plain(itemLink), Plain(rarity), Plain(level), Plain(loc)
+	if name == nil and itemLink == nil and rarity == nil and level == nil then return nil, nil, true end
+	if not GSFinite(rarity) or not GSFinite(level) or type(loc) ~= "string" then return nil, nil, true end
+	local mod2 = GS_Slots[loc]
+	if not mod2 then return 0, loc end
+	local quality = 1
+	if rarity == 5 then
+		quality = 1.3
+		rarity = 4
+	elseif rarity == 1 or rarity == 0 then
+		quality = 0.005
+		rarity = 2
+	elseif rarity == 7 then
+		rarity = 3
+		level = 187.05
+	end
+	if rarity < 2 or rarity > 4 then return 0, loc end
+	local T
+	if level < 100 and rarity == 4 then T = GS_Formula.C
+	elseif level < 168 and rarity == 4 then T = GS_Formula.B
+	elseif level < 148 and rarity == 3 then T = GS_Formula.B
+	elseif level < 138 and rarity == 2 then T = GS_Formula.B
+	elseif level <= 120 then T = GS_Formula.B
+	else T = GS_Formula.A end
+	local f = T[rarity]
+	if not f then return 0, loc end
+	local score = math.floor(((level - f.A) / f.B) * mod2 * 1.8618 * quality)
+	if score < 0 then score = 0 end
+	return score, loc
+end
+
+-- the total of a unit's equipped gear; nil, true while any of it (or the unit's class) is not known
+function C.GearScore(unit)
+	local pending = false
+	local scores, locs = {}, {}
+	for i = 1, 18 do
+		if i ~= 4 then
+			local fn = rawget(_G, "GetInventoryItemLink")
+			if type(fn) ~= "function" then return nil, true end
+			local ok, link = pcall(fn, unit, i)
+			if not ok or IsSecret(link) then
+				pending = true
+			elseif type(link) == "string" and link ~= "" then
+				local score, loc, wait = C.ItemGearScore(link)
+				if wait then
+					pending = true
+					Request(link)
+				else
+					scores[i], locs[i] = score, loc
+					scores["has" .. i] = true
+				end
+			else
+				-- the game knows an item is there but has not sent its link yet
+				local idFn = rawget(_G, "GetInventoryItemID")
+				if type(idFn) == "function" then
+					local ok2, id = pcall(idFn, unit, i)
+					if not ok2 or IsSecret(id) then
+						pending = true
+					elseif Num(id) then
+						pending = true
+						Request(Num(id))
+					end
+				end
 			end
 		end
 	end
-	for _, slot in ipairs(C.AVG_SLOTS) do sum = sum + (levels[slot] or 0) end
-	local divisor = 17
-	local twoHand = links[16] and not links[17] and IsTwoHand(links[16])
-	if twoHand or (not links[16] and not links[17]) then divisor = 16 end
+	local _, class = Call(rawget(_G, "UnitClass"), unit)
+	class = Plain(class)
+	if type(class) ~= "string" or class == "" then return nil, true end
 	if pending then return nil, true end
-	return math.floor(sum / divisor), false
-end
 
-function C.PlayerAverage()
-	local fn = rawget(_G, "GetAverageItemLevel")
-	if type(fn) == "function" then
-		local ok, _, equipped = pcall(fn)
-		equipped = ok and Num(equipped)
-		if equipped then return math.floor(equipped), false end
+	local titan = 1
+	if (locs[16] == "INVTYPE_2HWEAPON" and scores["has17"]) or locs[17] == "INVTYPE_2HWEAPON" then titan = 0.5 end
+	local total = 0
+	for i = 1, 18 do
+		if i ~= 4 and scores[i] then
+			local v = scores[i]
+			if class == "HUNTER" then
+				if i == 16 or i == 17 then v = v * 0.3164
+				elseif i == 18 then v = v * 5.3224 end
+			end
+			if i == 16 or i == 17 then v = v * titan end
+			total = total + v
+		end
 	end
-	return C.ComputeAverage("player")
+	return math.floor(total), false
 end
 
-function C.InspectAverage(unit)
-	local P = rawget(_G, "C_PaperDollInfo")
-	if P and P.GetInspectItemLevel then
-		local v = Num(Call(P.GetInspectItemLevel, unit))
-		if v then return math.floor(v), false end
+local function Clamp(v)
+	if v < 0 then return 0 elseif v > 1 then return 1 end
+	return v
+end
+
+-- TacoTip's Classic gradient. Its table names Green and Blue the other way round: the returned green is the
+-- table's Blue, and the returned blue is the table's Green.
+function C.GearScoreColor(score)
+	if not GSFinite(score) or score <= 0 then return 0.55, 0.55, 0.55 end
+	if score > GS_MAX then score = GS_MAX end
+	for i = 0, 6 do
+		if score > i * GS_BRACKET and score <= (i + 1) * GS_BRACKET then
+			local q = GS_Quality[(i + 1) * GS_BRACKET]
+			local function ch(c) return Clamp(c.A + (((score - c.B) * c.C) * c.D)) end
+			return ch(q.Red), ch(q.Blue), ch(q.Green)
+		end
 	end
-	return C.ComputeAverage(unit)
+	return 0.55, 0.55, 0.55
 end
 
-local function AvgText(v) return "Gear Lvl " .. tostring(v) end -- (1.2.145)
+local gearScorePending = false
+local function ScoreForBadge(unit)
+	local v, pending = C.GearScore(unit)
+	if unit == "player" and pending then gearScorePending = true end
+	return v
+end
 
--- the average badge: same look, a little label "Gear Lvl 61"; FitBadge widens the badge to the text
+-- the GearScore badge: same look as before, "GearScore 825"; FitBadge widens the badge to the text
 local function PaintAverage(f, v)
 	if not v then f:Hide() return end
-	f.text:SetText(AvgText(v))
-	f.text:SetTextColor(1, 0.82, 0)
-	C.FitBadge(f)
+	f.text:SetText("GearScore " .. tostring(v))
+	f.text:SetTextColor(C.GearScoreColor(v))
+	-- the approved mockup's darker backing and wider padding, on the GearScore badges only
+	if f.bg then f.bg:SetColorTexture(0, 0, 0, 190 / 255) end
+	local w = Plain(f.text:GetStringWidth()) or 0
+	f:SetSize(math.max(12, w + 12), 22)
 	f:Show()
 end
 
@@ -388,7 +541,7 @@ function C.RefreshCharacterAverage()
 		C.charAvg = charAvg
 	end
 	if not C.Enabled() then charAvg:Hide() return end
-	local v = C.PlayerAverage()
+	local v = ScoreForBadge("player")
 	PaintAverage(charAvg, v)
 end
 
@@ -449,7 +602,15 @@ function C.GearAverage(host, point, rel, relPoint, x, y)
 		gearAvg[host] = f
 	end
 	if not C.GearEnabled() then f:Hide() return end
-	PaintAverage(f, (C.PlayerAverage()))
+	PaintAverage(f, (ScoreForBadge("player")))
+end
+
+RefreshGearScoreLater = function()
+	gearScorePending = false
+	C.RefreshCharacterAverage()
+	for _, f in pairs(gearAvg) do
+		if C.GearEnabled() then PaintAverage(f, (ScoreForBadge("player"))) else f:Hide() end
+	end
 end
 
 function C.SetGearEnabled(on)
@@ -547,7 +708,12 @@ function C.RefreshInspect()
 		insp.avg = C.MakeBadge(parent)
 		if host then insp.avg:SetPoint("TOP", host, "BOTTOM", 0, -3) else insp.avg:SetPoint("TOP", frame, "TOP", 0, -60) end
 	end
-	PaintAverage(insp.avg, (C.InspectAverage(unit)))
+	-- (1.2.148) only after INSPECT_READY for this same inspected player
+	if insp.guid and SameGUID(insp.guid, guid) then
+		PaintAverage(insp.avg, (C.GearScore(unit)))
+	else
+		insp.avg:Hide()
+	end
 end
 
 local function HookInspect()
@@ -602,7 +768,7 @@ local function OnEvent(_, event, a1)
 	if event == "GET_ITEM_INFO_RECEIVED" then C.OnInspectEvent(event, a1) end
 	if event == "PLAYER_EQUIPMENT_CHANGED" or event == "GET_ITEM_INFO_RECEIVED" or event == "PLAYER_ENTERING_WORLD" then
 		-- item info arriving matters only while a slot waits for it (or the labels are not made yet)
-		if event == "GET_ITEM_INFO_RECEIVED" and not C.pending and not waiting then return end
+		if event == "GET_ITEM_INFO_RECEIVED" and not C.pending and not waiting and not gearScorePending then return end
 		C.Refresh()
 	end
 end

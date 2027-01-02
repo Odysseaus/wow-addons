@@ -53,12 +53,19 @@ STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
 local after
 C_Timer = { After = function(_, fn) after = fn end }
 
+LOC = {
+	[1] = "INVTYPE_HEAD", [2] = "INVTYPE_NECK", [3] = "INVTYPE_SHOULDER", [4] = "INVTYPE_BODY", [5] = "INVTYPE_CHEST",
+	[6] = "INVTYPE_WAIST", [7] = "INVTYPE_LEGS", [8] = "INVTYPE_FEET", [9] = "INVTYPE_WRIST", [10] = "INVTYPE_HAND",
+	[11] = "INVTYPE_FINGER", [12] = "INVTYPE_FINGER", [13] = "INVTYPE_TRINKET", [14] = "INVTYPE_TRINKET", [15] = "INVTYPE_CLOAK",
+	[16] = "INVTYPE_WEAPONMAINHAND", [17] = "INVTYPE_SHIELD", [18] = "INVTYPE_RANGED", [19] = "INVTYPE_TABARD",
+}
+function UnitClass() return "Druid", "DRUID" end
 -- equipped items: [slot] = { link, level, quality, cached }
 local equipped = {}
 function GetInventoryItemLink(unit, slot) local e = equipped[slot] return e and e.link or nil end
 C_Item = {
 	GetDetailedItemLevelInfo = function(link) for _, e in pairs(equipped) do if e.link == link then if e.cached == false then return nil end return e.level end end end,
-	GetItemInfo = function(link) for _, e in pairs(equipped) do if e.link == link then if e.cached == false then return nil end return "n", link, e.quality end end end,
+	GetItemInfo = function(link) for slot, e in pairs(equipped) do if e.link == link then if e.cached == false then return nil end return "n", link, e.quality, e.scoreLevel or e.level, 1, "", "", 1, e.loc or LOC[slot] end end end,
 	GetItemQualityColor = function(q) local c = { [0] = { .6, .6, .6 }, [1] = { 1, 1, 1 }, [2] = { .12, 1, 0 }, [3] = { 0, .44, .87 }, [4] = { .64, .21, .93 } } local x = c[q] or c[1] return x[1], x[2], x[3] end,
 }
 
@@ -249,7 +256,7 @@ mod.db.charItemLevel = true
 
 print("== 8. wiring, defaults, version")
 local toc = read("Valhalla.toc")
-ok(toc:find("## Version: 1.2.147", 1, true) ~= nil, "TOC: version 1.2.87")
+ok(toc:find("## Version: 1.2.148", 1, true) ~= nil, "TOC: version 1.2.87")
 ok(toc:find("Objectives\\CharItemLevel.lua", 1, true) ~= nil, "TOC loads Objectives\\CharItemLevel.lua")
 ok(read("Objectives/Objectives.lua"):find("charItemLevel = true", 1, true) ~= nil, "default charItemLevel = true in Objectives.lua")
 local views = read("Investments/Views.lua")
@@ -307,32 +314,23 @@ do
 	ok(views:find("Item levels in Gear Tracker", 1, true) and views:find("Item levels in Inspect window", 1, true), "Settings has both new checkboxes")
 	ok(not read("Valhalla.toc"):find("ItemLevel", 1, true) or read("Valhalla.toc"):find("CharItemLevel.lua", 1, true), "no new TOC file for item levels")
 
-	-- averaging
+	-- GearScore uses C_Item.GetItemInfo, not the game's average item level
 	local saved = equipped
 	equipped = {}
-	for _, s in ipairs({ 1, 2, 3, 15, 5, 9, 10, 6, 7, 8, 11, 12, 13, 14, 16, 17, 18 }) do equipped[s] = { link = "item:" .. s, level = 60, quality = 3 } end
+	for _, s in ipairs(C.AVG_SLOTS) do equipped[s] = { link = "item:" .. s, level = 60, quality = 3 } end
 	equipped[4] = { link = "item:4", level = 1, quality = 1 }
 	equipped[19] = { link = "item:19", level = 1, quality = 1 }
-	local avg = C.ComputeAverage("player")
-	ok(avg == 60, "average of all 60s is 60, shirt and tabard ignored", avg)
-	equipped[17] = nil
-	avg = C.ComputeAverage("player")
-	ok(avg == math.floor(16 * 60 / 17), "empty off hand counts as 0, divisor 17 with a one-hand main hand", avg)
-	C_Item.GetItemInfoInstant = function(link) if link == "item:16" then return 16, "item", "", "INVTYPE_2HWEAPON" end return 16, "item", "", "INVTYPE_WEAPON" end
-	avg = C.ComputeAverage("player")
-	ok(avg == 60, "two-hander with empty off hand: divisor 16", avg)
-	equipped[16].level = 65
-	avg = C.ComputeAverage("player")
-	ok(avg == math.floor((15 * 60 + 65) / 16), "two-hander with empty off hand uses divisor 16, floored", avg)
-	equipped = saved
 	GetAverageItemLevel = function() return 50.2, 61.9 end
-	ok(C.PlayerAverage() == 61, "player average uses the game's equipped average, floored", C.PlayerAverage())
+	ok(C.GearScore("player") ~= 61, "GearScore does not use the game's average item level")
 	GetAverageItemLevel = nil
+	equipped[5].scoreLevel = 60
+	equipped[5].level = 20
+	ok(C.ItemGearScore("item:5") == 61 and C.ItemLevel("item:5") == 20, "GearScore reads C_Item.GetItemInfo; the per-slot number keeps its detailed item level")
+	equipped = saved
 	C_PaperDollInfo = { GetInspectItemLevel = function() return 62.7 end }
-	ok(C.InspectAverage("target") == 62, "inspect average uses GetInspectItemLevel, floored", C.InspectAverage("target"))
 	PaperDollLevelInfo = PaperDollLevelInfo or New("FontString", CharacterFrame)
 	C.RefreshCharacterAverage()
-	ok(C.charAvg ~= nil and C.charAvg:IsShown() and tostring(C.charAvg.text:GetText()):match("^Gear Lvl %d+$") ~= nil, "Character window average badge exists", C.charAvg and C.charAvg.text:GetText())
+	ok(C.charAvg ~= nil and C.charAvg:IsShown() and tostring(C.charAvg.text:GetText()) == "GearScore " .. tostring(C.GearScore("player")), "Character window GearScore badge exists", C.charAvg and C.charAvg.text:GetText())
 
 	-- inspect
 	local names = { "InspectHeadSlot", "InspectNeckSlot", "InspectShoulderSlot", "InspectBackSlot", "InspectChestSlot", "InspectWristSlot",
@@ -346,6 +344,8 @@ do
 	local notify = 0
 	NotifyInspect = function() notify = notify + 1 end
 	C.HookInspect()
+	C.RefreshInspect()
+	ok(C.insp.avg and not C.insp.avg:IsShown(), "Inspect GearScore hidden before INSPECT_READY")
 	C.OnInspectEvent("INSPECT_READY", "Player-A")
 	local shownN = 0
 	for _, l in pairs(C.insp.labels) do if l:IsShown() then shownN = shownN + 1 end end
@@ -356,7 +356,7 @@ do
 	ok(gp and gp[1] == "RIGHT" and gp[2] == InspectHandsSlot and gp[3] == "LEFT", "inspect hands: number to the left")
 	local mp = C.insp.labels[16] and C.insp.labels[16]._points[1]
 	ok(mp and mp[1] == "BOTTOM" and mp[2] == InspectMainHandSlot and mp[3] == "TOP", "inspect main hand: number above")
-	ok(C.insp.avg and C.insp.avg:IsShown() and C.insp.avg.text:GetText() == "Gear Lvl 62", "inspect average under the level", C.insp.avg and C.insp.avg.text:GetText())
+	ok(C.insp.avg and C.insp.avg:IsShown() and C.insp.avg.text:GetText() == "GearScore " .. tostring(C.GearScore("target")), "inspect GearScore under the level", C.insp.avg and C.insp.avg.text:GetText())
 	C.OnInspectEvent("INSPECT_READY", "Player-B")
 	shownN = 0
 	for _, l in pairs(C.insp.labels) do if l:IsShown() then shownN = shownN + 1 end end
@@ -395,11 +395,134 @@ do
 	C.GearAverage(model, "BOTTOM", model, "BOTTOM", 0, 4)
 	local gb
 	for _, f in ipairs(created) do if f._parent == model and f._kind == "Frame" then gb = f end end
-	ok(gb and gb:IsShown() and gb.text:GetText():match("^Gear Lvl %d+$") ~= nil, "Gear Tracker average reads Gear Lvl", gb and gb.text:GetText())
+	ok(gb and gb:IsShown() and gb.text:GetText() == "GearScore " .. tostring(C.GearScore("player")), "Gear Tracker reads GearScore", gb and gb.text:GetText())
 	for _, f in pairs({ gb, C.charAvg, C.insp.avg }) do
-		ok(f and f._w >= f.text:GetStringWidth() + 2 * C.PAD_X and f._w < 166, "Gear Lvl badge fits its text and the 166 px model: " .. tostring(f and f.text:GetText()), f and f._w)
+		ok(f and f._w >= f.text:GetStringWidth() + 2 * C.PAD_X and f._w < 166, "GearScore badge fits its text and the 166 px model: " .. tostring(f and f.text:GetText()), f and f._w)
 	end
 	ok(not read("Objectives/CharItemLevel.lua"):find('"Avg ', 1, true), "no Avg label remains")
+end
+
+print("== 10. (1.2.148) GearScore in all three places")
+do
+	local model = New("Frame", CharacterFrame)
+	C.GearAverage(model, "BOTTOM", model, "BOTTOM", 0, 4)
+	local gb
+	for _, f in ipairs(created) do if f._parent == model and f._kind == "Frame" then gb = f end end
+
+	local playerGear, targetGear = {}, {}
+	local db = {}
+	local counts = 0
+	local function put(gear, slot, q, l, loc)
+		counts = counts + 1
+		local id = "gs:" .. counts
+		db[id] = { q = q, l = l, loc = loc or LOC[slot] }
+		gear[slot] = id
+		return id
+	end
+	local oldLink, oldInfo, oldClass, oldGUID = GetInventoryItemLink, C_Item.GetItemInfo, UnitClass, UnitGUID
+	GetInventoryItemLink = function(u, slot)
+		if u == "player" then return playerGear[slot] end
+		if u == "target" then return targetGear[slot] end
+	end
+	local requested = {}
+	C_Item.GetItemInfo = function(id)
+		local e = db[id]
+		if e and not e.uncached then return "n", id, e.q, e.l, 1, "", "", 1, e.loc end
+	end
+	C_Item.GetDetailedItemLevelInfo = function(id) local e = db[id] if e and not e.uncached then return e.l end end
+	C_Item.RequestLoadItemDataByID = function(id) requested[id] = true end
+	UnitClass = function(u) if u == "target" then return "Hunter", "HUNTER" end return "Warrior", "WARRIOR" end
+	local guids = { target = "Player-A" }
+	UnitGUID = function(u) return guids[u] end
+	local function Event(e, a) C.events._scripts.OnEvent(C.events, e, a) end
+	local function Is(f, t) return f and f:IsShown() and f.text:GetText() == t end
+
+	mod.db.charItemLevel = true
+	mod.db.gearItemLevel = true
+	mod.db.inspectItemLevel = true
+	Event("PLAYER_EQUIPMENT_CHANGED")
+	ok(Is(C.charAvg, "GearScore 0") and Is(gb, "GearScore 0"), "empty character shows GearScore 0 in the Character window and Gear Tracker")
+	local z = C.charAvg.text._tc
+	ok(z[1] == 0.55 and z[2] == 0.55 and z[3] == 0.55, "GearScore 0 is readable gray")
+
+	local chest = put(playerGear, 5, 4, 60)
+	put(playerGear, 16, 4, 60, "INVTYPE_2HWEAPON")
+	put(playerGear, 4, 5, 80)
+	put(playerGear, 19, 5, 80)
+	put(targetGear, 16, 4, 60)
+	local bow = put(targetGear, 18, 3, 60)
+	Event("PLAYER_EQUIPMENT_CHANGED")
+	ok(Is(C.charAvg, "GearScore 204") and Is(gb, "GearScore 204"), "Character window and Gear Tracker show the player's GearScore 204", tostring(C.charAvg.text:GetText()))
+	ok(Text(5) == "60", "per-slot number is still the item level")
+
+	for _, h in ipairs(InspectFrame._hooks.OnHide or {}) do h(InspectFrame) end
+	InspectFrame._shown = true
+	InspectFrame.unit = "target"
+	C.RefreshInspect()
+	ok(not C.insp.avg:IsShown(), "reopened Inspect shows no GearScore before INSPECT_READY")
+	Event("INSPECT_READY", "Player-B")
+	ok(not C.insp.avg:IsShown(), "INSPECT_READY for a different GUID shows no GearScore")
+	Event("INSPECT_READY", "Player-A")
+	local bowScore = C.ItemGearScore(bow)
+	local hunter = math.floor(68 * 0.3164 + bowScore * 5.3224)
+	ok(Is(C.insp.avg, "GearScore " .. hunter), "Inspect computes the inspected hunter's GearScore from its links", tostring(C.insp.avg.text:GetText()))
+	local c = C.insp.avg.text._tc
+	local r, g, b = C.GearScoreColor(hunter)
+	ok(c[1] == r and c[2] == g and c[3] == b, "Inspect GearScore has the score colour")
+
+	db[bow].uncached = true
+	Event("UNIT_INVENTORY_CHANGED", "target")
+	ok(not C.insp.avg:IsShown() and requested[bow], "Inspect hides GearScore while an item loads and requests it")
+	db[bow].uncached = nil
+	Event("GET_ITEM_INFO_RECEIVED")
+	ok(Is(C.insp.avg, "GearScore " .. hunter), "Inspect GearScore returns when the item info arrives")
+
+	guids.target = "Player-C"
+	C.RefreshInspect()
+	ok(not C.insp.avg:IsShown(), "Inspect hides GearScore when the inspected player's GUID changed")
+	guids.target = "Player-A"
+	Event("INSPECT_READY", "Player-A")
+
+	db[chest].uncached = true
+	Event("PLAYER_EQUIPMENT_CHANGED")
+	ok(not C.charAvg:IsShown() and not gb:IsShown(), "player GearScore hides while an item loads")
+	db[chest].uncached = nil
+	Event("GET_ITEM_INFO_RECEIVED")
+	ok(Is(C.charAvg, "GearScore 204") and Is(gb, "GearScore 204"), "player GearScore returns when the item info arrives")
+
+	-- only C_Item.GetItemInfo is waiting: the per-slot item levels are already known
+	local realInfo = C_Item.GetItemInfo
+	C_Item.GetItemInfo = function(id) if id == chest then return nil end return realInfo(id) end
+	Event("PLAYER_EQUIPMENT_CHANGED")
+	ok(not C.charAvg:IsShown() and not gb:IsShown(), "GearScore waits for C_Item.GetItemInfo")
+	C_Item.GetItemInfo = realInfo
+	Event("GET_ITEM_INFO_RECEIVED")
+	ok(Is(C.charAvg, "GearScore 204") and Is(gb, "GearScore 204"), "GearScore alone waiting still refreshes on GET_ITEM_INFO_RECEIVED")
+
+	for _, f in ipairs({ C.charAvg, gb, C.insp.avg }) do
+		ok(f._scripts.OnEnter == nil and not tostring(f.text:GetText()):find("Gear Lvl", 1, true), "GearScore badge has no tooltip and no Gear Lvl")
+	end
+	ok(not read("Objectives/CharItemLevel.lua"):find('"Gear Lvl', 1, true), "no Gear Lvl label remains")
+
+	local source = read("Objectives/CharItemLevel.lua")
+	ok(source:find("function C.GearScore", 1, true) ~= nil, "GearScore is in the existing file")
+
+	mod.db.charItemLevel = false
+	C.Refresh()
+	ok(not C.charAvg:IsShown() and gb:IsShown() and C.insp.avg:IsShown(), "Character window setting hides only its GearScore")
+	mod.db.charItemLevel = true
+	C.Refresh()
+	mod.db.gearItemLevel = false
+	C.GearAverage(model, "BOTTOM", model, "BOTTOM", 0, 4)
+	ok(not gb:IsShown() and C.charAvg:IsShown(), "Gear Tracker setting hides its GearScore")
+	mod.db.gearItemLevel = true
+	C.GearAverage(model, "BOTTOM", model, "BOTTOM", 0, 4)
+	C.SetInspectEnabled(false)
+	ok(not C.insp.avg:IsShown() and C.charAvg:IsShown(), "Inspect setting hides its GearScore")
+	C.SetInspectEnabled(true)
+	ok(Is(C.insp.avg, "GearScore " .. hunter), "turning Inspect back on restores its GearScore")
+
+	GetInventoryItemLink, C_Item.GetItemInfo, UnitClass, UnitGUID = oldLink, oldInfo, oldClass, oldGUID
 end
 
 print(("charitemlevel_test: %d passed, %d failed"):format(pass, fail))
